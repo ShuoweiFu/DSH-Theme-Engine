@@ -383,6 +383,11 @@
 
 				// WebGL liquid wallpaper: owns its canvas under <body>.
 				const liquidRef = useRef(null);
+				// Wallpaper Engine user properties travel to the sandboxed frame as
+				// messages, so the effect that owns the frame keeps a ref the props
+				// effect can post through.
+				const webFrameRef = useRef(null);
+				const webPropsRef = useRef({});
 				const liquid = liquidRef.current;
 				const wallpaperUrl = value.wallpaper && state.url ? state.url : "";
 				const wallpaperKind = state.kind === "video" ? "video" : state.kind === "animation" ? "animation" : "image";
@@ -864,6 +869,9 @@
 				};
 
 				const webActive = Boolean(value.enabled && value.wallpaper && value.source === "web" && value.webPath);
+				// One bucket of user properties per wallpaper, keyed the same way the
+				// settings store names it.
+				const wallpaperPropKey = String(value.weId || value.webPath || "");
 				useEffect(() => {
 					document.documentElement.dataset.lgSource = value.source;
 				}, [value.source]);
@@ -886,6 +894,17 @@
 					frame.setAttribute("tabindex", "-1");
 					frame.setAttribute("aria-hidden", "true");
 					document.body.appendChild(frame);
+					webFrameRef.current = frame;
+					// project.json values reach the page through the shim. Defaults are
+					// injected into the document itself, overrides from the panel are
+					// posted; a reload builds a new document, so resend after every load.
+					const postProps = () => {
+						const win = frame.contentWindow;
+						if (!win) return;
+						try {
+							win.postMessage({ __lg: "props", props: webPropsRef.current }, "*");
+						} catch (error) {}
+					};
 					// Opaque origin: postMessage is the only channel this page has.
 					// Real system audio comes from bin/lg-audio.exe: the host runs as an
 					// Electron utility process, so the electron module is absent and
@@ -1085,6 +1104,9 @@
 						if (frame.getAttribute("src") === "about:blank") return;
 						loaded = true;
 						clearTimeout(watchdog);
+						postProps();
+						setTimeout(postProps, 250);
+						setTimeout(postProps, 1200);
 					});
 					fetch(`${API}/web/open?dir=${encodeURIComponent(value.webPath)}`, { cache: "no-store" })
 						.then((response) => response.json())
@@ -1129,10 +1151,23 @@
 						stopLoopback();
 						window.removeEventListener("message", onFrameMessage);
 						frame.remove();
+						if (webFrameRef.current === frame) webFrameRef.current = null;
 						root.dataset.lgWeb = "off";
 						liquidRef.current?.setPaused("web", false);
 					};
 				}, [webActive, value.webPath, value.webPreview]);
+
+				// Panel edits go out the same channel the shim listens on. It applies them
+				// on arrival, so a slider moves the wallpaper on the next animation frame.
+				useEffect(() => {
+					webPropsRef.current = (value.wpProps && value.wpProps[wallpaperPropKey]) || {};
+					const frame = webFrameRef.current;
+					const win = frame && frame.contentWindow;
+					if (!win) return;
+					try {
+						win.postMessage({ __lg: "props", props: webPropsRef.current }, "*");
+					} catch (error) {}
+				}, [webActive, wallpaperPropKey, value.wpProps]);
 
 				// A web wallpaper renders in an opaque-origin frame, so neither the
 				// shader nor this page can read a single pixel of it. The wallpaper's

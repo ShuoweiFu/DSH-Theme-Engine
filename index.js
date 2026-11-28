@@ -57,7 +57,7 @@ import {
   stopSpectrum,
   streamSpectrum
 } from "./host/audio.js";
-import { openWebRoot, serveWebFile, webLogs } from './host/web-frame.js';
+import { openWebRoot, serveWebFile, webProperties, webLogs } from './host/web-frame.js';
 import { runPowerShellFile } from './host/run.js';
 import { GATE_SCRIPT } from './host/scripts.js';
 import { CACHE_DIR, GATE_SCRIPT_PATH } from './host/paths.js';
@@ -625,6 +625,22 @@ export function apply(ctx, config) {
       try {
         const dir = new URL(request.url, 'http://127.0.0.1').searchParams.get('dir') ?? '';
         return jsonResponse(await openWebRoot(dir));
+      } catch (error) {
+        return jsonResponse({ ok: false, error: String(error instanceof Error ? error.message : error) }, 500);
+      }
+    },
+  }));
+
+  // The controls a web wallpaper declares in its own project.json, so the
+  // settings panel can draw the same switches and sliders Wallpaper Engine does.
+  disposers.push(ctx.webServer.register({
+    kind: 'exact',
+    path: '/liquid-glass/web/props',
+
+    resource: async (request) => {
+      try {
+        const dir = new URL(request.url, 'http://127.0.0.1').searchParams.get('dir') ?? '';
+        return jsonResponse(await webProperties(dir));
       } catch (error) {
         return jsonResponse({ ok: false, error: String(error instanceof Error ? error.message : error) }, 500);
       }

@@ -1176,6 +1176,29 @@ html[data-lg-mode="dark"] .lg-we-flag {
 	border: 1px solid var(--lg-border, var(--dsw-alias-border-l2));
 }
 
+/* Section headers inside a wallpaper's own property sheet (project.json text
+ * entries such as "===音频响应 / Audio Response==="). */
+.lg-wp-section {
+	margin: 8px 0 0;
+	padding-top: 10px;
+	border-top: 1px solid var(--dsw-alias-border-l2);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	color: var(--dsw-alias-label-secondary, inherit);
+	opacity: 0.85;
+}
+
+.lg-wp-color {
+	width: 44px;
+	height: 24px;
+	padding: 0;
+	border: 1px solid var(--dsw-alias-border-l2);
+	border-radius: 6px;
+	background: transparent;
+	cursor: pointer;
+}
+
 .lg-wp-audio { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .lg-wp-audio .lg-status-pill { min-width: 56px; text-align: center; }
 

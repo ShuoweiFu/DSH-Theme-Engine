@@ -22,6 +22,23 @@
 						.slice(0, 24)
 						.map((entry) => ({ name: entry.name.slice(0, 40), value: entry.value }))
 				: [];
+			// Wallpaper Engine user properties, one bucket per wallpaper. Values are
+			// what the wallpaper's own project.json declares; anything else is noise.
+			const wpPropsRaw = source.wpProps && typeof source.wpProps === "object" ? source.wpProps : {};
+			const wpProps = {};
+			for (const propWallpaper of Object.keys(wpPropsRaw).slice(0, 8)) {
+				const propBucket = wpPropsRaw[propWallpaper];
+				if (!propBucket || typeof propBucket !== "object") continue;
+				const cleaned = {};
+				for (const propKey of Object.keys(propBucket).slice(0, 200)) {
+					const propValue = propBucket[propKey];
+					const propType = typeof propValue;
+					if (propValue === null || propType === "string" || propType === "number" || propType === "boolean") {
+						cleaned[propKey] = typeof propValue === "string" ? propValue.slice(0, 64) : propValue;
+					}
+				}
+				wpProps[propWallpaper] = cleaned;
+			}
 			const audioRaw = source.audio && typeof source.audio === "object" ? source.audio : {};
 			const audioList = Array.isArray(audioRaw.list)
 				? audioRaw.list.filter((entry) => typeof entry === "string" && entry.length > 0).slice(0, 200)
@@ -130,6 +147,7 @@
 					muted: wpRaw.muted !== false
 				},
 				wpPresets,
+				wpProps,
 				audio: {
 					enabled: audioRaw.enabled === true,
 					list: audioList,

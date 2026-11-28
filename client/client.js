@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.11.28.234924";
+		const CLIENT_BUILD = "v.26.11.29.000319";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -65,6 +65,7 @@
 			// knobs Wallpaper Engine exposes in its own properties panel.
 			wp: { fit: "cover", panX: 50, panY: 50, flipX: false, flipY: false, rate: 1, volume: 0, muted: true },
 			wpPresets: [],
+			wpProps: {},
 			modeValues: Object.fromEntries(MODE_IDS.map((id) => [id, { ...MODE_DEFAULTS }])),
 			moduleValues: Object.fromEntries(
 				MODULE_IDS.map((id) => [
@@ -340,6 +341,8 @@
 			weAudioIdle: "未启用",
 			weAudioStale: "需重启 DSH",
 			wePropReset: "恢复默认属性",
+			weOwnProps: "壁纸参数",
+			weOwnHint: "这些控件由壁纸自己的 project.json 定义，和 Wallpaper Engine 的“属性”面板一致；改动会实时下发。",
 			wePresetName: "预设名称",
 			wePresetDelete: "删除",
 			wePresetEmpty: "还没有预设：调好属性后起个名字保存。",
@@ -598,6 +601,8 @@
 			weAudioIdle: "Off",
 			weAudioStale: "Restart DSH",
 			wePropReset: "Reset properties",
+			weOwnProps: "Wallpaper properties",
+			weOwnHint: "These controls come from the wallpaper's own project.json, the same panel Wallpaper Engine shows. Changes apply immediately.",
 			wePresetName: "Preset name",
 			wePresetDelete: "Delete",
 			wePresetEmpty: "No presets yet: dial the properties in, name them and save.",
@@ -714,6 +719,23 @@
 						.slice(0, 24)
 						.map((entry) => ({ name: entry.name.slice(0, 40), value: entry.value }))
 				: [];
+			// Wallpaper Engine user properties, one bucket per wallpaper. Values are
+			// what the wallpaper's own project.json declares; anything else is noise.
+			const wpPropsRaw = source.wpProps && typeof source.wpProps === "object" ? source.wpProps : {};
+			const wpProps = {};
+			for (const propWallpaper of Object.keys(wpPropsRaw).slice(0, 8)) {
+				const propBucket = wpPropsRaw[propWallpaper];
+				if (!propBucket || typeof propBucket !== "object") continue;
+				const cleaned = {};
+				for (const propKey of Object.keys(propBucket).slice(0, 200)) {
+					const propValue = propBucket[propKey];
+					const propType = typeof propValue;
+					if (propValue === null || propType === "string" || propType === "number" || propType === "boolean") {
+						cleaned[propKey] = typeof propValue === "string" ? propValue.slice(0, 64) : propValue;
+					}
+				}
+				wpProps[propWallpaper] = cleaned;
+			}
 			const audioRaw = source.audio && typeof source.audio === "object" ? source.audio : {};
 			const audioList = Array.isArray(audioRaw.list)
 				? audioRaw.list.filter((entry) => typeof entry === "string" && entry.length > 0).slice(0, 200)
@@ -822,6 +844,7 @@
 					muted: wpRaw.muted !== false
 				},
 				wpPresets,
+				wpProps,
 				audio: {
 					enabled: audioRaw.enabled === true,
 					list: audioList,
@@ -2833,6 +2856,29 @@ html[data-lg-mode="dark"] .lg-we-flag {
 	border-radius: 14px;
 	background: var(--lg-surface, rgba(255, 255, 255, 0.05));
 	border: 1px solid var(--lg-border, var(--dsw-alias-border-l2));
+}
+
+/* Section headers inside a wallpaper's own property sheet (project.json text
+ * entries such as "===音频响应 / Audio Response==="). */
+.lg-wp-section {
+	margin: 8px 0 0;
+	padding-top: 10px;
+	border-top: 1px solid var(--dsw-alias-border-l2);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	color: var(--dsw-alias-label-secondary, inherit);
+	opacity: 0.85;
+}
+
+.lg-wp-color {
+	width: 44px;
+	height: 24px;
+	padding: 0;
+	border: 1px solid var(--dsw-alias-border-l2);
+	border-radius: 6px;
+	background: transparent;
+	cursor: pointer;
 }
 
 .lg-wp-audio { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -5650,6 +5696,11 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 
 				// WebGL liquid wallpaper: owns its canvas under <body>.
 				const liquidRef = useRef(null);
+				// Wallpaper Engine user properties travel to the sandboxed frame as
+				// messages, so the effect that owns the frame keeps a ref the props
+				// effect can post through.
+				const webFrameRef = useRef(null);
+				const webPropsRef = useRef({});
 				const liquid = liquidRef.current;
 				const wallpaperUrl = value.wallpaper && state.url ? state.url : "";
 				const wallpaperKind = state.kind === "video" ? "video" : state.kind === "animation" ? "animation" : "image";
@@ -6131,6 +6182,9 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				};
 
 				const webActive = Boolean(value.enabled && value.wallpaper && value.source === "web" && value.webPath);
+				// One bucket of user properties per wallpaper, keyed the same way the
+				// settings store names it.
+				const wallpaperPropKey = String(value.weId || value.webPath || "");
 				useEffect(() => {
 					document.documentElement.dataset.lgSource = value.source;
 				}, [value.source]);
@@ -6153,6 +6207,17 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					frame.setAttribute("tabindex", "-1");
 					frame.setAttribute("aria-hidden", "true");
 					document.body.appendChild(frame);
+					webFrameRef.current = frame;
+					// project.json values reach the page through the shim. Defaults are
+					// injected into the document itself, overrides from the panel are
+					// posted; a reload builds a new document, so resend after every load.
+					const postProps = () => {
+						const win = frame.contentWindow;
+						if (!win) return;
+						try {
+							win.postMessage({ __lg: "props", props: webPropsRef.current }, "*");
+						} catch (error) {}
+					};
 					// Opaque origin: postMessage is the only channel this page has.
 					// Real system audio comes from bin/lg-audio.exe: the host runs as an
 					// Electron utility process, so the electron module is absent and
@@ -6352,6 +6417,9 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						if (frame.getAttribute("src") === "about:blank") return;
 						loaded = true;
 						clearTimeout(watchdog);
+						postProps();
+						setTimeout(postProps, 250);
+						setTimeout(postProps, 1200);
 					});
 					fetch(`${API}/web/open?dir=${encodeURIComponent(value.webPath)}`, { cache: "no-store" })
 						.then((response) => response.json())
@@ -6396,10 +6464,23 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						stopLoopback();
 						window.removeEventListener("message", onFrameMessage);
 						frame.remove();
+						if (webFrameRef.current === frame) webFrameRef.current = null;
 						root.dataset.lgWeb = "off";
 						liquidRef.current?.setPaused("web", false);
 					};
 				}, [webActive, value.webPath, value.webPreview]);
+
+				// Panel edits go out the same channel the shim listens on. It applies them
+				// on arrival, so a slider moves the wallpaper on the next animation frame.
+				useEffect(() => {
+					webPropsRef.current = (value.wpProps && value.wpProps[wallpaperPropKey]) || {};
+					const frame = webFrameRef.current;
+					const win = frame && frame.contentWindow;
+					if (!win) return;
+					try {
+						win.postMessage({ __lg: "props", props: webPropsRef.current }, "*");
+					} catch (error) {}
+				}, [webActive, wallpaperPropKey, value.wpProps]);
 
 				// A web wallpaper renders in an opaque-origin frame, so neither the
 				// shader nor this page can read a single pixel of it. The wallpaper's
@@ -7439,6 +7520,43 @@ h(
 			const wp = value.wp || DEFAULT_SETTINGS.wp;
 			const presets = Array.isArray(value.wpPresets) ? value.wpPresets : [];
 			const patchWp = (patchValue) => setSettings({ wp: { ...wp, ...patchValue } });
+			/*
+			 * The controls a web wallpaper declares in its own project.json. The host
+			 * reads the schema out of the opened folder; 12-apply sends the edited
+			 * values into the sandboxed page, where the shim hands them to the
+			 * wallpaper through applyUserProperties — the same call the real engine
+			 * makes. Keyed by wallpaper so each one keeps its own settings.
+			 */
+			const [propSchema, setPropSchema] = useState(null);
+			const webWallpaperKey = String(value.weId || value.webPath || "");
+			const webDir = value.source === "web" ? String(value.webPath || "") : "";
+			useEffect(() => {
+				setPropSchema(null);
+				if (!webDir) return undefined;
+				let alive = true;
+				fetch(`${API}/web/props?dir=${encodeURIComponent(webDir)}`, { cache: "no-store" })
+					.then((response) => response.json())
+					.then((data) => {
+						if (!alive) return;
+						setPropSchema(data && data.ok === true && Array.isArray(data.props) ? data.props : []);
+					})
+					.catch(() => {
+						if (alive) setPropSchema([]);
+					});
+				return () => {
+					alive = false;
+				};
+			}, [webDir]);
+			const propValues = (value.wpProps && value.wpProps[webWallpaperKey]) || {};
+			const patchProp = (propKey, next) => {
+				const bucket = { ...propValues, [propKey]: next };
+				setSettings({ wpProps: { ...(value.wpProps || {}), [webWallpaperKey]: bucket } });
+			};
+			const resetProps = () => {
+				const next = { ...(value.wpProps || {}) };
+				delete next[webWallpaperKey];
+				setSettings({ wpProps: next });
+			};
 
 			/*
 			 * Applying a library entry. Three shapes, and we only take what we can really
@@ -7666,6 +7784,105 @@ h(
 					: h("p", { className: "lg-group-hint" }, t("wePresetEmpty"))
 			);
 
+			/* Wallpaper Engine colour properties are "r g b" floats; <input type="color">
+			 * only speaks hex, so both directions are spelled out here. */
+			const propHex = (raw) => {
+				const parts = String(raw || "").trim().split(/\s+/).map(Number);
+				if (parts.length < 3 || parts.slice(0, 3).some((part) => !Number.isFinite(part))) return "#ffffff";
+				return "#" + parts.slice(0, 3).map((part) => Math.round(Math.max(0, Math.min(1, part)) * 255).toString(16).padStart(2, "0")).join("");
+			};
+			const propColor = (hex) => {
+				const int = parseInt(String(hex || "#ffffff").slice(1), 16);
+				return `${((int >> 16) & 255) / 255} ${((int >> 8) & 255) / 255} ${(int & 255) / 255}`;
+			};
+			const propDisplay = (entry, raw) => {
+				if (entry.type === "slider") {
+					const number = Number(raw);
+					if (!Number.isFinite(number)) return String(entry.value ?? "");
+					return entry.step && entry.step >= 1 ? String(Math.round(number)) : String(Math.round(number * 100) / 100);
+				}
+				return String(raw ?? "");
+			};
+			/* Rendered straight from the schema: any web wallpaper with controls in
+			 * project.json gets its own panel, not only the one that prompted this. */
+			const ownSheet =
+				propSchema && propSchema.length
+					? h(
+							"div",
+							{ className: "lg-wp-sheet" },
+							h("h3", { className: "lg-group-title" }, t("weOwnProps")),
+							h("p", { className: "lg-group-hint" }, t("weOwnHint")),
+							propSchema.map((entry) => {
+								if (entry.type === "text") {
+									return h("div", { key: entry.key, className: "lg-wp-section" }, entry.text || "");
+								}
+								const current = propValues[entry.key] === undefined ? entry.value : propValues[entry.key];
+								if (entry.type === "bool") {
+									return h(
+										Row,
+										{ key: entry.key, label: entry.text },
+										h(Switch, {
+											on: current === true,
+											onChange: (next) => patchProp(entry.key, next),
+											label: entry.text
+										})
+									);
+								}
+								if (entry.type === "slider") {
+									return h(Slider, {
+										key: entry.key,
+										label: entry.text,
+										value: Number.isFinite(Number(current)) ? Number(current) : Number(entry.value),
+										min: Number(entry.min),
+										max: Number(entry.max),
+										step: Number(entry.step) || 0.01,
+										display: propDisplay(entry, current),
+										onChange: (next) => patchProp(entry.key, next)
+									});
+								}
+								if (entry.type === "combo") {
+									const options = Array.isArray(entry.options) ? entry.options : [];
+									const selected = options.find((option) => String(option.value) === String(current));
+									return h(
+										Row,
+										{ key: entry.key, label: entry.text },
+										h(
+											"select",
+											{
+												className: "lg-select",
+												value: String(current ?? ""),
+												onChange: (event) => {
+													const picked = options.find((option) => String(option.value) === event.target.value);
+													patchProp(entry.key, picked ? picked.value : event.target.value);
+												}
+											},
+											options.map((option) => h("option", { key: String(option.value), value: String(option.value) }, option.label))
+										)
+									);
+								}
+								if (entry.type === "color") {
+									return h(
+										Row,
+										{ key: entry.key, label: entry.text },
+										h("input", {
+											type: "color",
+											className: "lg-wp-color",
+											value: propHex(current),
+											"aria-label": entry.text,
+											onChange: (event) => patchProp(entry.key, propColor(event.target.value))
+										})
+									);
+								}
+								return null;
+							}),
+							h(
+								"div",
+								{ className: "lg-actions" },
+								h("button", { type: "button", className: "lg-button", onClick: resetProps }, t("wePropReset"))
+							)
+						)
+					: null;
+
 			return h(
 				"section",
 				{ className: "lg-group" },
@@ -7875,6 +8092,7 @@ h(
 						? h("p", { className: "lg-group-hint" }, t("weEmpty"))
 						: null,
 				sheet,
+				ownSheet,
 				h(
 					"div",
 					{ className: "lg-row" },

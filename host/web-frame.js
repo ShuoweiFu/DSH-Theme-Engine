@@ -157,6 +157,53 @@ const SHIM = String.raw`(function () {
     applyGeneralProperties: function () {},
     setPaused: function () {}
   };
+  // This object is ours until the wallpaper overwrites or patches it. Mark the
+  // no-op so handing defaults to it does not look like a successful delivery.
+  var stubListener = window.wallpaperPropertyListener;
+  var stubApply = stubListener && stubListener.applyUserProperties;
+  if (typeof stubApply === "function") stubApply.__lgStub = true;
+  // ---- Wallpaper Engine user properties --------------------------------
+  // project.json carries a value for every control in the wallpaper's own
+  // settings panel. The engine sends them once through applyUserProperties and
+  // again on every change, and a wallpaper that gets nothing renders its
+  // built-in defaults. The host injects the defaults into the page (so they are
+  // there before the page boots) and forwards panel edits over postMessage.
+  var propDefaults = (window.__lgPropDefaults && typeof window.__lgPropDefaults === "object") ? window.__lgPropDefaults : {};
+  var propOverrides = {};
+  function propMap() {
+    var out = {};
+    for (var dk in propDefaults) out[dk] = { value: propDefaults[dk] };
+    for (var ok in propOverrides) out[ok] = { value: propOverrides[ok] };
+    return out;
+  }
+  function applyProps() {
+    var listener = window.wallpaperPropertyListener;
+    if (!listener || typeof listener.applyUserProperties !== "function") return false;
+    if (listener.applyUserProperties.__lgStub === true) return false;
+    try {
+      var payload = propMap();
+      listener.applyUserProperties(payload);
+      send("props", "applyUserProperties keys=" + Object.keys(payload).length);
+      return true;
+    } catch (error) {
+      send("error", "applyUserProperties: " + (error && error.message));
+      return false;
+    }
+  }
+  function retryProps(tries) {
+    if (applyProps() || tries <= 0) return;
+    setTimeout(function () { retryProps(tries - 1); }, 120);
+  }
+  window.addEventListener("message", function (event) {
+    var data = event && event.data;
+    if (!data || data.__lg !== "props") return;
+    propOverrides = (data.props && typeof data.props === "object") ? data.props : {};
+    if (!applyProps()) retryProps(8);
+  });
+  // The wallpaper's own bundle assigns wallpaperPropertyListener, usually after
+  // this shim has run; keep trying for a moment so the defaults survive the race.
+  setTimeout(function () { retryProps(12); }, 0);
+  window.addEventListener("load", function () { setTimeout(function () { retryProps(4); }, 60); });
   var lastDispatch = 0;
   function dispatch() {
     var now = (window.performance && performance.now()) || 0;
@@ -290,19 +337,115 @@ const CORS = {
   'cross-origin-resource-policy': 'cross-origin',
 };
 
-function injectShim(html) {
+function propDefaultsTag(defaults) {
+  if (!defaults || !Object.keys(defaults).length) return '';
+  const json = JSON.stringify(defaults).replace(/</g, '\\u003c');
+  return `<script>window.__lgPropDefaults=${json};</script>`;
+}
+
+function injectShim(html, defaults) {
   const text = html.toString('utf8');
+  const tags = propDefaultsTag(defaults) + SHIM_TAG;
   const head = text.search(/<head[^>]*>/i);
   if (head >= 0) {
     const end = text.indexOf('>', head) + 1;
-    return text.slice(0, end) + SHIM_TAG + text.slice(end);
+    return text.slice(0, end) + tags + text.slice(end);
   }
   const doc = text.search(/<html[^>]*>/i);
   if (doc >= 0) {
     const end = text.indexOf('>', doc) + 1;
-    return text.slice(0, end) + SHIM_TAG + text.slice(end);
+    return text.slice(0, end) + tags + text.slice(end);
   }
-  return SHIM_TAG + text;
+  return tags + text;
+}
+
+// Locating Steam means shelling out to reg, and this runs once per HTML load;
+// the library list does not change while a wallpaper is on screen.
+let libraryRoots = { at: 0, roots: [] };
+
+async function workshopRoots() {
+  const now = Date.now();
+  if (now - libraryRoots.at < 30000 && libraryRoots.roots.length) return libraryRoots.roots;
+  const roots = await steamRoots();
+  libraryRoots = { at: now, roots };
+  return roots;
+}
+
+/**
+ * Read the wallpaper's own settings schema out of project.json. The engine
+ * renders a panel from it and pushes the values in through applyUserProperties.
+ * @param {string} dir workshop folder
+ */
+export async function webProperties(dir) {
+  const target = resolve(String(dir ?? ''));
+  const roots = await workshopRoots();
+  const inside = roots.some((root) => key(target).startsWith(`${key(join(root, WORKSHOP_DIR))}${sep}`));
+  if (!inside) return { ok: false, error: 'outside-library' };
+  const raw = await readFile(join(target, 'project.json'), 'utf8').catch(() => '');
+  if (!raw) return { ok: false, error: 'no-project' };
+  let project;
+  try {
+    project = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: 'bad-project' };
+  }
+  const source = (project && project.general && project.general.properties) || (project && project.properties) || {};
+  const props = [];
+  for (const propKey of Object.keys(source)) {
+    // schemecolor is the workshop-page accent, not a control the engine renders.
+    if (propKey === 'schemecolor') continue;
+    const meta = source[propKey];
+    if (!meta || typeof meta !== 'object') continue;
+    const type = String(meta.type ?? '').toLowerCase();
+    // Spacer entries (" ") exist to break up the engine's own panel; this panel
+    // draws real headings only, so they would just add empty rules.
+    if (type === 'text' && !String(meta.text ?? '').trim()) continue;
+    const entry = {
+      key: String(propKey),
+      type,
+      text: String(meta.text ?? propKey),
+      order: Number(meta.order ?? meta.index ?? 0),
+    };
+    if (type === 'slider') {
+      entry.min = Number(meta.min ?? 0);
+      entry.max = Number(meta.max ?? 1);
+      entry.step = Number(meta.step ?? 0.01) || 0.01;
+      const value = Number(meta.value ?? entry.min);
+      entry.value = Number.isFinite(value) ? value : entry.min;
+    } else if (type === 'bool') {
+      entry.value = meta.value === true;
+    } else if (type === 'combo') {
+      entry.value = meta.value ?? null;
+      entry.options = Array.isArray(meta.options)
+        ? meta.options
+            .filter((option) => option && option.value !== undefined)
+            .map((option) => ({ label: String(option.label ?? option.value), value: option.value }))
+        : [];
+    } else if (type === 'color') {
+      entry.value = String(meta.value ?? '1 1 1');
+    } else if (type === 'text') {
+      entry.value = null;
+    } else {
+      continue;
+    }
+    props.push(entry);
+  }
+  props.sort((left, right) => left.order - right.order || left.key.localeCompare(right.key));
+  return { ok: true, title: String(project?.title ?? ''), props };
+}
+
+function webDefaults(props) {
+  const out = {};
+  for (const prop of props || []) {
+    if (prop.type !== 'text') out[prop.key] = prop.value;
+  }
+  return out;
+}
+
+async function pageDefaults() {
+  if (!current.root) return {};
+  const schema = await webProperties(current.root).catch(() => ({ ok: false }));
+  return webDefaults(schema.ok ? schema.props : []);
 }
 
 /**
@@ -354,7 +497,10 @@ export async function serveWebFile(relative, query) {
   }
   if (info.size > MAX_BYTES) return plain(413, 'too large');
   const raw = await readFile(target);
-  const body = ext === '.html' || ext === '.htm' ? Buffer.from(injectShim(raw), 'utf8') : raw;
+  const body =
+    ext === '.html' || ext === '.htm'
+      ? Buffer.from(injectShim(raw, await pageDefaults()), 'utf8')
+      : raw;
   return new Response(body, {
     status: 200,
     headers: {

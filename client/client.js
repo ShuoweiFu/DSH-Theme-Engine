@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.11.28.233949";
+		const CLIENT_BUILD = "v.26.11.28.234220";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -999,7 +999,10 @@
 				// Overlay now rides the same frost curve (0.06 → 0.92) so it can only be
 				// as dense as the rest of the glass.
 				"--dsw-alias-bg-overlay": rgba(lightOverlayRgb, 0.06 + 0.86 * v),
-				"--dsw-specific-sidebar-fill": rgba(lightRgb, (0.02 + 0.38 * v) * tintLift),
+				// The sidebar is frosted, not just tinted: its fill must carry a milky
+				// floor of its own, otherwise the pane reads as text pasted straight on
+				// the wallpaper and the blur behind it has nothing to lift.
+				"--dsw-specific-sidebar-fill": rgba(lightRgb, (0.12 + 0.5 * v) * tintLift),
 				"--dsw-alias-border-l1": "rgba(20,24,32,0.1)",
 				"--dsw-alias-border-l2": "rgba(20,24,32,0.16)"
 			};
@@ -1008,7 +1011,7 @@
 				"--dsw-alias-bg-layer-1": rgba(darkRgb, (base + lift + 0.03) * tintLift),
 				"--dsw-alias-bg-layer-2": rgba(darkLayerRgb, (base + lift * 2.4 + 0.03) * tintLift),
 				"--dsw-alias-bg-overlay": rgba(darkOverlayRgb, 0.1 + 0.85 * v),
-				"--dsw-specific-sidebar-fill": rgba(darkRgb, (0.02 + 0.38 * v + 0.03) * tintLift),
+				"--dsw-specific-sidebar-fill": rgba(darkRgb, (0.16 + 0.5 * v) * tintLift),
 				"--dsw-alias-border-l1": "rgba(255,255,255,0.1)",
 				"--dsw-alias-border-l2": "rgba(255,255,255,0.16)"
 			};
@@ -1900,6 +1903,28 @@ html[data-lg-mode="dark"] div[data-composer-card] {
 		inset 0 1px 0 rgba(255, 255, 255, 0.08),
 		inset 0 0 0 0.5px color-mix(in srgb, var(--dsw-alias-border-l2) 80%, transparent),
 		0 14px 36px rgba(0, 0, 0, 0.42);
+}
+
+/*
+ * Sidebar frost. The sidebar paints --dsw-specific-sidebar-fill, and DSH gives
+ * it no backdrop filter of its own, so the wallpaper stayed razor sharp behind
+ * the nav labels and the pane read as "text floating on the desktop" rather
+ * than frosted glass. The class carries a CSS-module hash (mP3x-q_sidebarCol),
+ * so match on the suffix; the inset hairline keeps the pane edge legible over
+ * a busy wallpaper.
+ */
+html[data-lg-enabled="on"] [class*="_sidebarCol"] {
+	-webkit-backdrop-filter: blur(24px) saturate(1.32);
+	backdrop-filter: blur(24px) saturate(1.32);
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.3),
+		inset -0.5px 0 0 rgba(255, 255, 255, 0.12);
+}
+
+html[data-lg-enabled="on"][data-lg-mode="dark"] [class*="_sidebarCol"] {
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.1),
+		inset -0.5px 0 0 rgba(255, 255, 255, 0.06);
 }
 
 /*

@@ -247,6 +247,28 @@ html[data-lg-mode="dark"] div[data-composer-card] {
 }
 
 /*
+ * Sidebar frost. The sidebar paints --dsw-specific-sidebar-fill, and DSH gives
+ * it no backdrop filter of its own, so the wallpaper stayed razor sharp behind
+ * the nav labels and the pane read as "text floating on the desktop" rather
+ * than frosted glass. The class carries a CSS-module hash (mP3x-q_sidebarCol),
+ * so match on the suffix; the inset hairline keeps the pane edge legible over
+ * a busy wallpaper.
+ */
+html[data-lg-enabled="on"] [class*="_sidebarCol"] {
+	-webkit-backdrop-filter: blur(24px) saturate(1.32);
+	backdrop-filter: blur(24px) saturate(1.32);
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.3),
+		inset -0.5px 0 0 rgba(255, 255, 255, 0.12);
+}
+
+html[data-lg-enabled="on"][data-lg-mode="dark"] [class*="_sidebarCol"] {
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.1),
+		inset -0.5px 0 0 rgba(255, 255, 255, 0.06);
+}
+
+/*
  * The insertion caret is the one thing the frosted composer still breaks.
  * DSH paints no caret-color, so it stays currentColor, and the ink the
  * token layer picks is already inverted against the wallpaper (05-ink.js

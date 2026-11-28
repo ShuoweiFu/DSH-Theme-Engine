@@ -1057,6 +1057,13 @@
 						const alpha = parts.length > 3 ? parts[3] : 1;
 						if (!Number.isFinite(parts[0]) || alpha < 0.5) return;
 						const lum = relativeLum(parts[0], parts[1], parts[2]);
+						// Pages that draw on a canvas leave the body transparent or black even
+						// when the scene is bright; that zero says nothing about what the text
+						// sits on, so it must never become a sample.
+						if (lum <= 0.02) {
+							webLog(`ink sample <- page surface ${text} too dark to be a backdrop, ignored`);
+							return;
+						}
 						onInk({ lum, content: lum });
 						webLog(`ink sample <- page surface ${text} lum=${lum.toFixed(3)}`);
 					};
@@ -1166,7 +1173,12 @@
 							}
 							const sample = measureInk(bitmap);
 							bitmap.close?.();
-							if (sample && !isBlackSwap(sample)) onInk(sample);
+							// A preview that measures black usually means a transparent PNG or a page
+							// thumbnail that never rendered, not a black wallpaper. Feeding that zero
+							// into the ink decision turns the whole window white-on-white, so it is
+							// treated as "no sample" and the scheme decides instead.
+							if (sample && sample.lum > 0.02 && !isBlackSwap(sample)) onInk(sample);
+							else if (sample) webLog(`ink sample <- preview ${Math.round(sample.lum * 100)}% ignored`);
 							webLog(`ink sample <- preview ${sample ? Math.round(sample.lum * 100) : 0}%`);
 						} catch (error) {
 							webLog(`ink preview failed: ${String((error && error.message) || error)}`);

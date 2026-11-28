@@ -272,6 +272,22 @@ html[data-lg-mode="dark"] div[data-composer-card] {
  * 1px and the rest of the contrast comes from the sheet -- :focus-within
  * lifts the ring and the top highlight while you type.
  */
+/*
+ * A translucent fill alone does not read as frosted glass: the wallpaper stays
+ * sharp behind it. The sidebar therefore gets its own backdrop blur, so what is
+ * behind it -- the shader canvas included -- is smeared, and the hairline on top
+ * keeps the panel edge visible against it.
+ */
+[class*="_sidebarCol"] {
+-webkit-backdrop-filter: blur(26px) saturate(1.28);
+backdrop-filter: blur(26px) saturate(1.28);
+box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+html[data-lg-mode="dark"] [class*="_sidebarCol"] {
+box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
 div[data-composer-card] textarea,
 div[data-composer-card] [contenteditable]:not([contenteditable="false"]) {
 	caret-color: var(--lg-caret);

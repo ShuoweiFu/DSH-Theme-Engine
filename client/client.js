@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.11.28.212003";
+		const CLIENT_BUILD = "v.26.11.28.214716";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -1027,7 +1027,7 @@ wpPresets,
 				// Overlay now rides the same frost curve (0.06 → 0.92) so it can only be
 				// as dense as the rest of the glass.
 				"--dsw-alias-bg-overlay": rgba(lightOverlayRgb, 0.06 + 0.86 * v),
-				"--dsw-specific-sidebar-fill": rgba(lightRgb, (0.02 + 0.38 * v) * tintLift),
+				// The sidebar is a panel you read against, never a window onto the wallpaper:
 				"--dsw-alias-border-l1": "rgba(20,24,32,0.1)",
 				"--dsw-alias-border-l2": "rgba(20,24,32,0.16)"
 			};
@@ -1036,7 +1036,7 @@ wpPresets,
 				"--dsw-alias-bg-layer-1": rgba(darkRgb, (base + lift + 0.03) * tintLift),
 				"--dsw-alias-bg-layer-2": rgba(darkLayerRgb, (base + lift * 2.4 + 0.03) * tintLift),
 				"--dsw-alias-bg-overlay": rgba(darkOverlayRgb, 0.1 + 0.85 * v),
-				"--dsw-specific-sidebar-fill": rgba(darkRgb, (0.02 + 0.38 * v + 0.03) * tintLift),
+				"--dsw-specific-sidebar-fill": rgba(darkRgb, Math.max((0.02 + 0.38 * v + 0.03) * tintLift, 0.38)),
 				"--dsw-alias-border-l1": "rgba(255,255,255,0.1)",
 				"--dsw-alias-border-l2": "rgba(255,255,255,0.16)"
 			};
@@ -1983,6 +1983,22 @@ html[data-lg-mode="dark"] div[data-composer-card] {
  * 1px and the rest of the contrast comes from the sheet -- :focus-within
  * lifts the ring and the top highlight while you type.
  */
+/*
+ * A translucent fill alone does not read as frosted glass: the wallpaper stays
+ * sharp behind it. The sidebar therefore gets its own backdrop blur, so what is
+ * behind it -- the shader canvas included -- is smeared, and the hairline on top
+ * keeps the panel edge visible against it.
+ */
+[class*="_sidebarCol"] {
+-webkit-backdrop-filter: blur(26px) saturate(1.28);
+backdrop-filter: blur(26px) saturate(1.28);
+box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+html[data-lg-mode="dark"] [class*="_sidebarCol"] {
+box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
 div[data-composer-card] textarea,
 div[data-composer-card] [contenteditable]:not([contenteditable="false"]) {
 	caret-color: var(--lg-caret);

@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.11.28.201102";
+		const CLIENT_BUILD = "v.26.11.28.203143";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -6172,6 +6172,8 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					const stopLoopback = () => {
 						if (!loopback) return;
 						clearInterval(loopback.timer);
+						if (loopback.clear) loopback.clear();
+						if (loopback.controller) loopback.controller.abort();
 						if (loopback.stopHost) fetch(`${API}/audio/stop`, { cache: "no-store" }).catch(() => {});
 						if (loopback.stream) for (const track of loopback.stream.getTracks()) track.stop();
 						if (loopback.ctx) loopback.ctx.close().catch(() => {});
@@ -6200,25 +6202,80 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 							const probe = await probeResponse.json();
 							webLog(`loopback: spectrum ${probe.ok ? "live" : probe.running ? "warming" : "down"} ${probe.error || ""}`.trim());
 							if (probe.ok || probe.running) {
+								// Push first: the host keeps one response open and writes as soon as a new
+								// FFT frame lands, so the page never waits for a poll slot. If the stream
+								// cannot be opened the poller below takes over at 16 ms, which is the cadence
+								// the audio engine itself produces.
+								const controller = new AbortController();
 								let misses = 0;
-								const timer = setInterval(async () => {
-									if (!frame.isConnected) return;
-									try {
-										const beat = await fetch(`${API}/audio/spectrum`, { cache: "no-store" }).then((r) => r.json());
-										if (beat.ok && beat.bins) {
-											misses = 0;
-											pushBins(beat.bins);
-										} else if (++misses > 6) {
-											webLog(`loopback: spectrum idle (${beat.error || "no data"})`);
-											stopLoopback();
-										}
-									} catch (error) {
-										if (++misses > 6) stopLoopback();
-									}
-								}, 45);
-								loopback = { timer, stopHost: true };
+								let streamed = false;
+								let pollTimer = null;
+								const readBins = (bins) => {
+								if (!Array.isArray(bins) || !bins.length) return;
+								streamed = true;
+								misses = 0;
+								pushBins(bins);
+								};
+								const startPolling = () => {
+								if (pollTimer || !frame.isConnected) return;
+								pollTimer = setInterval(async () => {
+								if (!frame.isConnected) return;
+								try {
+								const beat = await fetch(`${API}/audio/spectrum`, { cache: "no-store" }).then((r) => r.json());
+								if (beat.ok && beat.bins) readBins(beat.bins);
+								else if (++misses > 6) {
+								webLog(`loopback: spectrum idle (${beat.error || "no data"})`);
+								stopLoopback();
+								}
+								} catch (error) {
+								if (++misses > 6) stopLoopback();
+								}
+								}, 16);
+								};
+								(async () => {
+								try {
+								const response = await fetch(`${API}/audio/stream`, { cache: "no-store", signal: controller.signal });
+								if (!response.ok || !response.body) throw new Error("status " + response.status);
+								const reader = response.body.getReader();
+								const decoder = new TextDecoder();
+								let buffer = "";
+								for (;;) {
+								const { value, done } = await reader.read();
+								if (done) break;
+								buffer += decoder.decode(value, { stream: true });
+								let cut = buffer.indexOf("\n\n");
+								while (cut >= 0) {
+								const block = buffer.slice(0, cut);
+								buffer = buffer.slice(cut + 2);
+								cut = buffer.indexOf("\n\n");
+								const line = block.split("\n").find((row) => row.indexOf("data: ") === 0);
+								if (!line) continue;
+								try {
+								const beat = JSON.parse(line.slice(6));
+								if (beat) readBins(beat.bins);
+								} catch (error) {
+								// A half written frame is simply skipped; the next one arrives.
+								}
+								}
+								}
+								} catch (error) {
+								if (!controller.signal.aborted) webLog(`loopback: stream ended (${(error && error.message) || error})`);
+								}
+								startPolling();
+								})();
+								const guard = setTimeout(() => { if (!streamed) startPolling(); }, 700);
+								loopback = {
+								timer: guard,
+								controller,
+								stopHost: true,
+								clear: () => {
+								clearTimeout(guard);
+								if (pollTimer) clearInterval(pollTimer);
+								pollTimer = null;
+								}
+								};
 								setAudio({ state: "live", detail: "system loopback" });
-								webLog("loopback: streaming from lg-audio.exe bins=128");
+								webLog("loopback: streaming from lg-audio.exe bins=128 via /audio/stream");
 								return;
 							}
 							// No helper on disk: fall back to Chromium's own loopback.

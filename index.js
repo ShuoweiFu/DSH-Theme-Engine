@@ -48,7 +48,15 @@ import {
 import { detectWallpaper, jsonResponse, kindOf, mimeOf, readWallpaperEngine, streamFile } from './host/wallpaper.js';
 import { checkForUpdates } from './host/update-check.js';
 import { elysiaEngineStatus, listDirectory, mediaFile, previewFor, weState } from './host/wallpaper-engine.js';
-import { hostFacts, installLoopback, loopbackStatus, spectrumStatus, startSpectrum, stopSpectrum } from "./host/audio.js";
+import {
+  hostFacts,
+  installLoopback,
+  loopbackStatus,
+  spectrumStatus,
+  startSpectrum,
+  stopSpectrum,
+  streamSpectrum
+} from "./host/audio.js";
 import { openWebRoot, serveWebFile, webLogs } from './host/web-frame.js';
 import { runPowerShellFile } from './host/run.js';
 import { GATE_SCRIPT } from './host/scripts.js';
@@ -652,6 +660,15 @@ export function apply(ctx, config) {
       const started = startSpectrum();
       return jsonResponse({ ...started, ...spectrumStatus() });
     },
+  }));
+
+  // Push instead of poll: the page keeps one response open and the host writes
+  // as soon as a new FFT frame lands, so nothing waits for a poll slot.
+  disposers.push(ctx.webServer.register({
+    kind: "exact",
+    path: "/liquid-glass/audio/stream",
+
+    resource: async () => streamSpectrum(),
   }));
 
   disposers.push(ctx.webServer.register({

@@ -1,4 +1,4 @@
-﻿// lg-audio.exe - system loopback -> 128 spectrum floats on stdout, 60 lines/s.
+﻿// lg-audio.exe - system loopback -> 128 spectrum floats on stdout, ~200 lines/s (4 ms cadence).
 //
 // Wallpaper Engine gives audio-reactive wallpapers its analysis of the Windows
 // loopback device. Chromium cannot offer that here: the plugin host is an
@@ -94,7 +94,9 @@ int main() {
   std::fflush(stdout);
 
   for (;;) {
-    Sleep(10);
+    // 4 ms keeps the numbers fresh without pegging a core: the FFT itself is
+// ~0.1 ms, so the cadence is what bounds the latency the page sees.
+		Sleep(4);
     UINT32 packet = 0;
     while (SUCCEEDED(capture->GetNextPacketSize(&packet)) && packet > 0) {
       BYTE* data = nullptr;

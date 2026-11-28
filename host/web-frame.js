@@ -138,6 +138,7 @@ const SHIM = String.raw`(function () {
   var BINS = 128;
   var spectrum = new Array(BINS).fill(0);
   var realAudio = false;
+  var lastAudioAt = 0;
   window.wallpaperRegisterAudioListener = function (callback) {
     if (typeof callback !== "function") return;
     audioListeners.push(callback);
@@ -164,6 +165,7 @@ const SHIM = String.raw`(function () {
     spectrum = data.bins.slice(0, BINS).map(function (v) { return Math.max(0, Math.min(1, Number(v) || 0)); });
     while (spectrum.length < BINS) spectrum.push(0);
     realAudio = true;
+    lastAudioAt = (window.performance && performance.now()) || Date.now();
   });
   // The page knows its own backdrop; the engine cannot read it through an
   // opaque origin. Report it so the ink pairs with what is really painted.
@@ -197,6 +199,11 @@ const SHIM = String.raw`(function () {
     }
   }
   setInterval(function () {
+    // Between real frames the spectrum used to freeze, which on a 60 fps page
+    // reads as a stutter. Let it fall away instead, so motion stays smooth.
+    if (realAudio && ((window.performance && performance.now()) || Date.now()) - lastAudioAt > 40) {
+      for (var k = 0; k < BINS; k += 1) spectrum[k] *= 0.9;
+    }
     if (!audioListeners.length) return;
     if (!realAudio) synth();
     for (var i = 0; i < audioListeners.length; i += 1) {

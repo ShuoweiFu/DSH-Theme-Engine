@@ -260,7 +260,119 @@
 				}
 			};
 
-			/* The property sheet mirrors Wallpaper Engine's own panel. */
+			// Every web wallpaper declares its own controls in project.json. Render
+			// exactly those, in the order the author gave them, and feed the values
+			// back through the shim so the page sees what Wallpaper Engine would send.
+			const ownDir = value.source === "web" ? value.webPath : "";
+			const ownStored = (value.wpProps && ownDir && value.wpProps[ownDir]) || {};
+			const [ownSchema, setOwnSchema] = useState(null);
+			useEffect(() => {
+				let alive = true;
+				if (!ownDir) {
+					setOwnSchema(null);
+					return undefined;
+				}
+				fetch(`${API}/web/open?dir=${encodeURIComponent(ownDir)}`, { cache: "no-store" })
+					.then((response) => response.json())
+					.then((payload) => {
+						if (alive && payload && payload.schema) setOwnSchema(payload.schema);
+					})
+					.catch(() => {});
+				return () => {
+					alive = false;
+				};
+			}, [ownDir]);
+			const setOwn = (key, next) => {
+				const bucket = { ...ownStored, [key]: next };
+				setSettings({ wpProps: { ...(value.wpProps || {}), [ownDir]: bucket } });
+			};
+			const ownRows = ownSchema && Array.isArray(ownSchema.properties)
+				? ownSchema.properties.map((prop) => {
+					const current = ownStored[prop.key] === undefined ? prop.value : ownStored[prop.key];
+					if (prop.type === "bool") {
+						return h(Switch, {
+							key: prop.key,
+							on: current === true,
+							label: prop.text,
+							onChange: (next) => setOwn(prop.key, next)
+						});
+					}
+					if (prop.type === "slider") {
+						const min = Number.isFinite(prop.min) ? prop.min : 0;
+						const max = Number.isFinite(prop.max) ? prop.max : 100;
+						const step = Number.isFinite(prop.step) && prop.step > 0 ? prop.step : 1;
+						return h(Slider, {
+							key: prop.key,
+							label: prop.text,
+							value: Number(current) || min,
+							min,
+							max,
+							step,
+							display: String(Math.round((Number(current) || min) * 100) / 100),
+							onChange: (next) => setOwn(prop.key, next)
+						});
+					}
+					if (prop.type === "combo") {
+						const options = Array.isArray(prop.options) ? prop.options : [];
+						return h(
+							Row,
+							{ key: prop.key, label: prop.text },
+							h(
+								"select",
+								{
+									className: "lg-select",
+									value: String(current === undefined || current === null ? "" : current),
+									onChange: (event) => setOwn(prop.key, event.target.value)
+								},
+								options.map((option) => h("option", { key: String(option.value), value: String(option.value) }, option.label))
+							)
+						);
+					}
+					if (prop.type === "color") {
+						const paint = typeof current === "string" ? current.trim() : "1 1 1";
+						const parts = paint.split(/\s+/).map((piece) => {
+							const n = Number(piece);
+							return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
+						});
+						const toHex = (index) => Math.round((parts[index] || 0) * 255).toString(16).padStart(2, "0");
+						return h(
+							Row,
+							{ key: prop.key, label: prop.text },
+							h("input", {
+								className: "lg-input lg-color",
+								type: "color",
+								value: `#${toHex(0)}${toHex(1)}${toHex(2)}`,
+								onChange: (event) => {
+									const hex = event.target.value || "#000000";
+									const rgb = [1, 3, 5].map((index) => Math.round((Number.parseInt(hex.slice(index, index + 2), 16) / 255) * 1000) / 1000);
+									setOwn(prop.key, rgb.join(" "));
+								}
+							})
+						);
+					}
+					return h(
+						Row,
+						{ key: prop.key, label: prop.text },
+						h("input", {
+							className: "lg-input",
+							type: "text",
+							value: current === undefined || current === null ? "" : String(current),
+							onChange: (event) => setOwn(prop.key, event.target.value)
+						})
+					);
+				})
+				: [];
+			const ownCard =
+				ownSchema && ownSchema.properties.length
+					? h(
+						"div",
+						{ className: "lg-wp-sheet" },
+						h("h3", { className: "lg-group-title" }, `${t("weOwnProps")} · ${ownSchema.title || value.webTitle || ""}`),
+						h("p", { className: "lg-group-hint" }, t("weOwnPropsHint")),
+						ownRows
+					)
+					: null;
+						/* The property sheet mirrors Wallpaper Engine's own panel. */
 			const sheet = h(
 				"div",
 				{ className: "lg-wp-sheet" },
@@ -608,6 +720,7 @@
 						? h("p", { className: "lg-group-hint" }, t("weEmpty"))
 						: null,
 				sheet,
+				ownCard,
 				h(
 					"div",
 					{ className: "lg-row" },

@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.11.28.203143";
+		const CLIENT_BUILD = "v.26.11.28.205815";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -64,7 +64,8 @@
 			// Wallpaper property sheet: per-wallpaper playback and framing, the same
 			// knobs Wallpaper Engine exposes in its own properties panel.
 			wp: { fit: "cover", panX: 50, panY: 50, flipX: false, flipY: false, rate: 1, volume: 0, muted: true },
-			wpPresets: [],
+			wpProps: {},
+wpPresets: [],
 			modeValues: Object.fromEntries(MODE_IDS.map((id) => [id, { ...MODE_DEFAULTS }])),
 			moduleValues: Object.fromEntries(
 				MODULE_IDS.map((id) => [
@@ -178,6 +179,8 @@
 			weTabDisabled: "此版本只展示已安装的壁纸",
 			weFilterResults: "筛选结果",
 			weProps: "属性",
+weOwnProps: "壁纸自带设置",
+weOwnPropsHint: "这些是这张壁纸自己声明的设置项（来自它的 project.json），改完即时生效并按壁纸分别记住。",
 			wePropColor: "主题配色",
 			wePropColorAuto: "跟随壁纸",
 			wePropVolume: "音量",
@@ -436,6 +439,8 @@
 			weTabDisabled: "Only installed wallpapers are shown here",
 			weFilterResults: "Filtered",
 			weProps: "Properties",
+weOwnProps: "Wallpaper settings",
+weOwnPropsHint: "These controls are declared by this wallpaper in its own project.json. Changes apply live and are remembered per wallpaper.",
 			wePropColor: "Color theme",
 			wePropColorAuto: "Follow wallpaper",
 			wePropVolume: "Volume",
@@ -690,6 +695,28 @@
 			const dict = dictFor(lang);
 			return (key) => dict[key] ?? key;
 		}
+		// Web wallpapers carry their own controls (project.json -> general.properties).
+		// The values are kept per wallpaper folder so switching back restores them.
+		function normalizeWpProps(raw) {
+			const source = raw && typeof raw === "object" ? raw : {};
+			const out = {};
+			let count = 0;
+			for (const [dir, values] of Object.entries(source)) {
+				if (typeof dir !== "string" || !dir || !values || typeof values !== "object") continue;
+				const entry = {};
+				for (const [key, value] of Object.entries(values)) {
+					if (!key || key.length > 80) continue;
+					if (typeof value === "number" && Number.isFinite(value)) entry[key] = value;
+					else if (typeof value === "boolean") entry[key] = value;
+					else if (typeof value === "string") entry[key] = value.slice(0, 200);
+				}
+				out[dir] = entry;
+				count += 1;
+				if (count >= 40) break;
+			}
+			return out;
+		}
+
 		function normalize(raw) {
 			const source = raw && typeof raw === "object" ? raw : {};
 			const num = (value, fallback, min, max) => {
@@ -821,7 +848,8 @@
 					volume: num(wpRaw.volume, DEFAULT_SETTINGS.wp.volume, 0, 1),
 					muted: wpRaw.muted !== false
 				},
-				wpPresets,
+				wpProps: normalizeWpProps(source.wpProps),
+wpPresets,
 				audio: {
 					enabled: audioRaw.enabled === true,
 					list: audioList,
@@ -6142,7 +6170,19 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				useEffect(() => {
 					document.documentElement.dataset.lgSource = value.source;
 				}, [value.source]);
-
+				// The wallpaper's own controls live in its project.json. Wallpaper Engine
+				// pushes the values in through applyUserProperties; the shim does the same,
+				// so a page cannot tell which engine is driving it.
+				useEffect(() => {
+					if (!webActive) return;
+					const frame = document.querySelector("iframe.lg-web-frame");
+					if (!frame || !frame.contentWindow) return;
+					const dir = value.webPath;
+					const stored = (value.wpProps && dir && value.wpProps[dir]) || {};
+					const values = {};
+					for (const [key, entry] of Object.entries(stored)) values[key] = { value: entry };
+					frame.contentWindow.postMessage({ __lg: "props", values }, "*");
+				}, [webActive, value.webPath, value.wpProps]);
 				useEffect(() => {
 					if (!webActive) return;
 					const root = document.documentElement;
@@ -7438,7 +7478,119 @@ h(
 				}
 			};
 
-			/* The property sheet mirrors Wallpaper Engine's own panel. */
+			// Every web wallpaper declares its own controls in project.json. Render
+			// exactly those, in the order the author gave them, and feed the values
+			// back through the shim so the page sees what Wallpaper Engine would send.
+			const ownDir = value.source === "web" ? value.webPath : "";
+			const ownStored = (value.wpProps && ownDir && value.wpProps[ownDir]) || {};
+			const [ownSchema, setOwnSchema] = useState(null);
+			useEffect(() => {
+				let alive = true;
+				if (!ownDir) {
+					setOwnSchema(null);
+					return undefined;
+				}
+				fetch(`${API}/web/open?dir=${encodeURIComponent(ownDir)}`, { cache: "no-store" })
+					.then((response) => response.json())
+					.then((payload) => {
+						if (alive && payload && payload.schema) setOwnSchema(payload.schema);
+					})
+					.catch(() => {});
+				return () => {
+					alive = false;
+				};
+			}, [ownDir]);
+			const setOwn = (key, next) => {
+				const bucket = { ...ownStored, [key]: next };
+				setSettings({ wpProps: { ...(value.wpProps || {}), [ownDir]: bucket } });
+			};
+			const ownRows = ownSchema && Array.isArray(ownSchema.properties)
+				? ownSchema.properties.map((prop) => {
+					const current = ownStored[prop.key] === undefined ? prop.value : ownStored[prop.key];
+					if (prop.type === "bool") {
+						return h(Switch, {
+							key: prop.key,
+							on: current === true,
+							label: prop.text,
+							onChange: (next) => setOwn(prop.key, next)
+						});
+					}
+					if (prop.type === "slider") {
+						const min = Number.isFinite(prop.min) ? prop.min : 0;
+						const max = Number.isFinite(prop.max) ? prop.max : 100;
+						const step = Number.isFinite(prop.step) && prop.step > 0 ? prop.step : 1;
+						return h(Slider, {
+							key: prop.key,
+							label: prop.text,
+							value: Number(current) || min,
+							min,
+							max,
+							step,
+							display: String(Math.round((Number(current) || min) * 100) / 100),
+							onChange: (next) => setOwn(prop.key, next)
+						});
+					}
+					if (prop.type === "combo") {
+						const options = Array.isArray(prop.options) ? prop.options : [];
+						return h(
+							Row,
+							{ key: prop.key, label: prop.text },
+							h(
+								"select",
+								{
+									className: "lg-select",
+									value: String(current === undefined || current === null ? "" : current),
+									onChange: (event) => setOwn(prop.key, event.target.value)
+								},
+								options.map((option) => h("option", { key: String(option.value), value: String(option.value) }, option.label))
+							)
+						);
+					}
+					if (prop.type === "color") {
+						const paint = typeof current === "string" ? current.trim() : "1 1 1";
+						const parts = paint.split(/\s+/).map((piece) => {
+							const n = Number(piece);
+							return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
+						});
+						const toHex = (index) => Math.round((parts[index] || 0) * 255).toString(16).padStart(2, "0");
+						return h(
+							Row,
+							{ key: prop.key, label: prop.text },
+							h("input", {
+								className: "lg-input lg-color",
+								type: "color",
+								value: `#${toHex(0)}${toHex(1)}${toHex(2)}`,
+								onChange: (event) => {
+									const hex = event.target.value || "#000000";
+									const rgb = [1, 3, 5].map((index) => Math.round((Number.parseInt(hex.slice(index, index + 2), 16) / 255) * 1000) / 1000);
+									setOwn(prop.key, rgb.join(" "));
+								}
+							})
+						);
+					}
+					return h(
+						Row,
+						{ key: prop.key, label: prop.text },
+						h("input", {
+							className: "lg-input",
+							type: "text",
+							value: current === undefined || current === null ? "" : String(current),
+							onChange: (event) => setOwn(prop.key, event.target.value)
+						})
+					);
+				})
+				: [];
+			const ownCard =
+				ownSchema && ownSchema.properties.length
+					? h(
+						"div",
+						{ className: "lg-wp-sheet" },
+						h("h3", { className: "lg-group-title" }, `${t("weOwnProps")} · ${ownSchema.title || value.webTitle || ""}`),
+						h("p", { className: "lg-group-hint" }, t("weOwnPropsHint")),
+						ownRows
+					)
+					: null;
+						/* The property sheet mirrors Wallpaper Engine's own panel. */
 			const sheet = h(
 				"div",
 				{ className: "lg-wp-sheet" },
@@ -7786,6 +7938,7 @@ h(
 						? h("p", { className: "lg-group-hint" }, t("weEmpty"))
 						: null,
 				sheet,
+				ownCard,
 				h(
 					"div",
 					{ className: "lg-row" },

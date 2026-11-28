@@ -867,7 +867,19 @@
 				useEffect(() => {
 					document.documentElement.dataset.lgSource = value.source;
 				}, [value.source]);
-
+				// The wallpaper's own controls live in its project.json. Wallpaper Engine
+				// pushes the values in through applyUserProperties; the shim does the same,
+				// so a page cannot tell which engine is driving it.
+				useEffect(() => {
+					if (!webActive) return;
+					const frame = document.querySelector("iframe.lg-web-frame");
+					if (!frame || !frame.contentWindow) return;
+					const dir = value.webPath;
+					const stored = (value.wpProps && dir && value.wpProps[dir]) || {};
+					const values = {};
+					for (const [key, entry] of Object.entries(stored)) values[key] = { value: entry };
+					frame.contentWindow.postMessage({ __lg: "props", values }, "*");
+				}, [webActive, value.webPath, value.wpProps]);
 				useEffect(() => {
 					if (!webActive) return;
 					const root = document.documentElement;

@@ -158,9 +158,33 @@ const SHIM = String.raw`(function () {
     applyGeneralProperties: function () {},
     setPaused: function () {}
   };
+  // Wallpaper Engine hands the property values to the page through this object,
+  // after the page has replaced it with its own. Retry until it is ready, because
+  // the page installs it at its own pace and may replace it again later.
+  var propertyValues = null;
+  var propertySent = null;
+  function deliverProperties() {
+    if (!propertyValues || propertyValues === propertySent) return;
+    var listener = window.wallpaperPropertyListener;
+    if (!listener || typeof listener.applyUserProperties !== "function") return;
+    try {
+      listener.applyUserProperties(propertyValues);
+      propertySent = propertyValues;
+    } catch (error) {
+      send("error", "applyUserProperties: " + (error && error.message));
+    }
+  }
+  window.__lgDeliverProperties = deliverProperties;
   window.addEventListener("message", function (event) {
     var data = event && event.data;
-    if (!data || data.__lg !== "audio") return;
+    if (!data) return;
+    if (data.__lg === "props") {
+      propertyValues = data.values && typeof data.values === "object" ? data.values : {};
+      propertySent = null;
+      deliverProperties();
+      return;
+    }
+    if (data.__lg !== "audio") return;
     if (!Array.isArray(data.bins) || !data.bins.length) return;
     spectrum = data.bins.slice(0, BINS).map(function (v) { return Math.max(0, Math.min(1, Number(v) || 0)); });
     while (spectrum.length < BINS) spectrum.push(0);
@@ -199,6 +223,7 @@ const SHIM = String.raw`(function () {
     }
   }
   setInterval(function () {
+    deliverProperties();
     // Between real frames the spectrum used to freeze, which on a 60 fps page
     // reads as a stutter. Let it fall away instead, so motion stays smooth.
     if (realAudio && ((window.performance && performance.now()) || Date.now()) - lastAudioAt > 40) {
@@ -260,6 +285,10 @@ export async function openWebRoot(dir) {
 
 export function webRoot() {
   return { root: current.root, name: current.name };
+}
+
+export function webSchema() {
+  return current.schema || { title: '', supportsAudio: false, properties: [] };
 }
 
 function plain(status, message) {

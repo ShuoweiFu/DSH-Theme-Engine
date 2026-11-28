@@ -1,3 +1,25 @@
+		// Web wallpapers carry their own controls (project.json -> general.properties).
+		// The values are kept per wallpaper folder so switching back restores them.
+		function normalizeWpProps(raw) {
+			const source = raw && typeof raw === "object" ? raw : {};
+			const out = {};
+			let count = 0;
+			for (const [dir, values] of Object.entries(source)) {
+				if (typeof dir !== "string" || !dir || !values || typeof values !== "object") continue;
+				const entry = {};
+				for (const [key, value] of Object.entries(values)) {
+					if (!key || key.length > 80) continue;
+					if (typeof value === "number" && Number.isFinite(value)) entry[key] = value;
+					else if (typeof value === "boolean") entry[key] = value;
+					else if (typeof value === "string") entry[key] = value.slice(0, 200);
+				}
+				out[dir] = entry;
+				count += 1;
+				if (count >= 40) break;
+			}
+			return out;
+		}
+
 		function normalize(raw) {
 			const source = raw && typeof raw === "object" ? raw : {};
 			const num = (value, fallback, min, max) => {
@@ -129,7 +151,8 @@
 					volume: num(wpRaw.volume, DEFAULT_SETTINGS.wp.volume, 0, 1),
 					muted: wpRaw.muted !== false
 				},
-				wpPresets,
+				wpProps: normalizeWpProps(source.wpProps),
+wpPresets,
 				audio: {
 					enabled: audioRaw.enabled === true,
 					list: audioList,

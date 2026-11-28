@@ -638,23 +638,27 @@ export function apply(ctx, config) {
     path: "/liquid-glass/audio",
 
     resource: async () => jsonResponse({ ...loopbackStatus(), host: hostFacts() }),
-  },
-  {
+  }));
+
+  // 128 band levels of the Windows loopback device, produced by bin/lg-audio.exe.
+  // Polled by the page while an audio-reactive wallpaper is on screen.
+  // NOTE: register() takes exactly one route; passing several silently keeps only
+  // the first, which is why the spectrum and stop endpoints 404ed once already.
+  disposers.push(ctx.webServer.register({
     kind: "exact",
-    // 128 band levels of the Windows loopback device, produced by bin/lg-audio.exe.
-    // Polled by the page while an audio-reactive wallpaper is on screen.
-    methods: ["GET"],
     path: "/liquid-glass/audio/spectrum",
+
     resource: async () => {
       const started = startSpectrum();
       return jsonResponse({ ...started, ...spectrumStatus() });
-    }
-  },
-  {
+    },
+  }));
+
+  disposers.push(ctx.webServer.register({
     kind: "exact",
-    methods: ["GET"],
     path: "/liquid-glass/audio/stop",
-    resource: async () => jsonResponse(stopSpectrum())
+
+    resource: async () => jsonResponse(stopSpectrum()),
   }));
 
   // What the sandboxed page reported, newest last. Handy in bug reports.

@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.11.28.205815";
+		const CLIENT_BUILD = "v.26.11.28.212003";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -1720,17 +1720,21 @@ for (const [name, value] of flatList) out[name] = { light: value, dark: value };
 }
 
 /*
- * The caret is the INVERSE of the ink, not the ink itself: dark glyphs get a
- * light caret, light glyphs get a dark one, so the insertion point never
- * vanishes inside a run of text. 12-apply.js stamps data-lg-ink from the ink
- * it just decided; these two rules are the whole mapping.
+ * The caret follows the ink, but not literally.
+ *   - dark glyphs on a light sheet: a near-black caret, the most legible thing
+ *     on white;
+ *   - light glyphs on a dark sheet: DeepSeek blue, not white. White looked fine
+ *     on pure black and vanished on dark glass, and this is the one control
+ *     where the brand colour costs nothing.
+ * 12-apply.js stamps data-lg-ink from the ink it just decided; these two rules
+ * are the whole mapping.
  */
 html[data-lg-ink="dark"] {
 	--lg-caret: #f6f8fc;
 }
 
 html[data-lg-ink="light"] {
-	--lg-caret: #0c0e14;
+	--lg-caret: #4d6bfe;
 }
 
 /*

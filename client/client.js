@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.11.28.223500";
+		const CLIENT_BUILD = "v.26.11.28.233949";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -64,8 +64,7 @@
 			// Wallpaper property sheet: per-wallpaper playback and framing, the same
 			// knobs Wallpaper Engine exposes in its own properties panel.
 			wp: { fit: "cover", panX: 50, panY: 50, flipX: false, flipY: false, rate: 1, volume: 0, muted: true },
-			wpProps: {},
-wpPresets: [],
+			wpPresets: [],
 			modeValues: Object.fromEntries(MODE_IDS.map((id) => [id, { ...MODE_DEFAULTS }])),
 			moduleValues: Object.fromEntries(
 				MODULE_IDS.map((id) => [
@@ -179,8 +178,6 @@ wpPresets: [],
 			weTabDisabled: "此版本只展示已安装的壁纸",
 			weFilterResults: "筛选结果",
 			weProps: "属性",
-weOwnProps: "壁纸自带设置",
-weOwnPropsHint: "这些是这张壁纸自己声明的设置项（来自它的 project.json），改完即时生效并按壁纸分别记住。",
 			wePropColor: "主题配色",
 			wePropColorAuto: "跟随壁纸",
 			wePropVolume: "音量",
@@ -439,8 +436,6 @@ weOwnPropsHint: "这些是这张壁纸自己声明的设置项（来自它的 pr
 			weTabDisabled: "Only installed wallpapers are shown here",
 			weFilterResults: "Filtered",
 			weProps: "Properties",
-weOwnProps: "Wallpaper settings",
-weOwnPropsHint: "These controls are declared by this wallpaper in its own project.json. Changes apply live and are remembered per wallpaper.",
 			wePropColor: "Color theme",
 			wePropColorAuto: "Follow wallpaper",
 			wePropVolume: "Volume",
@@ -695,28 +690,6 @@ weOwnPropsHint: "These controls are declared by this wallpaper in its own projec
 			const dict = dictFor(lang);
 			return (key) => dict[key] ?? key;
 		}
-		// Web wallpapers carry their own controls (project.json -> general.properties).
-		// The values are kept per wallpaper folder so switching back restores them.
-		function normalizeWpProps(raw) {
-			const source = raw && typeof raw === "object" ? raw : {};
-			const out = {};
-			let count = 0;
-			for (const [dir, values] of Object.entries(source)) {
-				if (typeof dir !== "string" || !dir || !values || typeof values !== "object") continue;
-				const entry = {};
-				for (const [key, value] of Object.entries(values)) {
-					if (!key || key.length > 80) continue;
-					if (typeof value === "number" && Number.isFinite(value)) entry[key] = value;
-					else if (typeof value === "boolean") entry[key] = value;
-					else if (typeof value === "string") entry[key] = value.slice(0, 200);
-				}
-				out[dir] = entry;
-				count += 1;
-				if (count >= 40) break;
-			}
-			return out;
-		}
-
 		function normalize(raw) {
 			const source = raw && typeof raw === "object" ? raw : {};
 			const num = (value, fallback, min, max) => {
@@ -848,8 +821,7 @@ weOwnPropsHint: "These controls are declared by this wallpaper in its own projec
 					volume: num(wpRaw.volume, DEFAULT_SETTINGS.wp.volume, 0, 1),
 					muted: wpRaw.muted !== false
 				},
-				wpProps: normalizeWpProps(source.wpProps),
-wpPresets,
+				wpPresets,
 				audio: {
 					enabled: audioRaw.enabled === true,
 					list: audioList,
@@ -1027,7 +999,7 @@ wpPresets,
 				// Overlay now rides the same frost curve (0.06 → 0.92) so it can only be
 				// as dense as the rest of the glass.
 				"--dsw-alias-bg-overlay": rgba(lightOverlayRgb, 0.06 + 0.86 * v),
-				// The sidebar is a panel you read against, never a window onto the wallpaper:
+				"--dsw-specific-sidebar-fill": rgba(lightRgb, (0.02 + 0.38 * v) * tintLift),
 				"--dsw-alias-border-l1": "rgba(20,24,32,0.1)",
 				"--dsw-alias-border-l2": "rgba(20,24,32,0.16)"
 			};
@@ -1036,7 +1008,7 @@ wpPresets,
 				"--dsw-alias-bg-layer-1": rgba(darkRgb, (base + lift + 0.03) * tintLift),
 				"--dsw-alias-bg-layer-2": rgba(darkLayerRgb, (base + lift * 2.4 + 0.03) * tintLift),
 				"--dsw-alias-bg-overlay": rgba(darkOverlayRgb, 0.1 + 0.85 * v),
-				"--dsw-specific-sidebar-fill": rgba(darkRgb, Math.max((0.02 + 0.38 * v + 0.03) * tintLift, 0.38)),
+				"--dsw-specific-sidebar-fill": rgba(darkRgb, (0.02 + 0.38 * v + 0.03) * tintLift),
 				"--dsw-alias-border-l1": "rgba(255,255,255,0.1)",
 				"--dsw-alias-border-l2": "rgba(255,255,255,0.16)"
 			};
@@ -1122,33 +1094,6 @@ const flatList = [
 ["--dsw-alias-settings-card-fill", flat.settings]
 ];
 for (const [name, value] of flatList) out[name] = { light: value, dark: value };
-
-				// The composer's round add button paints button-floating-fill, which the app
-				// resolves to plain white in a light theme; with the ink turned light its glyph
-				// vanished into the circle. Round controls follow the ink like every other plate.
-				out["--dsw-alias-button-floating-fill"] = { light: ink === "dark" ? "rgba(255,255,255,0.80)" : "rgba(44,44,46,0.90)", dark: ink === "dark" ? "rgba(255,255,255,0.80)" : "rgba(44,44,46,0.90)" };
-				out["--dsw-alias-button-tool-bar-fill"] = { light: ink === "dark" ? "rgba(12,14,20,0.10)" : "rgba(255,255,255,0.12)", dark: ink === "dark" ? "rgba(12,14,20,0.10)" : "rgba(255,255,255,0.12)" };
-				// The label ramp is the other half of legibility. The app resolves caption,
-				// tertiary and secondary from its own theme, so a light app theme left dark grey
-				// hints under our dark plates: the add-plugin field read as an empty box. Keying
-				// the whole ramp to the ink fixes every placeholder and dimmed label at once.
-				const ramp = ink === "dark"
-					? { secondary: "rgba(12,14,20,0.74)", tertiary: "rgba(12,14,20,0.68)", caption: "rgba(12,14,20,0.60)", dimmed: "rgba(12,14,20,0.48)" }
-					: { secondary: "rgba(246,248,252,0.76)", tertiary: "rgba(246,248,252,0.68)", caption: "rgba(246,248,252,0.60)", dimmed: "rgba(246,248,252,0.48)" };
-				out["--dsw-alias-label-secondary"] = { light: ramp.secondary, dark: ramp.secondary };
-				out["--dsw-alias-label-tertiary"] = { light: ramp.tertiary, dark: ramp.tertiary };
-				out["--dsw-alias-label-caption"] = { light: ramp.caption, dark: ramp.caption };
-				out["--dsw-alias-label-dimmed"] = { light: ramp.dimmed, dark: ramp.dimmed };
-
-				// Result banners paint their text with label-primary on the state tertiary plate,
-				// and the app's own pair only agrees while the app theme matches the ink. That is
-				// why the install notice went cream with white prose over it.
-				const states = ink === "dark"
-					? { warn: "rgb(254,245,231)", success: "rgb(230,250,237)", business: "rgb(228,237,253)" }
-					: { warn: "rgb(39,36,31)", success: "rgb(35,60,44)", business: "rgb(52,65,91)" };
-				out["--dsw-alias-state-warn-tertiary"] = { light: states.warn, dark: states.warn };
-				out["--dsw-alias-state-success-tertiary"] = { light: states.success, dark: states.success };
-				out["--dsw-alias-state-business-tertiary"] = { light: states.business, dark: states.business };
 			}
 			return out;
 		}
@@ -1715,26 +1660,12 @@ for (const [name, value] of flatList) out[name] = { light: value, dark: value };
 	--lg-mx: 50%;
 	--lg-my: 30%;
 	--lg-fallback: #0b0e14;
-	/* Fallback until the first ink decision lands: follow the text colour. */
-	--lg-caret: currentColor;
-}
-
-/*
- * The caret follows the ink, but not literally.
- *   - dark glyphs on a light sheet: a near-black caret, the most legible thing
- *     on white;
- *   - light glyphs on a dark sheet: DeepSeek blue, not white. White looked fine
- *     on pure black and vanished on dark glass, and this is the one control
- *     where the brand colour costs nothing.
- * 12-apply.js stamps data-lg-ink from the ink it just decided; these two rules
- * are the whole mapping.
- */
-html[data-lg-ink="dark"] {
-	--lg-caret: #f6f8fc;
-}
-
-html[data-lg-ink="light"] {
-	--lg-caret: #4d6bfe;
+	/*
+	 * Brand blue in every theme, never derived from the ink: an ink-derived
+	 * caret is near-white on light glass, i.e. a caret you cannot see where
+	 * you type. Mirrors the composer's own business-primary token.
+	 */
+	--lg-caret: var(--dsw-alias-state-business-primary, #4d6bfe);
 }
 
 /*
@@ -1983,22 +1914,6 @@ html[data-lg-mode="dark"] div[data-composer-card] {
  * 1px and the rest of the contrast comes from the sheet -- :focus-within
  * lifts the ring and the top highlight while you type.
  */
-/*
- * A translucent fill alone does not read as frosted glass: the wallpaper stays
- * sharp behind it. The sidebar therefore gets its own backdrop blur, so what is
- * behind it -- the shader canvas included -- is smeared, and the hairline on top
- * keeps the panel edge visible against it.
- */
-[class*="_sidebarCol"] {
--webkit-backdrop-filter: blur(26px) saturate(1.28);
-backdrop-filter: blur(26px) saturate(1.28);
-box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
-}
-
-html[data-lg-mode="dark"] [class*="_sidebarCol"] {
-box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-
 div[data-composer-card] textarea,
 div[data-composer-card] [contenteditable]:not([contenteditable="false"]) {
 	caret-color: var(--lg-caret);
@@ -4187,7 +4102,9 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				device.queue.submit([encoder.finish()]);
 				if (!shown && texture) {
 					shown = true;
-					canvas.style.opacity = "1";
+					// Inline !important: a stylesheet that parks the canvas with
+				// opacity:0 !important must never keep a painted frame invisible.
+				canvas.style.setProperty("opacity", "1", "important");
 				}
 			}
 			function tick(now) {
@@ -4880,7 +4797,9 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				gl.drawArrays(gl.TRIANGLES, 0, 3);
 				if (!shown && source) {
 					shown = true;
-					canvas.style.opacity = "1";
+					// Inline !important: a stylesheet that parks the canvas with
+					// opacity:0 !important must never keep a painted frame invisible.
+					canvas.style.setProperty("opacity", "1", "important");
 				}
 				perf.frames += 1;
 				lastRenderAt = now;
@@ -5415,7 +5334,7 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				settings = normalize({ ...prev, ...next, module, moduleValues });
 				persistSettings(settings);
 				for (const listener of settingsListeners) listener();
-			};
+			};
 						const subscribeSettings = (listener) => {
 				settingsListeners.add(listener);
 				return () => settingsListeners.delete(listener);
@@ -6190,19 +6109,7 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				useEffect(() => {
 					document.documentElement.dataset.lgSource = value.source;
 				}, [value.source]);
-				// The wallpaper's own controls live in its project.json. Wallpaper Engine
-				// pushes the values in through applyUserProperties; the shim does the same,
-				// so a page cannot tell which engine is driving it.
-				useEffect(() => {
-					if (!webActive) return;
-					const frame = document.querySelector("iframe.lg-web-frame");
-					if (!frame || !frame.contentWindow) return;
-					const dir = value.webPath;
-					const stored = (value.wpProps && dir && value.wpProps[dir]) || {};
-					const values = {};
-					for (const [key, entry] of Object.entries(stored)) values[key] = { value: entry };
-					frame.contentWindow.postMessage({ __lg: "props", values }, "*");
-				}, [webActive, value.webPath, value.wpProps]);
+
 				useEffect(() => {
 					if (!webActive) return;
 					const root = document.documentElement;
@@ -6232,8 +6139,6 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					const stopLoopback = () => {
 						if (!loopback) return;
 						clearInterval(loopback.timer);
-						if (loopback.clear) loopback.clear();
-						if (loopback.controller) loopback.controller.abort();
 						if (loopback.stopHost) fetch(`${API}/audio/stop`, { cache: "no-store" }).catch(() => {});
 						if (loopback.stream) for (const track of loopback.stream.getTracks()) track.stop();
 						if (loopback.ctx) loopback.ctx.close().catch(() => {});
@@ -6262,80 +6167,25 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 							const probe = await probeResponse.json();
 							webLog(`loopback: spectrum ${probe.ok ? "live" : probe.running ? "warming" : "down"} ${probe.error || ""}`.trim());
 							if (probe.ok || probe.running) {
-								// Push first: the host keeps one response open and writes as soon as a new
-								// FFT frame lands, so the page never waits for a poll slot. If the stream
-								// cannot be opened the poller below takes over at 16 ms, which is the cadence
-								// the audio engine itself produces.
-								const controller = new AbortController();
 								let misses = 0;
-								let streamed = false;
-								let pollTimer = null;
-								const readBins = (bins) => {
-								if (!Array.isArray(bins) || !bins.length) return;
-								streamed = true;
-								misses = 0;
-								pushBins(bins);
-								};
-								const startPolling = () => {
-								if (pollTimer || !frame.isConnected) return;
-								pollTimer = setInterval(async () => {
-								if (!frame.isConnected) return;
-								try {
-								const beat = await fetch(`${API}/audio/spectrum`, { cache: "no-store" }).then((r) => r.json());
-								if (beat.ok && beat.bins) readBins(beat.bins);
-								else if (++misses > 6) {
-								webLog(`loopback: spectrum idle (${beat.error || "no data"})`);
-								stopLoopback();
-								}
-								} catch (error) {
-								if (++misses > 6) stopLoopback();
-								}
-								}, 16);
-								};
-								(async () => {
-								try {
-								const response = await fetch(`${API}/audio/stream`, { cache: "no-store", signal: controller.signal });
-								if (!response.ok || !response.body) throw new Error("status " + response.status);
-								const reader = response.body.getReader();
-								const decoder = new TextDecoder();
-								let buffer = "";
-								for (;;) {
-								const { value, done } = await reader.read();
-								if (done) break;
-								buffer += decoder.decode(value, { stream: true });
-								let cut = buffer.indexOf("\n\n");
-								while (cut >= 0) {
-								const block = buffer.slice(0, cut);
-								buffer = buffer.slice(cut + 2);
-								cut = buffer.indexOf("\n\n");
-								const line = block.split("\n").find((row) => row.indexOf("data: ") === 0);
-								if (!line) continue;
-								try {
-								const beat = JSON.parse(line.slice(6));
-								if (beat) readBins(beat.bins);
-								} catch (error) {
-								// A half written frame is simply skipped; the next one arrives.
-								}
-								}
-								}
-								} catch (error) {
-								if (!controller.signal.aborted) webLog(`loopback: stream ended (${(error && error.message) || error})`);
-								}
-								startPolling();
-								})();
-								const guard = setTimeout(() => { if (!streamed) startPolling(); }, 700);
-								loopback = {
-								timer: guard,
-								controller,
-								stopHost: true,
-								clear: () => {
-								clearTimeout(guard);
-								if (pollTimer) clearInterval(pollTimer);
-								pollTimer = null;
-								}
-								};
+								const timer = setInterval(async () => {
+									if (!frame.isConnected) return;
+									try {
+										const beat = await fetch(`${API}/audio/spectrum`, { cache: "no-store" }).then((r) => r.json());
+										if (beat.ok && beat.bins) {
+											misses = 0;
+											pushBins(beat.bins);
+										} else if (++misses > 6) {
+											webLog(`loopback: spectrum idle (${beat.error || "no data"})`);
+											stopLoopback();
+										}
+									} catch (error) {
+										if (++misses > 6) stopLoopback();
+									}
+								}, 45);
+								loopback = { timer, stopHost: true };
 								setAudio({ state: "live", detail: "system loopback" });
-								webLog("loopback: streaming from lg-audio.exe bins=128 via /audio/stream");
+								webLog("loopback: streaming from lg-audio.exe bins=128");
 								return;
 							}
 							// No helper on disk: fall back to Chromium's own loopback.
@@ -6380,13 +6230,6 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						const alpha = parts.length > 3 ? parts[3] : 1;
 						if (!Number.isFinite(parts[0]) || alpha < 0.5) return;
 						const lum = relativeLum(parts[0], parts[1], parts[2]);
-						// Pages that draw on a canvas leave the body transparent or black even
-						// when the scene is bright; that zero says nothing about what the text
-						// sits on, so it must never become a sample.
-						if (lum <= 0.02) {
-							webLog(`ink sample <- page surface ${text} too dark to be a backdrop, ignored`);
-							return;
-						}
 						onInk({ lum, content: lum });
 						webLog(`ink sample <- page surface ${text} lum=${lum.toFixed(3)}`);
 					};
@@ -6496,12 +6339,7 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 							}
 							const sample = measureInk(bitmap);
 							bitmap.close?.();
-							// A preview that measures black usually means a transparent PNG or a page
-							// thumbnail that never rendered, not a black wallpaper. Feeding that zero
-							// into the ink decision turns the whole window white-on-white, so it is
-							// treated as "no sample" and the scheme decides instead.
-							if (sample && sample.lum > 0.02 && !isBlackSwap(sample)) onInk(sample);
-							else if (sample) webLog(`ink sample <- preview ${Math.round(sample.lum * 100)}% ignored`);
+							if (sample && !isBlackSwap(sample)) onInk(sample);
 							webLog(`ink sample <- preview ${sample ? Math.round(sample.lum * 100) : 0}%`);
 						} catch (error) {
 							webLog(`ink preview failed: ${String((error && error.message) || error)}`);
@@ -6563,6 +6401,102 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					}, 1000);
 					return () => clearInterval(timer);
 				}, [degrade, value.tint]);
+
+				// DSH's own shell paints a full-viewport slab on top of every glass
+				// layer: the frame element carries a hard-coded
+				// "background: var(--dsw-alias-bg-base)", and inside the app root that
+				// alias resolves to the theme's opaque #f9fafb even though the glass
+				// tokens are applied on body. An opaque box at z-index 0, in the same
+				// stacking context as the canvas at z-index -2, hides the entire
+				// backdrop while every style probe still reads healthy -- the window
+				// looks exactly like the plugin is not installed. Strip the fill from
+				// any full-viewport opaque shell (never the canvas, never the web
+				// frame, never a position:fixed dialog) and report the hit on the
+				// "hw:" channel, which the perf samples do not overwrite.
+				useEffect(() => {
+					const alphaOf = (css) => {
+						const match = /rgba?\(([^)]+)\)/.exec(String(css || ""));
+						if (!match) return 0;
+						const parts = match[1].split(",").map((piece) => Number(piece.trim()));
+						return parts.length > 3 ? parts[3] : 1;
+					};
+					const tagOf = (el) => {
+						const cls = String(el.className || "").split(" ")[0].slice(0, 20);
+						return el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (cls ? "." + cls : "");
+					};
+					const strip = () => {
+						const out = [];
+						const viewport = innerWidth * innerHeight;
+						const shells = [];
+						const collect = (node, depth) => {
+							if (!node || depth > 3 || shells.length > 300) return;
+							shells.push(node);
+							for (const child of node.children) collect(child, depth + 1);
+						};
+						collect(document.getElementById("root"), 0);
+						for (const node of shells) {
+							const rect = node.getBoundingClientRect();
+							if (rect.width * rect.height < viewport * 0.9) continue;
+							const style = getComputedStyle(node);
+							if (style.position === "fixed") continue;
+							if (alphaOf(style.backgroundColor) < 0.85) continue;
+							// Read the colour BEFORE mutating: the style object is live.
+							const before = style.backgroundColor;
+							node.style.setProperty("background-color", "transparent", "important");
+							out.push(tagOf(node) + "|" + before);
+							if (out.length >= 4) break;
+						}
+						return out;
+					};
+					const report = (stripped) => {
+						try {
+							const root = document.documentElement;
+							const canvasEl = document.querySelector("canvas[data-liquid-glass]");
+							const style = canvasEl ? getComputedStyle(canvasEl) : null;
+							const chain = [];
+							let node = document.elementFromPoint(Math.round(innerWidth * 0.5), Math.round(innerHeight * 0.5));
+							while (node && chain.length < 6) {
+								const cs = getComputedStyle(node);
+								if (alphaOf(cs.backgroundColor) > 0.05) chain.push(tagOf(node) + "|" + cs.backgroundColor);
+								node = node.parentElement;
+							}
+							reportClientError(
+								"hw: shell " +
+									JSON.stringify({
+										en: root.dataset.lgEnabled ?? null,
+										gl: root.dataset.lgWebgl ?? null,
+										stripped,
+										cv: style
+											? {
+													op: style.opacity,
+													disp: style.display,
+													z: style.zIndex,
+													px: [canvasEl.width, canvasEl.height]
+											  }
+											: null,
+										root: (() => {
+											const el = document.getElementById("root");
+											return el ? getComputedStyle(el).backgroundColor : null;
+										})(),
+										token: getComputedStyle(document.body).getPropertyValue("--dsw-alias-bg-base").trim(),
+										chain: chain.join(" ^ ") || "none"
+									}),
+								true
+							);
+						} catch (error) {
+							reportClientError("hw: shell failed " + String(error?.message ?? error), true);
+						}
+					};
+					const early = setTimeout(() => strip(), 180);
+					const late = setTimeout(() => {
+						const stripped = strip();
+						report(stripped);
+					}, 1500);
+					return () => {
+						clearTimeout(early);
+						clearTimeout(late);
+					};
+				}, []);
 
 				useEffect(() => {
 					// One small, local-only snapshot so the host can report whether the
@@ -7510,119 +7444,7 @@ h(
 				}
 			};
 
-			// Every web wallpaper declares its own controls in project.json. Render
-			// exactly those, in the order the author gave them, and feed the values
-			// back through the shim so the page sees what Wallpaper Engine would send.
-			const ownDir = value.source === "web" ? value.webPath : "";
-			const ownStored = (value.wpProps && ownDir && value.wpProps[ownDir]) || {};
-			const [ownSchema, setOwnSchema] = useState(null);
-			useEffect(() => {
-				let alive = true;
-				if (!ownDir) {
-					setOwnSchema(null);
-					return undefined;
-				}
-				fetch(`${API}/web/open?dir=${encodeURIComponent(ownDir)}`, { cache: "no-store" })
-					.then((response) => response.json())
-					.then((payload) => {
-						if (alive && payload && payload.schema) setOwnSchema(payload.schema);
-					})
-					.catch(() => {});
-				return () => {
-					alive = false;
-				};
-			}, [ownDir]);
-			const setOwn = (key, next) => {
-				const bucket = { ...ownStored, [key]: next };
-				setSettings({ wpProps: { ...(value.wpProps || {}), [ownDir]: bucket } });
-			};
-			const ownRows = ownSchema && Array.isArray(ownSchema.properties)
-				? ownSchema.properties.map((prop) => {
-					const current = ownStored[prop.key] === undefined ? prop.value : ownStored[prop.key];
-					if (prop.type === "bool") {
-						return h(Switch, {
-							key: prop.key,
-							on: current === true,
-							label: prop.text,
-							onChange: (next) => setOwn(prop.key, next)
-						});
-					}
-					if (prop.type === "slider") {
-						const min = Number.isFinite(prop.min) ? prop.min : 0;
-						const max = Number.isFinite(prop.max) ? prop.max : 100;
-						const step = Number.isFinite(prop.step) && prop.step > 0 ? prop.step : 1;
-						return h(Slider, {
-							key: prop.key,
-							label: prop.text,
-							value: Number(current) || min,
-							min,
-							max,
-							step,
-							display: String(Math.round((Number(current) || min) * 100) / 100),
-							onChange: (next) => setOwn(prop.key, next)
-						});
-					}
-					if (prop.type === "combo") {
-						const options = Array.isArray(prop.options) ? prop.options : [];
-						return h(
-							Row,
-							{ key: prop.key, label: prop.text },
-							h(
-								"select",
-								{
-									className: "lg-select",
-									value: String(current === undefined || current === null ? "" : current),
-									onChange: (event) => setOwn(prop.key, event.target.value)
-								},
-								options.map((option) => h("option", { key: String(option.value), value: String(option.value) }, option.label))
-							)
-						);
-					}
-					if (prop.type === "color") {
-						const paint = typeof current === "string" ? current.trim() : "1 1 1";
-						const parts = paint.split(/\s+/).map((piece) => {
-							const n = Number(piece);
-							return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
-						});
-						const toHex = (index) => Math.round((parts[index] || 0) * 255).toString(16).padStart(2, "0");
-						return h(
-							Row,
-							{ key: prop.key, label: prop.text },
-							h("input", {
-								className: "lg-input lg-color",
-								type: "color",
-								value: `#${toHex(0)}${toHex(1)}${toHex(2)}`,
-								onChange: (event) => {
-									const hex = event.target.value || "#000000";
-									const rgb = [1, 3, 5].map((index) => Math.round((Number.parseInt(hex.slice(index, index + 2), 16) / 255) * 1000) / 1000);
-									setOwn(prop.key, rgb.join(" "));
-								}
-							})
-						);
-					}
-					return h(
-						Row,
-						{ key: prop.key, label: prop.text },
-						h("input", {
-							className: "lg-input",
-							type: "text",
-							value: current === undefined || current === null ? "" : String(current),
-							onChange: (event) => setOwn(prop.key, event.target.value)
-						})
-					);
-				})
-				: [];
-			const ownCard =
-				ownSchema && ownSchema.properties.length
-					? h(
-						"div",
-						{ className: "lg-wp-sheet" },
-						h("h3", { className: "lg-group-title" }, `${t("weOwnProps")} · ${ownSchema.title || value.webTitle || ""}`),
-						h("p", { className: "lg-group-hint" }, t("weOwnPropsHint")),
-						ownRows
-					)
-					: null;
-						/* The property sheet mirrors Wallpaper Engine's own panel. */
+			/* The property sheet mirrors Wallpaper Engine's own panel. */
 			const sheet = h(
 				"div",
 				{ className: "lg-wp-sheet" },
@@ -7970,7 +7792,6 @@ h(
 						? h("p", { className: "lg-group-hint" }, t("weEmpty"))
 						: null,
 				sheet,
-				ownCard,
 				h(
 					"div",
 					{ className: "lg-row" },

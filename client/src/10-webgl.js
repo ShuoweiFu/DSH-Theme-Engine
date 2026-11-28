@@ -448,7 +448,9 @@
 				gl.drawArrays(gl.TRIANGLES, 0, 3);
 				if (!shown && source) {
 					shown = true;
-					canvas.style.opacity = "1";
+					// Inline !important: a stylesheet that parks the canvas with
+					// opacity:0 !important must never keep a painted frame invisible.
+					canvas.style.setProperty("opacity", "1", "important");
 				}
 				perf.frames += 1;
 				lastRenderAt = now;

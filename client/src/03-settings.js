@@ -1,25 +1,3 @@
-		// Web wallpapers carry their own controls (project.json -> general.properties).
-		// The values are kept per wallpaper folder so switching back restores them.
-		function normalizeWpProps(raw) {
-			const source = raw && typeof raw === "object" ? raw : {};
-			const out = {};
-			let count = 0;
-			for (const [dir, values] of Object.entries(source)) {
-				if (typeof dir !== "string" || !dir || !values || typeof values !== "object") continue;
-				const entry = {};
-				for (const [key, value] of Object.entries(values)) {
-					if (!key || key.length > 80) continue;
-					if (typeof value === "number" && Number.isFinite(value)) entry[key] = value;
-					else if (typeof value === "boolean") entry[key] = value;
-					else if (typeof value === "string") entry[key] = value.slice(0, 200);
-				}
-				out[dir] = entry;
-				count += 1;
-				if (count >= 40) break;
-			}
-			return out;
-		}
-
 		function normalize(raw) {
 			const source = raw && typeof raw === "object" ? raw : {};
 			const num = (value, fallback, min, max) => {
@@ -151,8 +129,7 @@
 					volume: num(wpRaw.volume, DEFAULT_SETTINGS.wp.volume, 0, 1),
 					muted: wpRaw.muted !== false
 				},
-				wpProps: normalizeWpProps(source.wpProps),
-wpPresets,
+				wpPresets,
 				audio: {
 					enabled: audioRaw.enabled === true,
 					list: audioList,
@@ -330,7 +307,7 @@ wpPresets,
 				// Overlay now rides the same frost curve (0.06 → 0.92) so it can only be
 				// as dense as the rest of the glass.
 				"--dsw-alias-bg-overlay": rgba(lightOverlayRgb, 0.06 + 0.86 * v),
-				// The sidebar is a panel you read against, never a window onto the wallpaper:
+				"--dsw-specific-sidebar-fill": rgba(lightRgb, (0.02 + 0.38 * v) * tintLift),
 				"--dsw-alias-border-l1": "rgba(20,24,32,0.1)",
 				"--dsw-alias-border-l2": "rgba(20,24,32,0.16)"
 			};
@@ -339,7 +316,7 @@ wpPresets,
 				"--dsw-alias-bg-layer-1": rgba(darkRgb, (base + lift + 0.03) * tintLift),
 				"--dsw-alias-bg-layer-2": rgba(darkLayerRgb, (base + lift * 2.4 + 0.03) * tintLift),
 				"--dsw-alias-bg-overlay": rgba(darkOverlayRgb, 0.1 + 0.85 * v),
-				"--dsw-specific-sidebar-fill": rgba(darkRgb, Math.max((0.02 + 0.38 * v + 0.03) * tintLift, 0.38)),
+				"--dsw-specific-sidebar-fill": rgba(darkRgb, (0.02 + 0.38 * v + 0.03) * tintLift),
 				"--dsw-alias-border-l1": "rgba(255,255,255,0.1)",
 				"--dsw-alias-border-l2": "rgba(255,255,255,0.16)"
 			};
@@ -425,33 +402,6 @@ const flatList = [
 ["--dsw-alias-settings-card-fill", flat.settings]
 ];
 for (const [name, value] of flatList) out[name] = { light: value, dark: value };
-
-				// The composer's round add button paints button-floating-fill, which the app
-				// resolves to plain white in a light theme; with the ink turned light its glyph
-				// vanished into the circle. Round controls follow the ink like every other plate.
-				out["--dsw-alias-button-floating-fill"] = { light: ink === "dark" ? "rgba(255,255,255,0.80)" : "rgba(44,44,46,0.90)", dark: ink === "dark" ? "rgba(255,255,255,0.80)" : "rgba(44,44,46,0.90)" };
-				out["--dsw-alias-button-tool-bar-fill"] = { light: ink === "dark" ? "rgba(12,14,20,0.10)" : "rgba(255,255,255,0.12)", dark: ink === "dark" ? "rgba(12,14,20,0.10)" : "rgba(255,255,255,0.12)" };
-				// The label ramp is the other half of legibility. The app resolves caption,
-				// tertiary and secondary from its own theme, so a light app theme left dark grey
-				// hints under our dark plates: the add-plugin field read as an empty box. Keying
-				// the whole ramp to the ink fixes every placeholder and dimmed label at once.
-				const ramp = ink === "dark"
-					? { secondary: "rgba(12,14,20,0.74)", tertiary: "rgba(12,14,20,0.68)", caption: "rgba(12,14,20,0.60)", dimmed: "rgba(12,14,20,0.48)" }
-					: { secondary: "rgba(246,248,252,0.76)", tertiary: "rgba(246,248,252,0.68)", caption: "rgba(246,248,252,0.60)", dimmed: "rgba(246,248,252,0.48)" };
-				out["--dsw-alias-label-secondary"] = { light: ramp.secondary, dark: ramp.secondary };
-				out["--dsw-alias-label-tertiary"] = { light: ramp.tertiary, dark: ramp.tertiary };
-				out["--dsw-alias-label-caption"] = { light: ramp.caption, dark: ramp.caption };
-				out["--dsw-alias-label-dimmed"] = { light: ramp.dimmed, dark: ramp.dimmed };
-
-				// Result banners paint their text with label-primary on the state tertiary plate,
-				// and the app's own pair only agrees while the app theme matches the ink. That is
-				// why the install notice went cream with white prose over it.
-				const states = ink === "dark"
-					? { warn: "rgb(254,245,231)", success: "rgb(230,250,237)", business: "rgb(228,237,253)" }
-					: { warn: "rgb(39,36,31)", success: "rgb(35,60,44)", business: "rgb(52,65,91)" };
-				out["--dsw-alias-state-warn-tertiary"] = { light: states.warn, dark: states.warn };
-				out["--dsw-alias-state-success-tertiary"] = { light: states.success, dark: states.success };
-				out["--dsw-alias-state-business-tertiary"] = { light: states.business, dark: states.business };
 			}
 			return out;
 		}

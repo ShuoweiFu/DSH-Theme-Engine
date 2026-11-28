@@ -92,7 +92,7 @@
 				settings = normalize({ ...prev, ...next, module, moduleValues });
 				persistSettings(settings);
 				for (const listener of settingsListeners) listener();
-			};
+			};
 						const subscribeSettings = (listener) => {
 				settingsListeners.add(listener);
 				return () => settingsListeners.delete(listener);
@@ -867,19 +867,7 @@
 				useEffect(() => {
 					document.documentElement.dataset.lgSource = value.source;
 				}, [value.source]);
-				// The wallpaper's own controls live in its project.json. Wallpaper Engine
-				// pushes the values in through applyUserProperties; the shim does the same,
-				// so a page cannot tell which engine is driving it.
-				useEffect(() => {
-					if (!webActive) return;
-					const frame = document.querySelector("iframe.lg-web-frame");
-					if (!frame || !frame.contentWindow) return;
-					const dir = value.webPath;
-					const stored = (value.wpProps && dir && value.wpProps[dir]) || {};
-					const values = {};
-					for (const [key, entry] of Object.entries(stored)) values[key] = { value: entry };
-					frame.contentWindow.postMessage({ __lg: "props", values }, "*");
-				}, [webActive, value.webPath, value.wpProps]);
+
 				useEffect(() => {
 					if (!webActive) return;
 					const root = document.documentElement;
@@ -909,8 +897,6 @@
 					const stopLoopback = () => {
 						if (!loopback) return;
 						clearInterval(loopback.timer);
-						if (loopback.clear) loopback.clear();
-						if (loopback.controller) loopback.controller.abort();
 						if (loopback.stopHost) fetch(`${API}/audio/stop`, { cache: "no-store" }).catch(() => {});
 						if (loopback.stream) for (const track of loopback.stream.getTracks()) track.stop();
 						if (loopback.ctx) loopback.ctx.close().catch(() => {});
@@ -939,80 +925,25 @@
 							const probe = await probeResponse.json();
 							webLog(`loopback: spectrum ${probe.ok ? "live" : probe.running ? "warming" : "down"} ${probe.error || ""}`.trim());
 							if (probe.ok || probe.running) {
-								// Push first: the host keeps one response open and writes as soon as a new
-								// FFT frame lands, so the page never waits for a poll slot. If the stream
-								// cannot be opened the poller below takes over at 16 ms, which is the cadence
-								// the audio engine itself produces.
-								const controller = new AbortController();
 								let misses = 0;
-								let streamed = false;
-								let pollTimer = null;
-								const readBins = (bins) => {
-								if (!Array.isArray(bins) || !bins.length) return;
-								streamed = true;
-								misses = 0;
-								pushBins(bins);
-								};
-								const startPolling = () => {
-								if (pollTimer || !frame.isConnected) return;
-								pollTimer = setInterval(async () => {
-								if (!frame.isConnected) return;
-								try {
-								const beat = await fetch(`${API}/audio/spectrum`, { cache: "no-store" }).then((r) => r.json());
-								if (beat.ok && beat.bins) readBins(beat.bins);
-								else if (++misses > 6) {
-								webLog(`loopback: spectrum idle (${beat.error || "no data"})`);
-								stopLoopback();
-								}
-								} catch (error) {
-								if (++misses > 6) stopLoopback();
-								}
-								}, 16);
-								};
-								(async () => {
-								try {
-								const response = await fetch(`${API}/audio/stream`, { cache: "no-store", signal: controller.signal });
-								if (!response.ok || !response.body) throw new Error("status " + response.status);
-								const reader = response.body.getReader();
-								const decoder = new TextDecoder();
-								let buffer = "";
-								for (;;) {
-								const { value, done } = await reader.read();
-								if (done) break;
-								buffer += decoder.decode(value, { stream: true });
-								let cut = buffer.indexOf("\n\n");
-								while (cut >= 0) {
-								const block = buffer.slice(0, cut);
-								buffer = buffer.slice(cut + 2);
-								cut = buffer.indexOf("\n\n");
-								const line = block.split("\n").find((row) => row.indexOf("data: ") === 0);
-								if (!line) continue;
-								try {
-								const beat = JSON.parse(line.slice(6));
-								if (beat) readBins(beat.bins);
-								} catch (error) {
-								// A half written frame is simply skipped; the next one arrives.
-								}
-								}
-								}
-								} catch (error) {
-								if (!controller.signal.aborted) webLog(`loopback: stream ended (${(error && error.message) || error})`);
-								}
-								startPolling();
-								})();
-								const guard = setTimeout(() => { if (!streamed) startPolling(); }, 700);
-								loopback = {
-								timer: guard,
-								controller,
-								stopHost: true,
-								clear: () => {
-								clearTimeout(guard);
-								if (pollTimer) clearInterval(pollTimer);
-								pollTimer = null;
-								}
-								};
+								const timer = setInterval(async () => {
+									if (!frame.isConnected) return;
+									try {
+										const beat = await fetch(`${API}/audio/spectrum`, { cache: "no-store" }).then((r) => r.json());
+										if (beat.ok && beat.bins) {
+											misses = 0;
+											pushBins(beat.bins);
+										} else if (++misses > 6) {
+											webLog(`loopback: spectrum idle (${beat.error || "no data"})`);
+											stopLoopback();
+										}
+									} catch (error) {
+										if (++misses > 6) stopLoopback();
+									}
+								}, 45);
+								loopback = { timer, stopHost: true };
 								setAudio({ state: "live", detail: "system loopback" });
-								webLog("loopback: streaming from lg-audio.exe bins=128 via /audio/stream");
+								webLog("loopback: streaming from lg-audio.exe bins=128");
 								return;
 							}
 							// No helper on disk: fall back to Chromium's own loopback.
@@ -1057,13 +988,6 @@
 						const alpha = parts.length > 3 ? parts[3] : 1;
 						if (!Number.isFinite(parts[0]) || alpha < 0.5) return;
 						const lum = relativeLum(parts[0], parts[1], parts[2]);
-						// Pages that draw on a canvas leave the body transparent or black even
-						// when the scene is bright; that zero says nothing about what the text
-						// sits on, so it must never become a sample.
-						if (lum <= 0.02) {
-							webLog(`ink sample <- page surface ${text} too dark to be a backdrop, ignored`);
-							return;
-						}
 						onInk({ lum, content: lum });
 						webLog(`ink sample <- page surface ${text} lum=${lum.toFixed(3)}`);
 					};
@@ -1173,12 +1097,7 @@
 							}
 							const sample = measureInk(bitmap);
 							bitmap.close?.();
-							// A preview that measures black usually means a transparent PNG or a page
-							// thumbnail that never rendered, not a black wallpaper. Feeding that zero
-							// into the ink decision turns the whole window white-on-white, so it is
-							// treated as "no sample" and the scheme decides instead.
-							if (sample && sample.lum > 0.02 && !isBlackSwap(sample)) onInk(sample);
-							else if (sample) webLog(`ink sample <- preview ${Math.round(sample.lum * 100)}% ignored`);
+							if (sample && !isBlackSwap(sample)) onInk(sample);
 							webLog(`ink sample <- preview ${sample ? Math.round(sample.lum * 100) : 0}%`);
 						} catch (error) {
 							webLog(`ink preview failed: ${String((error && error.message) || error)}`);
@@ -1240,6 +1159,102 @@
 					}, 1000);
 					return () => clearInterval(timer);
 				}, [degrade, value.tint]);
+
+				// DSH's own shell paints a full-viewport slab on top of every glass
+				// layer: the frame element carries a hard-coded
+				// "background: var(--dsw-alias-bg-base)", and inside the app root that
+				// alias resolves to the theme's opaque #f9fafb even though the glass
+				// tokens are applied on body. An opaque box at z-index 0, in the same
+				// stacking context as the canvas at z-index -2, hides the entire
+				// backdrop while every style probe still reads healthy -- the window
+				// looks exactly like the plugin is not installed. Strip the fill from
+				// any full-viewport opaque shell (never the canvas, never the web
+				// frame, never a position:fixed dialog) and report the hit on the
+				// "hw:" channel, which the perf samples do not overwrite.
+				useEffect(() => {
+					const alphaOf = (css) => {
+						const match = /rgba?\(([^)]+)\)/.exec(String(css || ""));
+						if (!match) return 0;
+						const parts = match[1].split(",").map((piece) => Number(piece.trim()));
+						return parts.length > 3 ? parts[3] : 1;
+					};
+					const tagOf = (el) => {
+						const cls = String(el.className || "").split(" ")[0].slice(0, 20);
+						return el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (cls ? "." + cls : "");
+					};
+					const strip = () => {
+						const out = [];
+						const viewport = innerWidth * innerHeight;
+						const shells = [];
+						const collect = (node, depth) => {
+							if (!node || depth > 3 || shells.length > 300) return;
+							shells.push(node);
+							for (const child of node.children) collect(child, depth + 1);
+						};
+						collect(document.getElementById("root"), 0);
+						for (const node of shells) {
+							const rect = node.getBoundingClientRect();
+							if (rect.width * rect.height < viewport * 0.9) continue;
+							const style = getComputedStyle(node);
+							if (style.position === "fixed") continue;
+							if (alphaOf(style.backgroundColor) < 0.85) continue;
+							// Read the colour BEFORE mutating: the style object is live.
+							const before = style.backgroundColor;
+							node.style.setProperty("background-color", "transparent", "important");
+							out.push(tagOf(node) + "|" + before);
+							if (out.length >= 4) break;
+						}
+						return out;
+					};
+					const report = (stripped) => {
+						try {
+							const root = document.documentElement;
+							const canvasEl = document.querySelector("canvas[data-liquid-glass]");
+							const style = canvasEl ? getComputedStyle(canvasEl) : null;
+							const chain = [];
+							let node = document.elementFromPoint(Math.round(innerWidth * 0.5), Math.round(innerHeight * 0.5));
+							while (node && chain.length < 6) {
+								const cs = getComputedStyle(node);
+								if (alphaOf(cs.backgroundColor) > 0.05) chain.push(tagOf(node) + "|" + cs.backgroundColor);
+								node = node.parentElement;
+							}
+							reportClientError(
+								"hw: shell " +
+									JSON.stringify({
+										en: root.dataset.lgEnabled ?? null,
+										gl: root.dataset.lgWebgl ?? null,
+										stripped,
+										cv: style
+											? {
+													op: style.opacity,
+													disp: style.display,
+													z: style.zIndex,
+													px: [canvasEl.width, canvasEl.height]
+											  }
+											: null,
+										root: (() => {
+											const el = document.getElementById("root");
+											return el ? getComputedStyle(el).backgroundColor : null;
+										})(),
+										token: getComputedStyle(document.body).getPropertyValue("--dsw-alias-bg-base").trim(),
+										chain: chain.join(" ^ ") || "none"
+									}),
+								true
+							);
+						} catch (error) {
+							reportClientError("hw: shell failed " + String(error?.message ?? error), true);
+						}
+					};
+					const early = setTimeout(() => strip(), 180);
+					const late = setTimeout(() => {
+						const stripped = strip();
+						report(stripped);
+					}, 1500);
+					return () => {
+						clearTimeout(early);
+						clearTimeout(late);
+					};
+				}, []);
 
 				useEffect(() => {
 					// One small, local-only snapshot so the host can report whether the

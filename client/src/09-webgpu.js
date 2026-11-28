@@ -416,7 +416,9 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				device.queue.submit([encoder.finish()]);
 				if (!shown && texture) {
 					shown = true;
-					canvas.style.opacity = "1";
+					// Inline !important: a stylesheet that parks the canvas with
+				// opacity:0 !important must never keep a painted frame invisible.
+				canvas.style.setProperty("opacity", "1", "important");
 				}
 			}
 			function tick(now) {

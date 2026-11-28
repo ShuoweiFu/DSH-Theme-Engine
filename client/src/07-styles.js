@@ -4,26 +4,12 @@
 	--lg-mx: 50%;
 	--lg-my: 30%;
 	--lg-fallback: #0b0e14;
-	/* Fallback until the first ink decision lands: follow the text colour. */
-	--lg-caret: currentColor;
-}
-
-/*
- * The caret follows the ink, but not literally.
- *   - dark glyphs on a light sheet: a near-black caret, the most legible thing
- *     on white;
- *   - light glyphs on a dark sheet: DeepSeek blue, not white. White looked fine
- *     on pure black and vanished on dark glass, and this is the one control
- *     where the brand colour costs nothing.
- * 12-apply.js stamps data-lg-ink from the ink it just decided; these two rules
- * are the whole mapping.
- */
-html[data-lg-ink="dark"] {
-	--lg-caret: #f6f8fc;
-}
-
-html[data-lg-ink="light"] {
-	--lg-caret: #4d6bfe;
+	/*
+	 * Brand blue in every theme, never derived from the ink: an ink-derived
+	 * caret is near-white on light glass, i.e. a caret you cannot see where
+	 * you type. Mirrors the composer's own business-primary token.
+	 */
+	--lg-caret: var(--dsw-alias-state-business-primary, #4d6bfe);
 }
 
 /*
@@ -272,22 +258,6 @@ html[data-lg-mode="dark"] div[data-composer-card] {
  * 1px and the rest of the contrast comes from the sheet -- :focus-within
  * lifts the ring and the top highlight while you type.
  */
-/*
- * A translucent fill alone does not read as frosted glass: the wallpaper stays
- * sharp behind it. The sidebar therefore gets its own backdrop blur, so what is
- * behind it -- the shader canvas included -- is smeared, and the hairline on top
- * keeps the panel edge visible against it.
- */
-[class*="_sidebarCol"] {
--webkit-backdrop-filter: blur(26px) saturate(1.28);
-backdrop-filter: blur(26px) saturate(1.28);
-box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
-}
-
-html[data-lg-mode="dark"] [class*="_sidebarCol"] {
-box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-
 div[data-composer-card] textarea,
 div[data-composer-card] [contenteditable]:not([contenteditable="false"]) {
 	caret-color: var(--lg-caret);

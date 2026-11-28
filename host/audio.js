@@ -191,46 +191,6 @@ export function spectrumStatus() {
   };
 }
 
-export function streamSpectrum() {
-  startSpectrum();
-  const encoder = new TextEncoder();
-  let timer = null;
-  let last = -1;
-  const stream = new ReadableStream({
-    start(controller) {
-      const push = (chunk) => {
-        try {
-          controller.enqueue(encoder.encode(chunk));
-          return true;
-        } catch (error) {
-          return false;
-        }
-      };
-      const tick = () => {
-        const status = spectrumStatus();
-        if (status.bins && status.frames !== last) {
-          last = status.frames;
-          if (!push("data: " + JSON.stringify({ ageMs: status.ageMs, bins: status.bins }) + "\n\n")) return;
-        }
-        if (!status.running) push("event: idle\ndata: {}\n\n");
-      };
-      tick();
-      timer = setInterval(tick, 8);
-    },
-    cancel() {
-      if (timer) clearInterval(timer);
-      timer = null;
-    }
-  });
-  return new Response(stream, {
-    headers: {
-      "content-type": "text/event-stream",
-      "cache-control": "no-store",
-      connection: "keep-alive"
-    }
-  });
-}
-
 export function stopSpectrum() {
   if (!spectrumChild) return { ok: true, running: false };
   try { spectrumChild.kill(); } catch (error) { /* already gone */ }

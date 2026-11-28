@@ -447,6 +447,10 @@
 				const int = parseInt(String(hex || "#ffffff").slice(1), 16);
 				return `${((int >> 16) & 255) / 255} ${((int >> 8) & 255) / 255} ${(int & 255) / 255}`;
 			};
+			// project.json may carry a localisation key instead of literal text; the one
+			// Wallpaper Engine itself translates is the scheme colour.
+			const propLabel = (entry) =>
+				entry.text === "ui_browse_properties_scheme_color" ? t("weOwnScheme") : entry.text;
 			const propDisplay = (entry, raw) => {
 				if (entry.type === "slider") {
 					const number = Number(raw);
@@ -472,18 +476,18 @@
 								if (entry.type === "bool") {
 									return h(
 										Row,
-										{ key: entry.key, label: entry.text },
+										{ key: entry.key, label: propLabel(entry) },
 										h(Switch, {
 											on: current === true,
 											onChange: (next) => patchProp(entry.key, next),
-											label: entry.text
+											label: propLabel(entry)
 										})
 									);
 								}
 								if (entry.type === "slider") {
 									return h(Slider, {
 										key: entry.key,
-										label: entry.text,
+										label: propLabel(entry),
 										value: Number.isFinite(Number(current)) ? Number(current) : Number(entry.value),
 										min: Number(entry.min),
 										max: Number(entry.max),
@@ -497,7 +501,7 @@
 									const selected = options.find((option) => String(option.value) === String(current));
 									return h(
 										Row,
-										{ key: entry.key, label: entry.text },
+										{ key: entry.key, label: propLabel(entry) },
 										h(
 											"select",
 											{
@@ -515,12 +519,12 @@
 								if (entry.type === "color") {
 									return h(
 										Row,
-										{ key: entry.key, label: entry.text },
+										{ key: entry.key, label: propLabel(entry) },
 										h("input", {
 											type: "color",
 											className: "lg-wp-color",
 											value: propHex(current),
-											"aria-label": entry.text,
+											"aria-label": propLabel(entry),
 											onChange: (event) => patchProp(entry.key, propColor(event.target.value))
 										})
 									);

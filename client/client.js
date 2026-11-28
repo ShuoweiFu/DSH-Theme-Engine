@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.11.29.000319";
+		const CLIENT_BUILD = "v.26.11.29.000530";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -343,6 +343,7 @@
 			wePropReset: "恢复默认属性",
 			weOwnProps: "壁纸参数",
 			weOwnHint: "这些控件由壁纸自己的 project.json 定义，和 Wallpaper Engine 的“属性”面板一致；改动会实时下发。",
+			weOwnScheme: "主题配色",
 			wePresetName: "预设名称",
 			wePresetDelete: "删除",
 			wePresetEmpty: "还没有预设：调好属性后起个名字保存。",
@@ -603,6 +604,7 @@
 			wePropReset: "Reset properties",
 			weOwnProps: "Wallpaper properties",
 			weOwnHint: "These controls come from the wallpaper's own project.json, the same panel Wallpaper Engine shows. Changes apply immediately.",
+			weOwnScheme: "Scheme color",
 			wePresetName: "Preset name",
 			wePresetDelete: "Delete",
 			wePresetEmpty: "No presets yet: dial the properties in, name them and save.",
@@ -7795,6 +7797,10 @@ h(
 				const int = parseInt(String(hex || "#ffffff").slice(1), 16);
 				return `${((int >> 16) & 255) / 255} ${((int >> 8) & 255) / 255} ${(int & 255) / 255}`;
 			};
+			// project.json may carry a localisation key instead of literal text; the one
+			// Wallpaper Engine itself translates is the scheme colour.
+			const propLabel = (entry) =>
+				entry.text === "ui_browse_properties_scheme_color" ? t("weOwnScheme") : entry.text;
 			const propDisplay = (entry, raw) => {
 				if (entry.type === "slider") {
 					const number = Number(raw);
@@ -7820,18 +7826,18 @@ h(
 								if (entry.type === "bool") {
 									return h(
 										Row,
-										{ key: entry.key, label: entry.text },
+										{ key: entry.key, label: propLabel(entry) },
 										h(Switch, {
 											on: current === true,
 											onChange: (next) => patchProp(entry.key, next),
-											label: entry.text
+											label: propLabel(entry)
 										})
 									);
 								}
 								if (entry.type === "slider") {
 									return h(Slider, {
 										key: entry.key,
-										label: entry.text,
+										label: propLabel(entry),
 										value: Number.isFinite(Number(current)) ? Number(current) : Number(entry.value),
 										min: Number(entry.min),
 										max: Number(entry.max),
@@ -7845,7 +7851,7 @@ h(
 									const selected = options.find((option) => String(option.value) === String(current));
 									return h(
 										Row,
-										{ key: entry.key, label: entry.text },
+										{ key: entry.key, label: propLabel(entry) },
 										h(
 											"select",
 											{
@@ -7863,12 +7869,12 @@ h(
 								if (entry.type === "color") {
 									return h(
 										Row,
-										{ key: entry.key, label: entry.text },
+										{ key: entry.key, label: propLabel(entry) },
 										h("input", {
 											type: "color",
 											className: "lg-wp-color",
 											value: propHex(current),
-											"aria-label": entry.text,
+											"aria-label": propLabel(entry),
 											onChange: (event) => patchProp(entry.key, propColor(event.target.value))
 										})
 									);

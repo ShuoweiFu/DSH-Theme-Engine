@@ -392,8 +392,6 @@ export async function webProperties(dir) {
   const source = (project && project.general && project.general.properties) || (project && project.properties) || {};
   const props = [];
   for (const propKey of Object.keys(source)) {
-    // schemecolor is the workshop-page accent, not a control the engine renders.
-    if (propKey === 'schemecolor') continue;
     const meta = source[propKey];
     if (!meta || typeof meta !== 'object') continue;
     const type = String(meta.type ?? '').toLowerCase();

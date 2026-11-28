@@ -1,4 +1,4 @@
-﻿/**
+/**
  * System audio for audio-reactive web wallpapers.
  *
  * A wallpaper asks the engine for 128 spectrum values 16 times a second.
@@ -117,6 +117,20 @@ export function loopbackStatus() {
 let spectrumChild = null;
 const spectrum = { bins: null, at: 0, frames: 0, error: null };
 
+/** Streams waiting for the next FFT frame. Pushed the moment one lands. */
+const subscribers = new Set();
+
+function publish() {
+  if (!spectrum.bins) return;
+  for (const subscriber of subscribers) {
+    try {
+      subscriber(spectrum);
+    } catch (error) {
+      subscribers.delete(subscriber);
+    }
+  }
+}
+
 function spectrumBinary() {
   return fileURLToPath(new URL('../bin/lg-audio.exe', import.meta.url));
 }
@@ -160,6 +174,10 @@ export function startSpectrum() {
     spectrum.bins = bins;
     spectrum.at = Date.now();
     spectrum.frames += 1;
+    // Push now instead of waiting for a poll slot: the helper writes a frame
+    // every ~4 ms, and an 8 ms tick was the largest avoidable delay in the
+    // chain (capture -> FFT -> host -> page -> wallpaper).
+    publish();
   });
   spectrumChild.stderr.setEncoding('utf8');
   spectrumChild.stderr.on('data', (chunk) => {
@@ -189,6 +207,66 @@ export function spectrumStatus() {
     error: spectrum.error,
     bins: spectrum.bins ? Array.from(spectrum.bins, (v) => Math.round(v * 1000) / 1000) : null
   };
+}
+
+export function streamSpectrum() {
+  startSpectrum();
+  const encoder = new TextEncoder();
+  let heartbeat = null;
+  let subscriber = null;
+  const stream = new ReadableStream({
+    start(controller) {
+      const push = (chunk) => {
+        try {
+          controller.enqueue(encoder.encode(chunk));
+          return true;
+        } catch (error) {
+          return false;
+        }
+      };
+      const send = (frame) => {
+        // sentAt lets the page measure transport delay without trusting its
+        // own clock against the host's; ageMs is how old the frame already was
+        // when the host latched it out of the helper's stdout.
+        const payload = {
+          sentAt: Date.now(),
+          ageMs: frame.at ? Date.now() - frame.at : -1,
+          bins: Array.from(frame.bins, (v) => Math.round(v * 1000) / 1000)
+        };
+        return push("data: " + JSON.stringify(payload) + "\n\n");
+      };
+      subscriber = (frame) => { if (!send(frame)) unsubscribe(); };
+      subscribers.add(subscriber);
+      const unsubscribe = () => {
+        if (subscriber) subscribers.delete(subscriber);
+        subscriber = null;
+        if (heartbeat) clearInterval(heartbeat);
+        heartbeat = null;
+      };
+      if (spectrum.bins) send(spectrum);
+      // Only speaks when the helper is silent, so the stream stays open (and
+      // the page can tell a stopped helper from a stalled pipe) without
+      // waking anyone up for frames that are already pushed.
+      heartbeat = setInterval(() => {
+        if (!subscribers.has(subscriber)) { unsubscribe(); return; }
+        if (spectrum.bins && Date.now() - spectrum.at < 250) return;
+        if (!spectrumChild) push("event: idle\ndata: {}\n\n");
+      }, 400);
+    },
+    cancel() {
+      if (subscriber) subscribers.delete(subscriber);
+      subscriber = null;
+      if (heartbeat) clearInterval(heartbeat);
+      heartbeat = null;
+    }
+  });
+  return new Response(stream, {
+    headers: {
+      "content-type": "text/event-stream",
+      "cache-control": "no-store",
+      connection: "keep-alive"
+    }
+  });
 }
 
 export function stopSpectrum() {

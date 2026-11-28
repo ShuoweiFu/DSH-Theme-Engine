@@ -157,6 +157,17 @@ const SHIM = String.raw`(function () {
     applyGeneralProperties: function () {},
     setPaused: function () {}
   };
+  var lastDispatch = 0;
+  function dispatch() {
+    var now = (window.performance && performance.now()) || 0;
+    // Two wallpapers in a row should not both cost a frame: a burst from the
+    // host is coalesced, a single frame goes out the moment it lands.
+    if (now - lastDispatch < 4) return;
+    lastDispatch = now;
+    for (var i = 0; i < audioListeners.length; i += 1) {
+      try { audioListeners[i](spectrum); } catch (e) { send("error", "audio listener: " + (e && e.message)); }
+    }
+  }
   window.addEventListener("message", function (event) {
     var data = event && event.data;
     if (!data || data.__lg !== "audio") return;
@@ -164,6 +175,11 @@ const SHIM = String.raw`(function () {
     spectrum = data.bins.slice(0, BINS).map(function (v) { return Math.max(0, Math.min(1, Number(v) || 0)); });
     while (spectrum.length < BINS) spectrum.push(0);
     realAudio = true;
+    // Wallpaper Engine calls the listener at the moment it has new values, not
+    // on a timer; a wallpaper that renders in its own rAF gets the same frame
+    // either way, but one that reads on the callback no longer waits up to
+    // 16 ms for a tick that has nothing to add.
+    dispatch();
   });
   // The page knows its own backdrop; the engine cannot read it through an
   // opaque origin. Report it so the ink pairs with what is really painted.
@@ -197,11 +213,11 @@ const SHIM = String.raw`(function () {
     }
   }
   setInterval(function () {
-    if (!audioListeners.length) return;
-    if (!realAudio) synth();
-    for (var i = 0; i < audioListeners.length; i += 1) {
-      try { audioListeners[i](spectrum); } catch (e) { send("error", "audio listener: " + (e && e.message)); }
-    }
+    if (!audioListeners.length || realAudio) return;
+    // No system capture (or the helper never started): keep the page alive with
+    // the synthetic sweep instead of a flat line.
+    synth();
+    dispatch();
   }, 16);
   function probeContexts() {
     var out = { webgl2: false, webgl: false, error: null };

@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.05.212312";
+		const CLIENT_BUILD = "v.26.12.05.212529";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -5738,11 +5738,14 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				const YUYU_WALLPAPER = "3747222633";
 				const yuyuScheme = value.source === "web" && String(value.weId || "") === YUYU_WALLPAPER;
 				if (!forcedMode && autoInvert) forcedMode = "dark";
-				// Locked, not configurable: 音域回响 runs its own light/dark switch and the
-				// glass is always its opposite. Neither the colour mode, the auto-invert
-				// switch nor the ink override in the panel gets a say — that combination is
-				// what produced white text on a white pill.
-				if (yuyuScheme) forcedMode = wallMode === "light" ? "dark" : "light";
+				// Locked, not configurable: 音域回响 always runs the dark glass. Its light
+				// mode leaves a bright picture, and a thin pane over a bright picture reads
+				// with white text; its dark mode leaves a dark picture that a light pane
+				// can only cover with a white board — the opposite of what this engine is
+				// for. Dark glass is the one setting that stays transparent *and* legible
+				// in both, so the colour mode, the auto-invert switch and the ink override
+				// are all ignored for this wallpaper.
+				if (yuyuScheme) forcedMode = "dark";
 				const appliedMode = forcedMode || mode;
 
 				// ---- Appearance transition -----------------------------------------
@@ -6162,12 +6165,11 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 							const lo = Math.min(under, lit);
 							return (hi + 0.05) / (lo + 0.05);
 						};
-						// 音域回响 is the exception to "never thicken the frost": its theme is the
-						// opposite of the picture, and a 5% film of the opposite colour is still the
-						// picture — the text vanishes on it. The pane is lifted to roughly half
-						// opacity instead of a solid board, so the wallpaper still shows through.
+						// Transparency is the whole point of this engine, so nothing is ever
+						// thickened behind the user's back: the frost stays exactly as thin as the
+						// slider says, for every wallpaper including 音域回响. A board is not a fix.
 						const paneVeil = veil;
-						const density = yuyuScheme ? 0.55 : 0;
+						const density = 0;
 						const bestRatio = ratioAt(paneVeil, ink);
 						if (ink === "dark" || ink === "light") document.documentElement.dataset.lgInk = ink;
 						const next = glassTokens(display.tint, paneVeil, ink, { force: appliedMode, base: display.base, density });

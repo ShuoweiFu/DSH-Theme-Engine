@@ -1164,17 +1164,35 @@
 					
 					// Same rule as the shader: a hidden or unfocused window must not leave an
 					// animation running off-screen. Tearing the document down is cheaper than
-					// pausing it, and it also stops any audio the page started on its own.
+					// pausing it, and it also stops any audio the page started on its own —
+					// but a wallpaper that reloads on every alt-tab restarts its whole scene
+					// (models, splash, audio) for a glance at another window. Give it a grace
+					// period: quick switches just leave it running, a real absence tears it down.
+					const TEARDOWN_MS = 20000;
+					let teardown = 0;
+					let torn = false;
 					const sync = () => {
 						const hidden = document.visibilityState === "hidden" || !document.hasFocus();
 						if (hidden === paused) return;
 						paused = hidden;
 						if (hidden) {
-							frame.src = "about:blank";
-							webLog("hidden: frame -> about:blank");
-						} else if (loaded) {
-							webLog("visible again: reloading the frame");
-							frame.src = source;
+							clearTimeout(teardown);
+							teardown = setTimeout(() => {
+								teardown = 0;
+								if (document.visibilityState !== "hidden" && document.hasFocus()) return;
+								if (frame.getAttribute("src") === "about:blank") return;
+								torn = true;
+								frame.src = "about:blank";
+								webLog(`hidden ${Math.round(TEARDOWN_MS / 1000)}s: frame -> about:blank`);
+							}, TEARDOWN_MS);
+						} else {
+							clearTimeout(teardown);
+							teardown = 0;
+							if (torn && loaded) {
+								torn = false;
+								webLog("visible again: reloading the frame");
+								frame.src = source;
+							}
 						}
 					};
 					document.addEventListener("visibilitychange", sync);
@@ -1185,6 +1203,7 @@
 					return () => {
 						disposed = true;
 						clearTimeout(watchdog);
+						clearTimeout(teardown);
 						clearInterval(timer);
 						document.removeEventListener("visibilitychange", sync);
 						window.removeEventListener("blur", sync);

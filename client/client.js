@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.05.191834";
+		const CLIENT_BUILD = "v.26.12.05.193832";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -2349,6 +2349,20 @@ html[data-lg-mode="dark"] div[data-shortcut-modal="settings"] {
 .lg-select:focus-visible {
 	outline: 2px solid var(--dsw-alias-brand-primary);
 	outline-offset: 2px;
+}
+
+/* A native <select> popup is painted by the platform, not by the sheet: it
+ * keeps the select's own text colour and pairs it with a light list, so white
+ * theme text landed white-on-white. Pin both ends of the list to the ink we
+ * actually chose, and the popup stays readable on any wallpaper. */
+html[data-lg-ink="dark"] select option {
+	background-color: #ffffff;
+	color: #0c0e14;
+}
+
+html[data-lg-ink="light"] select option {
+	background-color: #1b1e26;
+	color: #f6f8fc;
 }
 
 .lg-switch {
@@ -5787,6 +5801,7 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				// effect can post through.
 				const webFrameRef = useRef(null);
 				const webPropsRef = useRef({});
+				const webPreviewRef = useRef("");
 				const liquid = liquidRef.current;
 				const wallpaperUrl = value.wallpaper && state.url ? state.url : "";
 				const wallpaperKind = state.kind === "video" ? "video" : state.kind === "animation" ? "animation" : "image";
@@ -6471,6 +6486,14 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					// the desktop capture, which for a web wallpaper is somebody else.
 					const adoptSurface = (text) => {
 						if (value.source !== "web") return;
+						// The author's own preview image is a render of the picture; the page's
+						// body colour is not (a canvas wallpaper clears to #000 and paints over
+						// it). When a preview exists it decides the ink, so this report is
+						// ignored instead of flipping the page to white on a light wallpaper.
+						if (webPreviewRef.current) {
+							webLog(`ink sample <- page surface skipped, preview decides: ${text}`);
+							return;
+						}
 						const match = /rgba?\(([^)]+)\)/.exec(String(text || ""));
 						if (!match) return;
 						const parts = match[1].split(",").map((n) => Number(n));
@@ -6582,6 +6605,12 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						win.postMessage({ __lg: "props", props: webPropsRef.current }, "*");
 					} catch (error) {}
 				}, [webActive, wallpaperPropKey, value.wpProps]);
+
+				// adoptSurface runs from a message handler created once, so it reads this
+				// ref instead of a possibly stale render value.
+				useEffect(() => {
+					webPreviewRef.current = String(value.webPreview || "");
+				}, [value.webPreview]);
 
 				// A web wallpaper renders in an opaque-origin frame, so neither the
 				// shader nor this page can read a single pixel of it. The wallpaper's

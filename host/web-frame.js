@@ -142,7 +142,9 @@ const SHIM = String.raw`(function () {
   // the drawer came back on every reload — on top of the chat. Seed the page's
   // own defaults with the drawer closed instead; ?lgpanel=1 brings it back.
   try {
-    if (!/(?:^|[?&])lgpanel=1(?:&|$)/.test(location.search)) {
+    // The host sets this flag for the folders that actually carry a
+    // loadJson.json, so wallpapers without one no longer log a 404 here.
+    if (window.__lgPanelSeed && !/(?:^|[?&])lgpanel=1(?:&|$)/.test(location.search)) {
       var seed = new XMLHttpRequest();
       seed.open('GET', 'loadJson.json', false);
       seed.send(null);
@@ -157,7 +159,7 @@ const SHIM = String.raw`(function () {
       }
     }
   } catch (e) { send('panel', 'seed failed: ' + e); }
-﻿  // ---- Wallpaper Engine runtime API -------------------------------------
+  // ---- Wallpaper Engine runtime API -------------------------------------
   // Audio-reactive wallpapers expect the engine to drive them: they call
   // wallpaperRegisterAudioListener with a callback and the engine feeds it
   // 128 spectrum values about 16 ms apart. In a bare iframe nothing calls it,
@@ -258,12 +260,31 @@ const SHIM = String.raw`(function () {
   });
   // The page knows its own backdrop; the engine cannot read it through an
   // opaque origin. Report it so the ink pairs with what is really painted.
+  // A canvas wallpaper clears the page to black and paints over it, so the body
+  // colour under a full-bleed canvas is not the picture. Reporting it made the
+  // page pick white ink for a bright wallpaper, which is unreadable everywhere.
+  function canvasOwnsViewport() {
+    var list = document.querySelectorAll("canvas");
+    var area = window.innerWidth * window.innerHeight;
+    if (!area) return false;
+    for (var i = 0; i < list.length; i += 1) {
+      var box = list[i].getBoundingClientRect();
+      if (box.width * box.height >= area * 0.85) return true;
+    }
+    return false;
+  }
   function surfaceColor() {
     var els = [document.body, document.documentElement];
+    var canvas = canvasOwnsViewport();
     for (var i = 0; i < els.length; i += 1) {
       if (!els[i]) continue;
       var c = getComputedStyle(els[i]).backgroundColor;
       if (!c || c === "transparent" || c === "rgba(0, 0, 0, 0)") continue;
+      var parts = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(c);
+      if (canvas && parts) {
+        var r = Number(parts[1]), g = Number(parts[2]), b = Number(parts[3]);
+        if ((r === 0 && g === 0 && b === 0) || (r === 255 && g === 255 && b === 255)) continue;
+      }
       return c;
     }
     return "";
@@ -371,9 +392,13 @@ function propDefaultsTag(defaults) {
   return `<script>window.__lgPropDefaults=${json};</script>`;
 }
 
-function injectShim(html, defaults) {
+function panelSeedTag(enabled) {
+  return enabled ? '<script>window.__lgPanelSeed=1;</script>' : '';
+}
+
+function injectShim(html, defaults, panelSeed) {
   const text = html.toString('utf8');
-  const tags = propDefaultsTag(defaults) + SHIM_TAG;
+  const tags = propDefaultsTag(defaults) + panelSeedTag(panelSeed) + SHIM_TAG;
   const head = text.search(/<head[^>]*>/i);
   if (head >= 0) {
     const end = text.indexOf('>', head) + 1;
@@ -468,6 +493,13 @@ function webDefaults(props) {
   return out;
 }
 
+/** Live2D-style uploads keep their saved panel state in loadJson.json. */
+async function hasPanelSettings() {
+  if (!current.root) return false;
+  const info = await stat(join(current.root, 'loadJson.json')).catch(() => null);
+  return Boolean(info && info.isFile());
+}
+
 async function pageDefaults() {
   if (!current.root) return {};
   const schema = await webProperties(current.root).catch(() => ({ ok: false }));
@@ -529,7 +561,7 @@ export async function serveWebFile(relative, query) {
   const raw = await readFile(target);
   const body =
     ext === '.html' || ext === '.htm'
-      ? Buffer.from(injectShim(raw, await pageDefaults()), 'utf8')
+      ? Buffer.from(injectShim(raw, await pageDefaults(), await hasPanelSettings()), 'utf8')
       : raw;
   return new Response(body, {
     status: 200,

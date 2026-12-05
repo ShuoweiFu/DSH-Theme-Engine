@@ -388,6 +388,7 @@
 				// effect can post through.
 				const webFrameRef = useRef(null);
 				const webPropsRef = useRef({});
+				const webPreviewRef = useRef("");
 				const liquid = liquidRef.current;
 				const wallpaperUrl = value.wallpaper && state.url ? state.url : "";
 				const wallpaperKind = state.kind === "video" ? "video" : state.kind === "animation" ? "animation" : "image";
@@ -1072,6 +1073,14 @@
 					// the desktop capture, which for a web wallpaper is somebody else.
 					const adoptSurface = (text) => {
 						if (value.source !== "web") return;
+						// The author's own preview image is a render of the picture; the page's
+						// body colour is not (a canvas wallpaper clears to #000 and paints over
+						// it). When a preview exists it decides the ink, so this report is
+						// ignored instead of flipping the page to white on a light wallpaper.
+						if (webPreviewRef.current) {
+							webLog(`ink sample <- page surface skipped, preview decides: ${text}`);
+							return;
+						}
 						const match = /rgba?\(([^)]+)\)/.exec(String(text || ""));
 						if (!match) return;
 						const parts = match[1].split(",").map((n) => Number(n));
@@ -1183,6 +1192,12 @@
 						win.postMessage({ __lg: "props", props: webPropsRef.current }, "*");
 					} catch (error) {}
 				}, [webActive, wallpaperPropKey, value.wpProps]);
+
+				// adoptSurface runs from a message handler created once, so it reads this
+				// ref instead of a possibly stale render value.
+				useEffect(() => {
+					webPreviewRef.current = String(value.webPreview || "");
+				}, [value.webPreview]);
 
 				// A web wallpaper renders in an opaque-origin frame, so neither the
 				// shader nor this page can read a single pixel of it. The wallpaper's

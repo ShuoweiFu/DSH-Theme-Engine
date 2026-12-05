@@ -632,6 +632,20 @@ html[data-lg-mode="dark"] div[data-shortcut-modal="settings"] {
 	outline-offset: 2px;
 }
 
+/* A native <select> popup is painted by the platform, not by the sheet: it
+ * keeps the select's own text colour and pairs it with a light list, so white
+ * theme text landed white-on-white. Pin both ends of the list to the ink we
+ * actually chose, and the popup stays readable on any wallpaper. */
+html[data-lg-ink="dark"] select option {
+	background-color: #ffffff;
+	color: #0c0e14;
+}
+
+html[data-lg-ink="light"] select option {
+	background-color: #1b1e26;
+	color: #f6f8fc;
+}
+
 .lg-switch {
 	position: relative;
 	flex: none;

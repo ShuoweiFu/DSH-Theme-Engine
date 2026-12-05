@@ -16,8 +16,10 @@
 [![stars](https://img.shields.io/github/stars/ShuoweiFu/DSH-Theme-Engine?style=flat-square&label=stars&color=ffd84a)](https://github.com/ShuoweiFu/DSH-Theme-Engine/stargazers)
 
 [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/shuoweifu/dsh-theme-engine)
+[![dsh.so risk](https://cdn.dsh.so/badge/dsh-theme-engine.svg)](https://www.dsh.so/artifact/dsh-theme-engine/?ref=badge)
+[![dsh.so install · dsh 0.2.3-alpha.2](https://cdn.dsh.so/badge/install/dsh-theme-engine@0.2.3-alpha.2.svg)](https://www.dsh.so/artifact/dsh-theme-engine/?ref=badge-install)
 
-Version **v.26.12.05.205500** · Apache-2.0 · DSH Desktop on Windows only
+Version **v.26.12.05.210000** · Apache-2.0 · DSH Desktop on Windows only
 
 </div>
 

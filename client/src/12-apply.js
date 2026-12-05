@@ -798,6 +798,17 @@
 							if (best > bestRatio) { bestRatio = best; ink = name; veil = bestVeil; density = dens; }
 							if (best >= 4.5) break;
 						}
+						// 4.5:1 alone only got the pane to a mid grey on a dark picture, which reads
+						// as fog rather than as a light surface: dark text on #93 grey looks broken
+						// even though the ratio passes. A light theme has to *look* light and a dark
+						// theme has to look dark, so lift the plate density until the composite lands
+						// on the intended side of the scale, whatever is behind the window.
+						if (Math.abs(glassGrey - sampleGrey) > 1) {
+							const targetGrey = ink === "dark" ? 218 : 70;
+							const floor = (targetGrey - sampleGrey) / (glassGrey - sampleGrey);
+							const wanted = Math.max(0, Math.min(0.88, floor));
+							if (wanted > density) density = wanted;
+						}
 						if (ink === "dark" || ink === "light") document.documentElement.dataset.lgInk = ink;
 						const next = glassTokens(display.tint, veil, ink, { force: appliedMode, base: display.base, density });
 						const signature = JSON.stringify(next);

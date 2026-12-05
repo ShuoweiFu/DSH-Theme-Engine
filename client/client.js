@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.05.210134";
+		const CLIENT_BUILD = "v.26.12.05.210901";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -6215,6 +6215,17 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 							}
 							if (best > bestRatio) { bestRatio = best; ink = name; veil = bestVeil; density = dens; }
 							if (best >= 4.5) break;
+						}
+						// 4.5:1 alone only got the pane to a mid grey on a dark picture, which reads
+						// as fog rather than as a light surface: dark text on #93 grey looks broken
+						// even though the ratio passes. A light theme has to *look* light and a dark
+						// theme has to look dark, so lift the plate density until the composite lands
+						// on the intended side of the scale, whatever is behind the window.
+						if (Math.abs(glassGrey - sampleGrey) > 1) {
+							const targetGrey = ink === "dark" ? 218 : 70;
+							const floor = (targetGrey - sampleGrey) / (glassGrey - sampleGrey);
+							const wanted = Math.max(0, Math.min(0.88, floor));
+							if (wanted > density) density = wanted;
 						}
 						if (ink === "dark" || ink === "light") document.documentElement.dataset.lgInk = ink;
 						const next = glassTokens(display.tint, veil, ink, { force: appliedMode, base: display.base, density });

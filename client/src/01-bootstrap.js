@@ -63,6 +63,7 @@
 			wp: { fit: "cover", panX: 50, panY: 50, flipX: false, flipY: false, rate: 1, volume: 0, muted: true },
 			wpPresets: [],
 			wpProps: {},
+			wePanel: false,
 			modeValues: Object.fromEntries(MODE_IDS.map((id) => [id, { ...MODE_DEFAULTS }])),
 			moduleValues: Object.fromEntries(
 				MODULE_IDS.map((id) => [

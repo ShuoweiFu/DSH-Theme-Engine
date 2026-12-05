@@ -749,6 +749,18 @@
 						: null,
 				sheet,
 				ownSheet,
+				// Web wallpapers draw their own control drawer; hide it unless asked.
+				value.source === "web"
+					? h(
+							Row,
+							{ label: t("wePanelShow"), hint: t("wePanelShowHint") },
+							h(Switch, {
+								on: value.wePanel === true,
+								onChange: (next) => setSettings({ wePanel: next }),
+								label: t("wePanelShow")
+							})
+						)
+					: null,
 				h(
 					"div",
 					{ className: "lg-row" },

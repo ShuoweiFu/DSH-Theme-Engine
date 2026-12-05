@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.05.190822";
+		const CLIENT_BUILD = "v.26.12.05.191834";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -66,6 +66,7 @@
 			wp: { fit: "cover", panX: 50, panY: 50, flipX: false, flipY: false, rate: 1, volume: 0, muted: true },
 			wpPresets: [],
 			wpProps: {},
+			wePanel: false,
 			modeValues: Object.fromEntries(MODE_IDS.map((id) => [id, { ...MODE_DEFAULTS }])),
 			moduleValues: Object.fromEntries(
 				MODULE_IDS.map((id) => [
@@ -353,6 +354,8 @@
 			weOwnProps: "壁纸参数",
 			weOwnHint: "这些控件由壁纸自己的 project.json 定义，和 Wallpaper Engine 的“属性”面板一致；改动会实时下发。",
 			weOwnScheme: "主题配色",
+				wePanelShow: "显示壁纸自带的设置面板",
+				wePanelShowHint: "默认收起。壁纸自己画的设置抽屉会盖在对话上，需要调壁纸参数时再打开。",
 			wePresetName: "预设名称",
 			wePresetDelete: "删除",
 			wePresetEmpty: "还没有预设：调好属性后起个名字保存。",
@@ -623,6 +626,8 @@
 			weOwnProps: "Wallpaper properties",
 			weOwnHint: "These controls come from the wallpaper's own project.json, the same panel Wallpaper Engine shows. Changes apply immediately.",
 			weOwnScheme: "Scheme color",
+				wePanelShow: "Show the wallpaper's own settings panel",
+				wePanelShowHint: "Hidden by default: the drawer the wallpaper draws sits on top of the chat. Turn it on when you need its controls.",
 			wePresetName: "Preset name",
 			wePresetDelete: "Delete",
 			wePresetEmpty: "No presets yet: dial the properties in, name them and save.",
@@ -865,6 +870,7 @@
 				},
 				wpPresets,
 				wpProps,
+				wePanel: source.wePanel === true,
 				audio: {
 					enabled: audioRaw.enabled === true,
 					list: audioList,
@@ -6484,7 +6490,9 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					};
 					window.addEventListener("message", onFrameMessage);
 					
-					const source = `${API}/web/index.html`;
+					// ?lgpanel=1 asks the shim to leave the wallpaper's own control drawer
+					// open; by default the shim seeds it shut (see host/web-frame.js).
+					const source = `${API}/web/index.html${value.wePanel ? "?lgpanel=1" : ""}`;
 					let disposed = false;
 					let loaded = false;
 					let paused = false;
@@ -6561,7 +6569,7 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						root.dataset.lgWeb = "off";
 						liquidRef.current?.setPaused("web", false);
 					};
-				}, [webActive, value.webPath, value.webPreview]);
+				}, [webActive, value.webPath, value.webPreview, value.wePanel]);
 
 				// Panel edits go out the same channel the shim listens on. It applies them
 				// on arrival, so a slider moves the wallpaper on the next animation frame.
@@ -8569,6 +8577,18 @@ h(
 						: null,
 				sheet,
 				ownSheet,
+				// Web wallpapers draw their own control drawer; hide it unless asked.
+				value.source === "web"
+					? h(
+							Row,
+							{ label: t("wePanelShow"), hint: t("wePanelShowHint") },
+							h(Switch, {
+								on: value.wePanel === true,
+								onChange: (next) => setSettings({ wePanel: next }),
+								label: t("wePanelShow")
+							})
+						)
+					: null,
 				h(
 					"div",
 					{ className: "lg-row" },

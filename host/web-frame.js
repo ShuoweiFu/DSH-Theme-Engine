@@ -137,6 +137,26 @@ const SHIM = String.raw`(function () {
     send('console', Array.prototype.map.call(arguments, function (v) { try { return typeof v === 'string' ? v : JSON.stringify(v); } catch (e) { return String(v); } }).join(' '));
     return original.apply(console, arguments);
   };
+  // A wallpaper that ships its own control drawer usually opens it once, stores
+  // the answer, and stays quiet afterwards. Our storage dies with the frame, so
+  // the drawer came back on every reload — on top of the chat. Seed the page's
+  // own defaults with the drawer closed instead; ?lgpanel=1 brings it back.
+  try {
+    if (!/(?:^|[?&])lgpanel=1(?:&|$)/.test(location.search)) {
+      var seed = new XMLHttpRequest();
+      seed.open('GET', 'loadJson.json', false);
+      seed.send(null);
+      if (seed.status === 200 || seed.status === 0) {
+        var seeded = JSON.parse(seed.responseText);
+        var model = seeded && seeded.SettingModel;
+        if (model && model.skel && model.panelDisplay === true) {
+          model.panelDisplay = false;
+          local.setItem(model.skel, JSON.stringify(seeded));
+          send('panel', 'seeded panelDisplay=false');
+        }
+      }
+    }
+  } catch (e) { send('panel', 'seed failed: ' + e); }
 ﻿  // ---- Wallpaper Engine runtime API -------------------------------------
   // Audio-reactive wallpapers expect the engine to drive them: they call
   // wallpaperRegisterAudioListener with a callback and the engine feeds it

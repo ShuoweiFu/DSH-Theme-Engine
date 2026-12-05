@@ -1091,7 +1091,9 @@
 					};
 					window.addEventListener("message", onFrameMessage);
 					
-					const source = `${API}/web/index.html`;
+					// ?lgpanel=1 asks the shim to leave the wallpaper's own control drawer
+					// open; by default the shim seeds it shut (see host/web-frame.js).
+					const source = `${API}/web/index.html${value.wePanel ? "?lgpanel=1" : ""}`;
 					let disposed = false;
 					let loaded = false;
 					let paused = false;
@@ -1168,7 +1170,7 @@
 						root.dataset.lgWeb = "off";
 						liquidRef.current?.setPaused("web", false);
 					};
-				}, [webActive, value.webPath, value.webPreview]);
+				}, [webActive, value.webPath, value.webPreview, value.wePanel]);
 
 				// Panel edits go out the same channel the shim listens on. It applies them
 				// on arrival, so a slider moves the wallpaper on the next animation frame.

@@ -148,6 +148,7 @@
 				},
 				wpPresets,
 				wpProps,
+				wePanel: source.wePanel === true,
 				audio: {
 					enabled: audioRaw.enabled === true,
 					list: audioList,

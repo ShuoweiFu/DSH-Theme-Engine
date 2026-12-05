@@ -1449,6 +1449,65 @@
 				}, []);
 
 				useEffect(() => {
+					// Header audit. The brand row at the top of the sidebar is laid out by
+					// the app, so when a logo and a version pill collide the only useful
+					// evidence is the real geometry: report the boxes once on hw:.
+					const timer = setTimeout(() => {
+						try {
+							const side = document.querySelector('[class*="_sidebarCol"]');
+							if (!side) {
+								reportClientError("hw: hdr missing", true);
+								return;
+							}
+							const rows = [];
+							const walk = (node, depth) => {
+								if (!node || depth > 5 || rows.length >= 18) return;
+								const rect = node.getBoundingClientRect();
+								if (rect.bottom < 0 || rect.top > 150) return;
+								const cs = getComputedStyle(node);
+								const cls = String(node.className || "")
+									.split(" ")
+									.filter(Boolean)
+									.map((name) => name.replace(/^.*_/, ""))
+									.join(".")
+									.slice(0, 24);
+								rows.push(
+									[
+										node.tagName.toLowerCase().slice(0, 4) + (cls ? "." + cls : ""),
+										Math.round(rect.left) + "," + Math.round(rect.top),
+										Math.round(rect.width) + "x" + Math.round(rect.height),
+										cs.position,
+										cs.display,
+										cs.overflow,
+										cs.marginLeft + "/" + cs.marginRight,
+										cs.paddingLeft
+									].join("|")
+								);
+								for (const child of node.children) walk(child, depth + 1);
+							};
+							walk(side, 0);
+							const sr = side.getBoundingClientRect();
+							const own = getComputedStyle(side);
+							const frost = getComputedStyle(side, "::before");
+							reportClientError(
+								"hw: hdr " +
+									JSON.stringify({
+										side: Math.round(sr.left) + "," + Math.round(sr.width),
+										ownBf: own.backdropFilter || "none",
+										frostBf: frost.backdropFilter || "none",
+										frostPos: frost.position + "|" + frost.inset,
+										rows
+									}),
+								true
+							);
+						} catch (error) {
+							reportClientError("hw: hdr failed " + String(error?.message ?? error), true);
+						}
+					}, 3000);
+					return () => clearTimeout(timer);
+				}, []);
+
+				useEffect(() => {
 					// One small, local-only snapshot so the host can report whether the
 					// glass actually mounted (and why not) without a DevTools session.
 					try {

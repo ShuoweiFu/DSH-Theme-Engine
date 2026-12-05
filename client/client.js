@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.05.150753";
+		const CLIENT_BUILD = "v.26.12.05.152557";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -1971,11 +1971,31 @@ html[data-lg-enabled="on"] [class*="_sidebarCol"] {
 	/* The pane carries the milky floor itself. The shell token stays at
 	   bare-glass level because the frame and titlebar strip share it. */
 	background-color: var(--lg-sidebar-fill, rgba(255, 255, 255, 0.14)) !important;
-	-webkit-backdrop-filter: blur(24px) saturate(1.32);
-	backdrop-filter: blur(24px) saturate(1.32);
 	box-shadow:
 		inset 0 1px 0 rgba(255, 255, 255, 0.3),
 		inset -0.5px 0 0 rgba(255, 255, 255, 0.12);
+	/* Anchor for the frost pseudo below; a plain static pane cannot hold an
+	   absolutely positioned child. */
+	position: relative;
+}
+
+/*
+ * The frost must NOT be a backdrop-filter on the pane itself. On Windows DSH
+ * renders the window frameless ([data-windows-titlebar]) and pins the sidebar
+ * toggle with position: fixed at left:12px, top: 6px, i.e. in the titlebar
+ * strip. A backdrop-filter (like filter/transform) makes the element a
+ * containing block for fixed descendants, so the toggle lost the viewport as
+ * its anchor, dropped by the sidebar's 40px offset into the logo row and sat
+ * right on top of the brand mark. A pseudo element blurs the same backdrop
+ * without becoming the containing block of the pane's children.
+ */
+html[data-lg-enabled="on"] [class*="_sidebarCol"]::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	-webkit-backdrop-filter: blur(24px) saturate(1.32);
+	backdrop-filter: blur(24px) saturate(1.32);
 }
 
 html[data-lg-enabled="on"][data-lg-mode="dark"] [class*="_sidebarCol"] {
@@ -6792,6 +6812,65 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 							reportClientError("hw: fog failed " + String(error?.message ?? error), true);
 						}
 					}, 2600);
+					return () => clearTimeout(timer);
+				}, []);
+
+				useEffect(() => {
+					// Header audit. The brand row at the top of the sidebar is laid out by
+					// the app, so when a logo and a version pill collide the only useful
+					// evidence is the real geometry: report the boxes once on hw:.
+					const timer = setTimeout(() => {
+						try {
+							const side = document.querySelector('[class*="_sidebarCol"]');
+							if (!side) {
+								reportClientError("hw: hdr missing", true);
+								return;
+							}
+							const rows = [];
+							const walk = (node, depth) => {
+								if (!node || depth > 5 || rows.length >= 18) return;
+								const rect = node.getBoundingClientRect();
+								if (rect.bottom < 0 || rect.top > 150) return;
+								const cs = getComputedStyle(node);
+								const cls = String(node.className || "")
+									.split(" ")
+									.filter(Boolean)
+									.map((name) => name.replace(/^.*_/, ""))
+									.join(".")
+									.slice(0, 24);
+								rows.push(
+									[
+										node.tagName.toLowerCase().slice(0, 4) + (cls ? "." + cls : ""),
+										Math.round(rect.left) + "," + Math.round(rect.top),
+										Math.round(rect.width) + "x" + Math.round(rect.height),
+										cs.position,
+										cs.display,
+										cs.overflow,
+										cs.marginLeft + "/" + cs.marginRight,
+										cs.paddingLeft
+									].join("|")
+								);
+								for (const child of node.children) walk(child, depth + 1);
+							};
+							walk(side, 0);
+							const sr = side.getBoundingClientRect();
+							const own = getComputedStyle(side);
+							const frost = getComputedStyle(side, "::before");
+							reportClientError(
+								"hw: hdr " +
+									JSON.stringify({
+										side: Math.round(sr.left) + "," + Math.round(sr.width),
+										ownBf: own.backdropFilter || "none",
+										frostBf: frost.backdropFilter || "none",
+										frostPos: frost.position + "|" + frost.inset,
+										rows
+									}),
+								true
+							);
+						} catch (error) {
+							reportClientError("hw: hdr failed " + String(error?.message ?? error), true);
+						}
+					}, 3000);
 					return () => clearTimeout(timer);
 				}, []);
 

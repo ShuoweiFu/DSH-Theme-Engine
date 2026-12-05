@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.05.185501";
+		const CLIENT_BUILD = "v.26.12.05.190822";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -6914,6 +6914,80 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 							reportClientError("hw: hdr failed " + String(error?.message ?? error), true);
 						}
 					}, 3000);
+					return () => clearTimeout(timer);
+				}, []);
+
+				useEffect(() => {
+					// Overlay audit: the user reported a wallpaper-sized picture sitting
+					// on top of the conversation. Report what is actually painted on top
+					// at a few points, plus every big media box, with its stacking data.
+					const timer = setTimeout(() => {
+						try {
+							const describe = (el) => {
+								if (!el) return "null";
+								const cs = getComputedStyle(el);
+								const rect = el.getBoundingClientRect();
+								const cls = String(el.className || "")
+									.split(" ")
+									.filter(Boolean)
+									.map((name) => name.replace(/^.*_/, ""))
+									.join(".")
+									.slice(0, 18);
+								return (
+									el.tagName.toLowerCase().slice(0, 4) +
+									(cls ? "." + cls : "") +
+									"|" +
+									Math.round(rect.left) +
+									"," +
+									Math.round(rect.top) +
+									" " +
+									Math.round(rect.width) +
+									"x" +
+									Math.round(rect.height) +
+									"|" +
+									cs.position +
+									"|z" +
+									cs.zIndex +
+									"|op" +
+									cs.opacity
+								);
+							};
+							const pts = [];
+							for (const [fx, fy] of [[0.5, 0.5], [0.5, 0.32], [0.3, 0.45], [0.82, 0.5]]) {
+								pts.push(fx + "," + fy + " => " + describe(document.elementFromPoint(Math.round(innerWidth * fx), Math.round(innerHeight * fy))));
+							}
+							const big = [];
+							for (const el of document.body.querySelectorAll("iframe,img,video,canvas")) {
+								const rect = el.getBoundingClientRect();
+								if (rect.width * rect.height < innerWidth * innerHeight * 0.05) continue;
+								big.push(describe(el));
+								if (big.length >= 6) break;
+							}
+							const rootEl = document.getElementById("root");
+							reportClientError(
+								"hw: over " +
+									JSON.stringify({
+										vp: innerWidth + "x" + innerHeight,
+										mod: document.documentElement.dataset.lgModule ?? null,
+										web: document.documentElement.dataset.lgWeb ?? null,
+										s: value.source,
+										id: String(value.weId || ""),
+										wp: String(value.webPath || "").slice(-10),
+										wt: String(value.webTitle || "").slice(0, 20),
+										fr: (() => {
+											const el = document.querySelector(".lg-web-frame");
+											return el ? String(el.getAttribute("src") || "") + "|" + el.style.cssText.slice(0, 60) : "none";
+										})(),
+										rootZ: rootEl ? getComputedStyle(rootEl).zIndex : null,
+										pts,
+										big
+									}),
+								true
+							);
+						} catch (error) {
+							reportClientError("hw: over failed " + String(error?.message ?? error), true);
+						}
+					}, 3600);
 					return () => clearTimeout(timer);
 				}, []);
 

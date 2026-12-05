@@ -52,6 +52,14 @@ const MIME = new Map(Object.entries({
   '.oga': 'audio/ogg',
   '.wav': 'audio/wav',
   '.flac': 'audio/flac',
+  '.atlas': 'text/plain; charset=utf-8',
+  '.skel': 'application/octet-stream',
+  '.moc3': 'application/octet-stream',
+  '.moc': 'application/octet-stream',
+  '.bin': 'application/octet-stream',
+  '.data': 'application/octet-stream',
+  '.srt': 'text/plain; charset=utf-8',
+  '.md': 'text/plain; charset=utf-8',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
@@ -486,8 +494,12 @@ export async function serveWebFile(relative, query) {
     return plain(403, 'outside the web wallpaper');
   }
   const ext = extname(target).toLowerCase();
-  const type = MIME.get(ext);
-  if (!type) return plain(415, 'unsupported file type');
+  // Live2D wallpapers ship .atlas/.skel pairs, and other uploads carry .bin or
+  // .data blobs; refusing anything outside a short whitelist left them stuck on
+  // their loading splash. Unknown types are served as opaque bytes instead —
+  // the response is nosniff and the frame is sandboxed, so nothing runs.
+  const type = MIME.get(ext) || 'application/octet-stream';
+  if (!MIME.has(ext)) recordLog('octet-stream', decoded, '/liquid-glass/web');
   const info = await stat(target).catch(() => null);
   if (!info || !info.isFile()) {
     recordLog('404', decoded, '/liquid-glass/web');

@@ -744,12 +744,12 @@
 							const lo = Math.min(under, lit);
 							return (hi + 0.05) / (lo + 0.05);
 						};
-						// 音域回响 is the exception to "never thicken the frost": there the theme is
-						// chosen to be the opposite of the picture, so the pane has to actually be
-						// that theme. A 5% film of the opposite colour is still the picture, and the
-						// text disappears on it — the pane is pushed to a solid theme surface instead.
-						const paneVeil = yuyuScheme ? Math.max(veil, 0.9) : veil;
-						const density = yuyuScheme ? 0.8 : 0;
+						// 音域回响 is the exception to "never thicken the frost": its theme is the
+						// opposite of the picture, and a 5% film of the opposite colour is still the
+						// picture — the text vanishes on it. The pane is lifted to roughly half
+						// opacity instead of a solid board, so the wallpaper still shows through.
+						const paneVeil = veil;
+						const density = yuyuScheme ? 0.55 : 0;
 						const bestRatio = ratioAt(paneVeil, ink);
 						if (ink === "dark" || ink === "light") document.documentElement.dataset.lgInk = ink;
 						const next = glassTokens(display.tint, paneVeil, ink, { force: appliedMode, base: display.base, density });

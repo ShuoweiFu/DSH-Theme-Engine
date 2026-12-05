@@ -215,11 +215,37 @@ export function apply(ctx, config) {
     return captureOnce(behind);
   }
 
+  /** Consecutive probes a "streaming" helper failed to answer. */
+  let streamMisses = 0;
+
   /** Poll the cheap fingerprint so a window switch is picked up within ~1 s. */
   function startDesktopWatch() {
     if (desktopWatcher) return;
     desktopWatcher = setInterval(() => {
       if (captureInFlight) return;
+      if (captureStats.streaming && helperAlive()) {
+        // A stream whose engine died without exiting (a wedged capture thread,
+        // a device reset) answers nothing: probe is the cheapest liveness test
+        // that a still desktop cannot fake, because it always answers.
+        void probeViaHelper()
+          .catch(() => null)
+          .then((probe) => {
+            if (probe) {
+              streamMisses = 0;
+              return;
+            }
+            streamMisses += 1;
+            if (streamMisses < 3) return;
+            streamMisses = 0;
+            captureStats.error = 'stream stopped answering, falling back to on-demand capture';
+            captureStats.fallback = 'stream watchdog';
+            captureStats.streaming = false;
+            captureStats.live = false;
+            void stopStreaming().catch(() => {});
+            void captureIfChanged(captureBehind ?? true).catch(() => {});
+          });
+        return;
+      }
       void captureIfChanged(captureBehind ?? true).catch(() => {});
     }, 1100);
     desktopWatcher.unref?.();

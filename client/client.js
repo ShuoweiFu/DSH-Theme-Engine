@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.05.123540";
+		const CLIENT_BUILD = "v.26.12.05.150753";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -1860,6 +1860,22 @@ html[data-lg-enabled="on"] #root::after {
 		inset 0 -1px 0 rgba(0, 0, 0, 0.22),
 		inset 0 32px 48px -40px rgba(255, 255, 255, 0.28),
 		inset 0 -48px 72px -56px rgba(0, 0, 0, 0.28);
+}
+
+/* Wallpaper module: the wallpaper is the subject. Every decorative light layer
+   (the moving sheen, the pointer halo, the sweeping beam and the soft lens ring)
+   reads as a grey film over the picture, so they step aside and only the crisp
+   pane outline survives. */
+html[data-lg-module="wallpaper"] body::after,
+html[data-lg-module="wallpaper"] .lg-light {
+	display: none !important;
+}
+
+html[data-lg-module="wallpaper"] #root::after {
+	background: none;
+	box-shadow:
+		inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+		inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 /* Pointer-tracked highlight + a slow light sweep, above the whole app. */
@@ -6207,6 +6223,10 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					document.documentElement.dataset.lgSource = value.source;
 				}, [value.source]);
 
+				useEffect(() => {
+					document.documentElement.dataset.lgModule = value.module;
+				}, [value.module]);
+
 				// "Raw wallpaper" switch: with the glass look off the wallpaper module
 				// must show the picture as the wallpaper paints it, so the decorative
 				// glass overlays (sheen, pointer halo, edge bevel) step aside.
@@ -6757,6 +6777,13 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 											return cs.backgroundColor + "|" + (cs.backdropFilter || "none");
 										})(),
 										cv: canvasEl ? getComputedStyle(canvasEl).opacity : null,
+										ll: (() => {
+											const el = document.querySelector(".lg-light");
+											if (!el) return null;
+											const cs = getComputedStyle(el);
+											return cs.display + "|" + cs.opacity;
+										})(),
+										ra: rootEl ? getComputedStyle(rootEl, "::after").display + "|" + (getComputedStyle(rootEl, "::after").backgroundImage === "none" ? "none" : "img") : null,
 										items: found
 									}),
 								true

@@ -173,6 +173,22 @@ html[data-lg-enabled="on"] #root::after {
 		inset 0 -48px 72px -56px rgba(0, 0, 0, 0.28);
 }
 
+/* Wallpaper module: the wallpaper is the subject. Every decorative light layer
+   (the moving sheen, the pointer halo, the sweeping beam and the soft lens ring)
+   reads as a grey film over the picture, so they step aside and only the crisp
+   pane outline survives. */
+html[data-lg-module="wallpaper"] body::after,
+html[data-lg-module="wallpaper"] .lg-light {
+	display: none !important;
+}
+
+html[data-lg-module="wallpaper"] #root::after {
+	background: none;
+	box-shadow:
+		inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+		inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
 /* Pointer-tracked highlight + a slow light sweep, above the whole app. */
 .lg-light {
 	position: fixed;

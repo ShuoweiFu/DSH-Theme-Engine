@@ -876,6 +876,10 @@
 					document.documentElement.dataset.lgSource = value.source;
 				}, [value.source]);
 
+				useEffect(() => {
+					document.documentElement.dataset.lgModule = value.module;
+				}, [value.module]);
+
 				// "Raw wallpaper" switch: with the glass look off the wallpaper module
 				// must show the picture as the wallpaper paints it, so the decorative
 				// glass overlays (sheen, pointer halo, edge bevel) step aside.
@@ -1426,6 +1430,13 @@
 											return cs.backgroundColor + "|" + (cs.backdropFilter || "none");
 										})(),
 										cv: canvasEl ? getComputedStyle(canvasEl).opacity : null,
+										ll: (() => {
+											const el = document.querySelector(".lg-light");
+											if (!el) return null;
+											const cs = getComputedStyle(el);
+											return cs.display + "|" + cs.opacity;
+										})(),
+										ra: rootEl ? getComputedStyle(rootEl, "::after").display + "|" + (getComputedStyle(rootEl, "::after").backgroundImage === "none" ? "none" : "img") : null,
 										items: found
 									}),
 								true

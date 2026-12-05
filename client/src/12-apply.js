@@ -248,8 +248,14 @@
 				const intelColor = useIntelColor();
 				const intelToken = useIntelToken();
 				const inkRef = useRef(null);
-				const onInk = useCallback((next) => {
+				// While a web wallpaper owns the backdrop, the shader canvas is hidden and
+				// its texture is the *desktop* capture, not the picture on screen. Letting
+				// it vote flipped a bright wallpaper back to white text within a minute of
+				// the preview having decided black. Only the preview votes in that mode.
+				const webBackdropRef = useRef(false);
+				const onInk = useCallback((next, origin) => {
 					if (!next || typeof next.lum !== "number") return;
+					if (origin !== "preview" && webBackdropRef.current) return;
 					const quantise = (value) => Math.round((Number(value) || 0) * 50) / 50;
 					const sample = { lum: quantise(next.lum), content: quantise(next.content ?? next.lum), busy: quantise(next.busy) };
 					const prev = inkRef.current;
@@ -526,7 +532,7 @@
 					// GPU; everything else hints low-power so laptops stay on the iGPU.
 					const powerPreference = preferredPower(value.preset, hw.tier);
 					let cancelled = false;
-					const liquid = mode === "webgpu" ? createWebGpuCanvas({ onFault, onInk, onBeat: audioBeat, powerPreference }) : createLiquidCanvas({ onFault, onInk, onBeat: audioBeat, powerPreference });
+					const liquid = mode === "webgpu" ? createWebGpuCanvas({ onFault, onInk: (sample) => onInk(sample, "glass"), onBeat: audioBeat, powerPreference }) : createLiquidCanvas({ onFault, onInk: (sample) => onInk(sample, "glass"), onBeat: audioBeat, powerPreference });
 					if (!liquid) {
 						reportClientError(`renderMode ${mode}: unavailable`, true);
 						if (mode === "webgpu") {
@@ -1087,7 +1093,7 @@
 						const alpha = parts.length > 3 ? parts[3] : 1;
 						if (!Number.isFinite(parts[0]) || alpha < 0.5) return;
 						const lum = relativeLum(parts[0], parts[1], parts[2]);
-						onInk({ lum, content: lum });
+						onInk({ lum, content: lum }, "page");
 						webLog(`ink sample <- page surface ${text} lum=${lum.toFixed(3)}`);
 					};
 					const onFrameMessage = (event) => {
@@ -1197,7 +1203,8 @@
 				// ref instead of a possibly stale render value.
 				useEffect(() => {
 					webPreviewRef.current = String(value.webPreview || "");
-				}, [value.webPreview]);
+					webBackdropRef.current = Boolean(value.enabled && value.wallpaper && value.source === "web");
+				}, [value.webPreview, value.enabled, value.wallpaper, value.source]);
 
 				// A web wallpaper renders in an opaque-origin frame, so neither the
 				// shader nor this page can read a single pixel of it. The wallpaper's
@@ -1220,7 +1227,7 @@
 							}
 							const sample = measureInk(bitmap);
 							bitmap.close?.();
-							if (sample && !isBlackSwap(sample)) onInk(sample);
+							if (sample && !isBlackSwap(sample)) onInk(sample, "preview");
 							webLog(`ink sample <- preview ${sample ? Math.round(sample.lum * 100) : 0}%`);
 						} catch (error) {
 							webLog(`ink preview failed: ${String((error && error.message) || error)}`);

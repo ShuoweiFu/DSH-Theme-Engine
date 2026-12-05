@@ -15,7 +15,7 @@
 [![platform](https://img.shields.io/badge/platform-Windows%2010%2020348%2B%20%7C%2011-5a544a?style=flat-square)](#运行环境)
 [![stars](https://img.shields.io/github/stars/ShuoweiFu/DSH-Theme-Engine?style=flat-square&label=stars&color=ffd84a)](https://github.com/ShuoweiFu/DSH-Theme-Engine/stargazers)
 
-当前版本 **v.26.12.05.194800** · Apache-2.0 · 只跑在 Windows 上的 DSH 桌面版
+当前版本 **v.26.12.05.203000** · Apache-2.0 · 只跑在 Windows 上的 DSH 桌面版
 
 </div>
 

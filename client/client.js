@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.05.194810";
+		const CLIENT_BUILD = "v.26.12.05.202854";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -5666,9 +5666,20 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				// it vote flipped a bright wallpaper back to white text within a minute of
 				// the preview having decided black. Only the preview votes in that mode.
 				const webBackdropRef = useRef(false);
+				// Belt and braces for the frame right after the toggle: the preview sample is the
+				// only one that knows the picture, so once it has spoken it keeps the floor until
+				// the web backdrop goes away.
+				const previewLockRef = useRef(false);
+				const inkSourceRef = useRef("");
 				const onInk = useCallback((next, origin) => {
 					if (!next || typeof next.lum !== "number") return;
-					if (origin !== "preview" && webBackdropRef.current) return;
+					const from = origin || "glass";
+					if (from !== "preview" && (webBackdropRef.current || previewLockRef.current)) {
+						if (Math.abs(Number(next.lum) - Number(inkRef.current?.lum ?? -1)) > 0.1) webLog(`ink vote dropped: ${from} lum=${Number(next.lum).toFixed(3)}`);
+						return;
+					}
+					if (from === "preview") previewLockRef.current = true;
+					inkSourceRef.current = from;
 					const quantise = (value) => Math.round((Number(value) || 0) * 50) / 50;
 					const sample = { lum: quantise(next.lum), content: quantise(next.content ?? next.lum), busy: quantise(next.busy) };
 					const prev = inkRef.current;
@@ -6168,7 +6179,7 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						// What the bubble element actually paints, not just the token:
 						// a stale token is invisible while a hard-coded plate is not.
 						const bubbleCss = () => { try { const node = document.querySelector(".bubble, [class*=\"bubble\"]"); if (!node) return "none"; const s = getComputedStyle(node); return String(node.className).slice(0, 40) + " " + s.backgroundColor + "/" + s.color; } catch (error) { return "err"; } };
-						webLog(`contrast ink=${ink} veil=${veil.toFixed(2)} ratio=${bestRatio.toFixed(2)} lum=${sampleLum.toFixed(3)} glass=${appliedMode}`);
+						webLog(`contrast ink=${ink} veil=${veil.toFixed(2)} ratio=${bestRatio.toFixed(2)} lum=${sampleLum.toFixed(3)} glass=${appliedMode} src=${covered ? "covered" : inkSourceRef.current || "none"}`);
 						webLog(`palette ink=${ink} scheme=${appliedMode} card=${readToken("--dsw-alias-card-fill")} layer2=${readToken("--dsw-alias-bg-layer-2")} overlay=${readToken("--dsw-alias-bg-overlay")} bubble=${readToken("--dsw-specific-bubble")} menu=${readToken("--dsw-menu-surface-fill")} bubbleCss=${bubbleCss()}`);
 					} catch (error) {
 						reportClientError(`overrideTokens: ${String(error?.stack ?? error)}`);
@@ -6616,7 +6627,9 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				// ref instead of a possibly stale render value.
 				useEffect(() => {
 					webPreviewRef.current = String(value.webPreview || "");
-					webBackdropRef.current = Boolean(value.enabled && value.wallpaper && value.source === "web");
+					const webBackdrop = Boolean(value.enabled && value.wallpaper && value.source === "web");
+					if (!webBackdrop) previewLockRef.current = false;
+					webBackdropRef.current = webBackdrop;
 				}, [value.webPreview, value.enabled, value.wallpaper, value.source]);
 
 				// A web wallpaper renders in an opaque-origin frame, so neither the

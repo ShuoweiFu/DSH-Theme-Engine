@@ -193,6 +193,14 @@ export async function startHelper() {
     child.stdin.on('error', () => {
     	if (helperProcess === child) resetHelper(helperStderr ? 'stdin closed: ' + helperStderr : 'stdin closed');
     });
+    // The same dead pipe can surface on the read side; an unhandled 'error' there
+    // is likewise fatal for the host, so absorb it and reset.
+    child.stdout.on('error', () => {
+      if (helperProcess === child) resetHelper('stdout closed');
+    });
+    child.stderr.on('error', () => {
+      if (helperProcess === child) resetHelper('stderr closed');
+    });
     // Resolve as soon as the process exists: the first command blocks on .NET
     // start-up inside the exe, which the per-command timeout covers.
     setTimeout(() => finish(true), 50);

@@ -876,6 +876,15 @@
 					document.documentElement.dataset.lgSource = value.source;
 				}, [value.source]);
 
+				// "Raw wallpaper" switch: with the glass look off the wallpaper module
+				// must show the picture as the wallpaper paints it, so the decorative
+				// glass overlays (sheen, pointer halo, edge bevel) step aside.
+				useEffect(() => {
+					const root = document.documentElement;
+					if (value.module === "wallpaper" && value.weGlass === false) root.dataset.lgWeGlass = "off";
+					else delete root.dataset.lgWeGlass;
+				}, [value.module, value.weGlass]);
+
 				useEffect(() => {
 					if (!webActive) return;
 					const root = document.documentElement;
@@ -1347,6 +1356,85 @@
 						clearTimeout(early);
 						clearTimeout(late);
 					};
+				}, []);
+
+				useEffect(() => {
+					// Overlay audit. The wallpaper sits at z-index -3; any viewport-sized
+					// layer above it that paints a translucent wash is what reads as a fog
+					// over the picture. Report the stack once, on the hw: channel.
+					const timer = setTimeout(() => {
+						try {
+							const alphaOf = (css) => {
+								const match = /rgba?\(([^)]+)\)/.exec(String(css || ""));
+								if (!match) return /^#0{3,8}$/i.test(String(css || "").trim()) ? 0 : 1;
+								const parts = match[1].split(",");
+								return parts.length > 3 ? parseFloat(parts[3]) : 1;
+							};
+							const area = window.innerWidth * window.innerHeight;
+							const found = [];
+							const paint = (cs) => {
+								const out = [];
+								if (alphaOf(cs.backgroundColor) > 0.01) out.push(cs.backgroundColor.replace(/\s+/g, ""));
+								if (cs.backgroundImage && cs.backgroundImage !== "none") out.push("img");
+								if (cs.backdropFilter && cs.backdropFilter !== "none") out.push("bf:" + cs.backdropFilter);
+								if (cs.filter && cs.filter !== "none") out.push("f:" + cs.filter);
+								if (cs.mixBlendMode && cs.mixBlendMode !== "normal") out.push("mix:" + cs.mixBlendMode);
+								if (Number(cs.opacity) < 0.999) out.push("op:" + cs.opacity);
+								return out.join(" ");
+							};
+							for (const node of document.querySelectorAll("body *")) {
+								if (found.length >= 8) break;
+								const r = node.getBoundingClientRect();
+								if (r.width < 32 || r.height < 32) continue;
+								if (r.width * r.height < area * 0.9) continue;
+								const cs = getComputedStyle(node);
+								if (cs.display === "none" || cs.visibility === "hidden") continue;
+								const sig = paint(cs);
+								if (!sig) continue;
+								found.push(node.tagName.toLowerCase() + "." + String(node.className || "").slice(0, 26) + "|" + cs.position + "|z" + cs.zIndex + "|" + sig);
+							}
+							const pseudo = (which) => {
+								const cs = getComputedStyle(document.body, which);
+								return which + " " + cs.display + " " + cs.opacity + " " + (cs.backgroundImage === "none" ? "-" : "img") + " " + cs.backgroundColor;
+							};
+							const root = document.documentElement;
+							const frameEl = document.querySelector("iframe.lg-web-frame");
+							const canvasEl = document.querySelector("canvas[data-liquid-glass]");
+							const rootEl = document.getElementById("root");
+							const rootCs = rootEl ? getComputedStyle(rootEl) : null;
+							reportClientError(
+								"hw: fog " +
+									JSON.stringify({
+										mod: value.module,
+										src: value.source,
+										weGlass: value.weGlass,
+										veil: value.veil,
+										tint: value.tint,
+										dim: value.dim,
+										blur: value.blur,
+										web: root.dataset.lgWeb ?? null,
+										gl: root.dataset.lgWebgl ?? null,
+										dp: root.dataset.lgDead ?? null,
+										pb: pseudo("::before"),
+										pa: pseudo("::after"),
+										root: rootCs ? rootCs.backgroundColor + "|" + (rootCs.backdropFilter || "none") : null,
+										frame: frameEl ? getComputedStyle(frameEl).zIndex : null,
+										sc: (() => {
+											const el = document.querySelector('[class*="_sidebarCol"]');
+											if (!el) return null;
+											const cs = getComputedStyle(el);
+											return cs.backgroundColor + "|" + (cs.backdropFilter || "none");
+										})(),
+										cv: canvasEl ? getComputedStyle(canvasEl).opacity : null,
+										items: found
+									}),
+								true
+							);
+						} catch (error) {
+							reportClientError("hw: fog failed " + String(error?.message ?? error), true);
+						}
+					}, 2600);
+					return () => clearTimeout(timer);
 				}, []);
 
 				useEffect(() => {

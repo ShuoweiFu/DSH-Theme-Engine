@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.11.29.000530";
+		const CLIENT_BUILD = "v.26.12.05.123540";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -1024,10 +1024,14 @@
 				// Overlay now rides the same frost curve (0.06 → 0.92) so it can only be
 				// as dense as the rest of the glass.
 				"--dsw-alias-bg-overlay": rgba(lightOverlayRgb, 0.06 + 0.86 * v),
-				// The sidebar is frosted, not just tinted: its fill must carry a milky
-				// floor of its own, otherwise the pane reads as text pasted straight on
-				// the wallpaper and the blur behind it has nothing to lift.
-				"--dsw-specific-sidebar-fill": rgba(lightRgb, (0.12 + 0.5 * v) * tintLift),
+				// The shell also paints --dsw-specific-sidebar-fill: in Windows
+				// titlebar mode the app frame and its drag strip both use it, so a
+				// milky value there washes the entire window — a fog over the
+				// wallpaper. Keep the shell token at bare-glass level and give the
+				// real sidebar pane its own milky floor (--lg-sidebar-fill, applied
+				// by 07-styles.js), so only the pane is frosted.
+				"--dsw-specific-sidebar-fill": rgba(lightRgb, (0.02 + 0.38 * v) * tintLift),
+				"--lg-sidebar-fill": rgba(lightRgb, (0.12 + 0.5 * v) * tintLift),
 				"--dsw-alias-border-l1": "rgba(20,24,32,0.1)",
 				"--dsw-alias-border-l2": "rgba(20,24,32,0.16)"
 			};
@@ -1036,7 +1040,8 @@
 				"--dsw-alias-bg-layer-1": rgba(darkRgb, (base + lift + 0.03) * tintLift),
 				"--dsw-alias-bg-layer-2": rgba(darkLayerRgb, (base + lift * 2.4 + 0.03) * tintLift),
 				"--dsw-alias-bg-overlay": rgba(darkOverlayRgb, 0.1 + 0.85 * v),
-				"--dsw-specific-sidebar-fill": rgba(darkRgb, (0.16 + 0.5 * v) * tintLift),
+				"--dsw-specific-sidebar-fill": rgba(darkRgb, (0.02 + 0.38 * v + 0.03) * tintLift),
+				"--lg-sidebar-fill": rgba(darkRgb, (0.16 + 0.5 * v) * tintLift),
 				"--dsw-alias-border-l1": "rgba(255,255,255,0.1)",
 				"--dsw-alias-border-l2": "rgba(255,255,255,0.16)"
 			};
@@ -1813,6 +1818,14 @@ html[data-lg-web="on"][data-lg-enabled="on"] #root {
 	backdrop-filter: blur(18px) saturate(1.2);
 }
 
+/* "Raw wallpaper": the glass look is switched off, so the picture must be the
+   wallpaper's own pixels — no sheen, no pointer halo, no edge bevel. */
+html[data-lg-weglass="off"] body::after,
+html[data-lg-weglass="off"] .lg-light,
+html[data-lg-weglass="off"] #root::after {
+	display: none !important;
+}
+
 /* The glass pane. Every GPU backend blurs the wallpaper in its own shader
    prepass, so the compositor must never run a second backdrop blur over the
    canvas. The static fallback deliberately has none either: it is a flat
@@ -1939,6 +1952,9 @@ html[data-lg-mode="dark"] div[data-composer-card] {
  * a busy wallpaper.
  */
 html[data-lg-enabled="on"] [class*="_sidebarCol"] {
+	/* The pane carries the milky floor itself. The shell token stays at
+	   bare-glass level because the frame and titlebar strip share it. */
+	background-color: var(--lg-sidebar-fill, rgba(255, 255, 255, 0.14)) !important;
 	-webkit-backdrop-filter: blur(24px) saturate(1.32);
 	backdrop-filter: blur(24px) saturate(1.32);
 	box-shadow:
@@ -6191,6 +6207,15 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					document.documentElement.dataset.lgSource = value.source;
 				}, [value.source]);
 
+				// "Raw wallpaper" switch: with the glass look off the wallpaper module
+				// must show the picture as the wallpaper paints it, so the decorative
+				// glass overlays (sheen, pointer halo, edge bevel) step aside.
+				useEffect(() => {
+					const root = document.documentElement;
+					if (value.module === "wallpaper" && value.weGlass === false) root.dataset.lgWeGlass = "off";
+					else delete root.dataset.lgWeGlass;
+				}, [value.module, value.weGlass]);
+
 				useEffect(() => {
 					if (!webActive) return;
 					const root = document.documentElement;
@@ -6662,6 +6687,85 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						clearTimeout(early);
 						clearTimeout(late);
 					};
+				}, []);
+
+				useEffect(() => {
+					// Overlay audit. The wallpaper sits at z-index -3; any viewport-sized
+					// layer above it that paints a translucent wash is what reads as a fog
+					// over the picture. Report the stack once, on the hw: channel.
+					const timer = setTimeout(() => {
+						try {
+							const alphaOf = (css) => {
+								const match = /rgba?\(([^)]+)\)/.exec(String(css || ""));
+								if (!match) return /^#0{3,8}$/i.test(String(css || "").trim()) ? 0 : 1;
+								const parts = match[1].split(",");
+								return parts.length > 3 ? parseFloat(parts[3]) : 1;
+							};
+							const area = window.innerWidth * window.innerHeight;
+							const found = [];
+							const paint = (cs) => {
+								const out = [];
+								if (alphaOf(cs.backgroundColor) > 0.01) out.push(cs.backgroundColor.replace(/\s+/g, ""));
+								if (cs.backgroundImage && cs.backgroundImage !== "none") out.push("img");
+								if (cs.backdropFilter && cs.backdropFilter !== "none") out.push("bf:" + cs.backdropFilter);
+								if (cs.filter && cs.filter !== "none") out.push("f:" + cs.filter);
+								if (cs.mixBlendMode && cs.mixBlendMode !== "normal") out.push("mix:" + cs.mixBlendMode);
+								if (Number(cs.opacity) < 0.999) out.push("op:" + cs.opacity);
+								return out.join(" ");
+							};
+							for (const node of document.querySelectorAll("body *")) {
+								if (found.length >= 8) break;
+								const r = node.getBoundingClientRect();
+								if (r.width < 32 || r.height < 32) continue;
+								if (r.width * r.height < area * 0.9) continue;
+								const cs = getComputedStyle(node);
+								if (cs.display === "none" || cs.visibility === "hidden") continue;
+								const sig = paint(cs);
+								if (!sig) continue;
+								found.push(node.tagName.toLowerCase() + "." + String(node.className || "").slice(0, 26) + "|" + cs.position + "|z" + cs.zIndex + "|" + sig);
+							}
+							const pseudo = (which) => {
+								const cs = getComputedStyle(document.body, which);
+								return which + " " + cs.display + " " + cs.opacity + " " + (cs.backgroundImage === "none" ? "-" : "img") + " " + cs.backgroundColor;
+							};
+							const root = document.documentElement;
+							const frameEl = document.querySelector("iframe.lg-web-frame");
+							const canvasEl = document.querySelector("canvas[data-liquid-glass]");
+							const rootEl = document.getElementById("root");
+							const rootCs = rootEl ? getComputedStyle(rootEl) : null;
+							reportClientError(
+								"hw: fog " +
+									JSON.stringify({
+										mod: value.module,
+										src: value.source,
+										weGlass: value.weGlass,
+										veil: value.veil,
+										tint: value.tint,
+										dim: value.dim,
+										blur: value.blur,
+										web: root.dataset.lgWeb ?? null,
+										gl: root.dataset.lgWebgl ?? null,
+										dp: root.dataset.lgDead ?? null,
+										pb: pseudo("::before"),
+										pa: pseudo("::after"),
+										root: rootCs ? rootCs.backgroundColor + "|" + (rootCs.backdropFilter || "none") : null,
+										frame: frameEl ? getComputedStyle(frameEl).zIndex : null,
+										sc: (() => {
+											const el = document.querySelector('[class*="_sidebarCol"]');
+											if (!el) return null;
+											const cs = getComputedStyle(el);
+											return cs.backgroundColor + "|" + (cs.backdropFilter || "none");
+										})(),
+										cv: canvasEl ? getComputedStyle(canvasEl).opacity : null,
+										items: found
+									}),
+								true
+							);
+						} catch (error) {
+							reportClientError("hw: fog failed " + String(error?.message ?? error), true);
+						}
+					}, 2600);
+					return () => clearTimeout(timer);
 				}, []);
 
 				useEffect(() => {

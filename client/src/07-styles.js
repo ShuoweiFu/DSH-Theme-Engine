@@ -129,6 +129,14 @@ html[data-lg-web="on"][data-lg-enabled="on"] #root {
 	backdrop-filter: blur(18px) saturate(1.2);
 }
 
+/* "Raw wallpaper": the glass look is switched off, so the picture must be the
+   wallpaper's own pixels — no sheen, no pointer halo, no edge bevel. */
+html[data-lg-weglass="off"] body::after,
+html[data-lg-weglass="off"] .lg-light,
+html[data-lg-weglass="off"] #root::after {
+	display: none !important;
+}
+
 /* The glass pane. Every GPU backend blurs the wallpaper in its own shader
    prepass, so the compositor must never run a second backdrop blur over the
    canvas. The static fallback deliberately has none either: it is a flat
@@ -255,6 +263,9 @@ html[data-lg-mode="dark"] div[data-composer-card] {
  * a busy wallpaper.
  */
 html[data-lg-enabled="on"] [class*="_sidebarCol"] {
+	/* The pane carries the milky floor itself. The shell token stays at
+	   bare-glass level because the frame and titlebar strip share it. */
+	background-color: var(--lg-sidebar-fill, rgba(255, 255, 255, 0.14)) !important;
 	-webkit-backdrop-filter: blur(24px) saturate(1.32);
 	backdrop-filter: blur(24px) saturate(1.32);
 	box-shadow:

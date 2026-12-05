@@ -278,7 +278,9 @@ html[data-lg-mode="dark"] div[data-composer-card] {
  * so match on the suffix; the inset hairline keeps the pane edge legible over
  * a busy wallpaper.
  */
-html[data-lg-enabled="on"] [class*="_sidebarCol"] {
+html[data-lg-enabled="on"][data-lg-module="wallpaper"] [class*="_sidebarCol"] {
+	/* Wallpaper module only: the liquid-glass module keeps the plain token
+	   fill so the shader stays readable through the pane. */
 	/* The pane carries the milky floor itself. The shell token stays at
 	   bare-glass level because the frame and titlebar strip share it. */
 	background-color: var(--lg-sidebar-fill, rgba(255, 255, 255, 0.14)) !important;
@@ -300,7 +302,7 @@ html[data-lg-enabled="on"] [class*="_sidebarCol"] {
  * right on top of the brand mark. A pseudo element blurs the same backdrop
  * without becoming the containing block of the pane's children.
  */
-html[data-lg-enabled="on"] [class*="_sidebarCol"]::before {
+html[data-lg-enabled="on"][data-lg-module="wallpaper"] [class*="_sidebarCol"]::before {
 	content: "";
 	position: absolute;
 	inset: 0;
@@ -309,7 +311,7 @@ html[data-lg-enabled="on"] [class*="_sidebarCol"]::before {
 	backdrop-filter: blur(24px) saturate(1.32);
 }
 
-html[data-lg-enabled="on"][data-lg-mode="dark"] [class*="_sidebarCol"] {
+html[data-lg-enabled="on"][data-lg-module="wallpaper"][data-lg-mode="dark"] [class*="_sidebarCol"] {
 	box-shadow:
 		inset 0 1px 0 rgba(255, 255, 255, 0.1),
 		inset -0.5px 0 0 rgba(255, 255, 255, 0.06);

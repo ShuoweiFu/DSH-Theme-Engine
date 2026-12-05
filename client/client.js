@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.05.161542";
+		const CLIENT_BUILD = "v.26.12.05.185501";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -1991,7 +1991,9 @@ html[data-lg-mode="dark"] div[data-composer-card] {
  * so match on the suffix; the inset hairline keeps the pane edge legible over
  * a busy wallpaper.
  */
-html[data-lg-enabled="on"] [class*="_sidebarCol"] {
+html[data-lg-enabled="on"][data-lg-module="wallpaper"] [class*="_sidebarCol"] {
+	/* Wallpaper module only: the liquid-glass module keeps the plain token
+	   fill so the shader stays readable through the pane. */
 	/* The pane carries the milky floor itself. The shell token stays at
 	   bare-glass level because the frame and titlebar strip share it. */
 	background-color: var(--lg-sidebar-fill, rgba(255, 255, 255, 0.14)) !important;
@@ -2013,7 +2015,7 @@ html[data-lg-enabled="on"] [class*="_sidebarCol"] {
  * right on top of the brand mark. A pseudo element blurs the same backdrop
  * without becoming the containing block of the pane's children.
  */
-html[data-lg-enabled="on"] [class*="_sidebarCol"]::before {
+html[data-lg-enabled="on"][data-lg-module="wallpaper"] [class*="_sidebarCol"]::before {
 	content: "";
 	position: absolute;
 	inset: 0;
@@ -2022,7 +2024,7 @@ html[data-lg-enabled="on"] [class*="_sidebarCol"]::before {
 	backdrop-filter: blur(24px) saturate(1.32);
 }
 
-html[data-lg-enabled="on"][data-lg-mode="dark"] [class*="_sidebarCol"] {
+html[data-lg-enabled="on"][data-lg-module="wallpaper"][data-lg-mode="dark"] [class*="_sidebarCol"] {
 	box-shadow:
 		inset 0 1px 0 rgba(255, 255, 255, 0.1),
 		inset -0.5px 0 0 rgba(255, 255, 255, 0.06);
@@ -6899,6 +6901,8 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 								"hw: hdr " +
 									JSON.stringify({
 										side: Math.round(sr.left) + "," + Math.round(sr.width),
+										mod: document.documentElement.dataset.lgModule ?? null,
+										fill: own.backgroundColor,
 										ownBf: own.backdropFilter || "none",
 										frostBf: frost.backdropFilter || "none",
 										frostPos: frost.position + "|" + frost.inset,
@@ -7134,38 +7138,17 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					checkUpdates(false);
 				}, [checkUpdates]);
 				// One press, one file: the panel collects the page, the host adds
-				// everything it knows and writes the result to disk. A host that
-				// predates the route still yields a client-only file.
-				//
-				// The snapshot travels deflated: a full settings tree plus the stored
-				// copy plus the perf JSON outsized the URL one machine's GET survived,
-				// and the export then quietly lost the page half.
-				const packSnapshot = async (snapshot) => {
-					let json = JSON.stringify(snapshot);
-					if (typeof CompressionStream === "function") {
-						try {
-							const stream = new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"));
-							const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-							let binary = "";
-							for (let index = 0; index < bytes.length; index += 1) binary += String.fromCharCode(bytes[index]);
-							const b64 = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-							return "?m=d&snap=" + b64;
-						} catch {
-							// No compression in this build: send the JSON itself.
-						}
-					}
-					if (json.length > 12000) {
-						delete snapshot.stored;
-						delete snapshot.perf;
-						json = JSON.stringify(snapshot);
-					}
-					return "?m=j&snap=" + encodeURIComponent(json);
-				};
+				// everything it knows and writes the result to disk. POST because a
+				// diagnostic export must not be triggerable by a plain GET.
 				const exportLog = useCallback(() => {
 					setLog({ loading: true });
 					const snapshot = clientSnapshot(value, perf);
-					packSnapshot(snapshot)
-						.then((query) => fetch(`${API}/log/export${query}`))
+					fetch(`${API}/log/export`, {
+						method: "POST",
+						headers: { "content-type": "application/json" },
+						credentials: "same-origin",
+						body: JSON.stringify(snapshot)
+					})
 						.then((response) => response.json())
 						.then((data) => {
 							if (!data || data.ok === false) throw new Error(String((data && data.error) || "export failed"));

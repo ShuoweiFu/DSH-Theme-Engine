@@ -12,7 +12,7 @@
 [![platform](https://img.shields.io/badge/platform-Windows%2010%2020348%2B%20%7C%2011-5a544a?style=flat-square)](https://github.com/ShuoweiFu/DSH-Theme-Engine/blob/main/README.md#known-edges)
 [![stars](https://img.shields.io/github/stars/ShuoweiFu/DSH-Theme-Engine?style=flat-square&label=stars&color=ffd84a)](https://github.com/ShuoweiFu/DSH-Theme-Engine/stargazers)
 
-Version **v.26.11.21.190500** · Apache-2.0 · DSH Desktop on Windows only
+Version **v.26.12.05.184625** · Apache-2.0 · DSH Desktop on Windows only
 
 </div>
 
@@ -35,7 +35,7 @@ The plugin registers no agent tools and injects no prompt text, so it **costs yo
 | Module | Where the background comes from | When it exists |
 | --- | --- | --- |
 | Liquid glass | Live desktop capture, or a file / URL you pick | Always (built in) |
-| Wallpaper engine | Your local Steam / Wallpaper Engine library; scene and web projects are played by WE, then captured | Always; a reduced shape when WE is missing |
+| Wallpaper engine | Your local Steam / Wallpaper Engine library; videos stream directly, web projects render locally in a sandboxed iframe | Always; a reduced shape when WE is missing |
 | elysia395 compatible | [elysia395/dsh-wallpaper-engine](https://github.com/elysia395/dsh-wallpaper-engine) | Only when that plugin is detected |
 
 They are mutually exclusive: one sheet of glass supplies the background at any moment. The **island** is not one of them — it is an independent overlay and can be on with any module.
@@ -67,7 +67,7 @@ The wallpaper branch is one top-to-bottom pipeline: **switch → library → pro
 
 ### Library
 
-It reads Steam's `libraryfolders.vdf`, then `steamapps/workshop/431960/*/project.json` plus WE's own `config.json`, and lists video / scene / web projects as a preview grid with search and type filters. Type is labelled on every card; scene and web projects also carry a gold `WE` badge, because only WE itself can render them.
+It reads Steam's `libraryfolders.vdf`, then `steamapps/workshop/431960/*/project.json` plus WE's own `config.json`, and lists video / scene / web projects as a preview grid with search and type filters. Type is labelled on every card; videos are read straight from their media file, web projects render in a local sandboxed iframe, and scene projects (`scene.pkg`) have no readable frame, so they say so instead of pretending to apply.
 
 ### Property sheet
 
@@ -91,7 +91,7 @@ Name and save the current parameter set, load, delete, export it as JSON, or pas
 
 ### What it looks like without Wallpaper Engine
 
-Deliberately different: **no WE, different UI**. The grid, search, type filters, "open WE" and "Steam store" buttons are not rendered at all. What remains is
+Deliberately different: **no WE, different UI**. The grid, search and type filters are not rendered at all. What remains is
 
 - a status line saying WE was not detected
 - the Steam store link, if you want to install it
@@ -100,15 +100,13 @@ Deliberately different: **no WE, different UI**. The grid, search, type filters,
 
 Nothing that looks clickable but does nothing.
 
-### How scene and web wallpapers switch
+### How video / web / scene projects are handled
 
-Those two cannot be rendered by the client, so the plugin runs
+The plugin **never runs `wallpaper64.exe` to change your desktop wallpaper** — what plays on your desktop is yours to decide. Each type is handled separately:
 
-```
-wallpaper64.exe -control openWallpaper -file <project.json>
-```
-
-asks WE to switch, calls `invalidate()` on its cache, waits 1200 ms and re-reads WE state before capturing the desktop again. It returns `{ ok, switched, id, title, type, file }`, and the UI reports the outcome.
+- **Video**: reads the media file named by `project.json` and streams it into the glass with HTTP Range; WE does not replay it.
+- **Web**: the host mirrors one workshop folder and the client renders it in a `sandbox="allow-scripts"` iframe (no `allow-same-origin`), injecting WE's audio and property runtime API.
+- **Scene**: `scene.pkg` can only be decoded by WE itself; the plugin has no frame to sample, so it says unsupported instead of silently pinning a still.
 
 ## Where the "black flash on loop" went
 
@@ -160,7 +158,7 @@ Hence five layers of protection: over-budget frame time → lower resolution (1.
 
 **Wallpaper**: liquid glass on, WE library auto, alignment cover, position 50/50, flip off, speed 1.00×, volume 0, mute on, up to 24 presets, local files in image / video / gif / apng.
 
-**Sound**: local playlists (mp3 / flac / wav / ogg / m4a / aac / opus, 0.25–2.0×, volume) or system audio (permission required, **analysis only, never replayed**). Energy feeds the shader live — the surface rises on bass.
+**Sound**: local playlists (mp3 / flac / wav / ogg / m4a / aac / opus, 0.25–2.0×, volume) or system audio. System audio is captured by `bin/lg-audio.exe` through WASAPI loopback, **analysis only — never replayed, never uploaded**; a web wallpaper that registers an audio listener starts this chain, and it can be turned off in the sound group. Energy feeds the shader live — the surface rises on bass.
 
 **Performance**: smart preset follows the GPU, backend WebGL / WebGPU, max FPS 30 / 60 / 144 by tier, dynamic resolution on, occlusion compositing by tier, wallpaper refresh auto (8 fps stream + 0.22 s digest + 420 ms cross-fade).
 
@@ -178,14 +176,14 @@ The log contains your user name and install paths, so skim it before sending.
 - Occluded UWP / DRM / minimised windows may be empty surfaces: skipped rather than pasted black, still listed in `apps`.
 - Borderless capture needs Windows 11 / 10 20348+; older systems get the yellow capture border back, and the background keeps refreshing.
 - Minimised windows stop the render loop — Chromium behaviour, and a power saving one.
-- Switching scene / web wallpapers depends on WE itself; without WE installed or running those two types only show a hint.
+- Scene wallpapers (`scene.pkg`) have no readable frame: the plugin neither switches nor previews them, only shows a hint; web wallpapers render in a local sandboxed iframe, not through WE.
 - Speed and volume apply to `<video>` wallpapers and animations; scene wallpapers are tuned inside WE.
 - Non-Windows platforms get no occlusion compositing — static wallpaper files only.
 - The elysia395 branch is a placeholder: it appears when detected, and settings takeover/migration is still in progress.
 
 ## Ecosystem
 
-- **Wallpaper Engine** (Steam AppID `431960`): library scanning, project typing and property semantics all follow it; scene and web wallpapers are played by it.
+- **Wallpaper Engine** (Steam AppID `431960`): library scanning, project typing and property semantics all follow it; videos stream directly, web wallpapers render locally, scene wallpapers are unsupported.
 - **[elysia395/dsh-wallpaper-engine](https://github.com/elysia395/dsh-wallpaper-engine)**: the compatibility target of the third module. Both can be installed; only one supplies the background at a time.
 
 ## Development
@@ -193,16 +191,20 @@ The log contains your user name and install paths, so skim it before sending.
 ```powershell
 pnpm build:client    # client/src/*.js → client/client.js (Node.js only, no third-party deps)
 pnpm build:capture   # tools/capture/lg-capture.cpp → bin/lg-capture.exe (needs clang++, override with LG_CLANG)
+pnpm build:audio     # tools/audio/lg-audio.cpp → bin/lg-audio.exe (same toolchain)
+pnpm test            # node:test regressions: version parsing, stream cooldown, MIME
+pnpm check           # verify client/client.js matches the sources
 ```
 
 | Path | Role |
 | --- | --- |
-| `index.js` | Host entry: `/liquid-glass/*` routes (including `/we/open`), capture scheduling, module state, update check |
-| `host/` | Wallpaper detection, WE bridge (scan / preview / switch), persistent capture helper, PowerShell fallback, update check |
-| `client/src/` | Front-end sources concatenated `01` → `14` (13 = wallpaper centre and colour modes, 14 = audio matrix) |
+| `index.js` | Host entry: `/liquid-glass/*` routes (including `/web/open`, `/audio/*`, `/log/export`), capture scheduling, module state, update check |
+| `host/` | Wallpaper detection, WE library bridge (scan / preview), persistent capture helper, PowerShell fallback, audio spectrum, web mirror, update check |
+| `client/src/` | Front-end sources concatenated `prologue` + `01` → `14` + `epilogue` (13 = wallpaper centre and colour modes, 14 = audio matrix) |
 | `client/client.js` | Build output, loaded by DSH through `exports["./client"]` |
 | `tools/capture/lg-capture.cpp` | Native capture / compositing helper (WGC + GDI+) |
-| `bin/lg-capture.exe` | Prebuilt helper shipped with the plugin |
+| `tools/audio/lg-audio.cpp` | Native system-audio / FFT helper (WASAPI) |
+| `bin/lg-capture.exe`, `bin/lg-audio.exe` | Prebuilt helpers shipped with the plugin |
 | `docs/DETAIL.md` | Compositing, screen-space mapping, the five-layer guard, shader parameters, module data shapes |
 
 Please include host/plugin versions, OS, GPU, reproduction steps and redacted logs in issues.

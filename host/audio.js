@@ -162,8 +162,11 @@ export function startSpectrum() {
   // unconditionally there would orphan the new one.
   const child = spectrumChild;
   let pending = '';
-  spectrumChild.stdout.setEncoding('utf8');
-  spectrumChild.stdout.on('data', (chunk) => {
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk) => {
+    // A stop/start pair leaves the old process's buffered stdout pending.
+    // Never let it write bins or publish frames for the new helper.
+    if (spectrumChild !== child) return;
     pending += chunk;
     const cut = pending.lastIndexOf('\n');
     if (cut < 0) {
@@ -183,24 +186,29 @@ export function startSpectrum() {
     // chain (capture -> FFT -> host -> page -> wallpaper).
     publish();
   });
-  spectrumChild.stderr.setEncoding('utf8');
-  spectrumChild.stderr.on('data', (chunk) => {
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => {
+    if (spectrumChild !== child) return;
     const text = String(chunk).trim();
     if (text) spectrum.error = text.slice(0, 240);
   });
   // A helper that dies mid-write can raise EPIPE on either pipe; unhandled that
   // 'error' event is fatal for the whole host, so absorb both and let the exit
   // handler clear the child.
-  spectrumChild.stdout.on('error', () => {});
-  spectrumChild.stderr.on('error', () => {});
+  child.stdout.on('error', () => {});
+  child.stderr.on('error', () => {});
   child.on('error', (error) => {
+    // A newer helper may already be running; only the current one may write.
+    if (spectrumChild !== child) return;
     spectrum.error = 'child: ' + ((error && error.message) || error);
-    if (spectrumChild === child) spectrumChild = null;
+    spectrumChild = null;
   });
   child.on('exit', (code) => {
-    if (code) spectrum.error = 'exit ' + code + (spectrum.error ? ': ' + spectrum.error : '');
-    // A newer helper may already be running; only the current one may clear state.
+    // Check identity before touching shared state: an old helper killed by
+    // stopSpectrum() exits with a non-zero code and used to poison the error
+    // of the healthy helper that replaced it.
     if (spectrumChild !== child) return;
+    if (code) spectrum.error = 'exit ' + code + (spectrum.error ? ': ' + spectrum.error : '');
     spectrum.bins = null;
     spectrumChild = null;
   });

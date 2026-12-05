@@ -12,7 +12,7 @@
 [![platform](https://img.shields.io/badge/platform-Windows%2010%2020348%2B%20%7C%2011-5a544a?style=flat-square)](https://github.com/ShuoweiFu/DSH-Theme-Engine/blob/main/README.md#已知边界)
 [![stars](https://img.shields.io/github/stars/ShuoweiFu/DSH-Theme-Engine?style=flat-square&label=stars&color=ffd84a)](https://github.com/ShuoweiFu/DSH-Theme-Engine/stargazers)
 
-当前版本 **v.26.11.21.190500** · Apache-2.0 · 只跑在 Windows 上的 DSH 桌面版
+当前版本 **v.26.12.05.184625** · Apache-2.0 · 只跑在 Windows 上的 DSH 桌面版
 
 </div>
 
@@ -35,7 +35,7 @@ DSH 的界面是方的、不透明的、和桌面无关。这个插件做三件�
 | 模块 | 背景从哪来 | 什么时候出现 |
 | --- | --- | --- |
 | 液态玻璃背景 | 本机桌面捕获，或你指的文件 / URL | 一直有（内置） |
-| 壁纸引擎 | 你本机 Steam 里的 Wallpaper Engine 库；场景 / 网页交给 WE 播放后捕获 | 一直有；没装 WE 时是简化形态 |
+| 壁纸引擎 | 你本机 Steam 里的 Wallpaper Engine 库；视频直接流式读取，网页在沙箱 iframe 本地渲染 | 一直有；没装 WE 时是简化形态 |
 | elysia395 兼容 | [elysia395/dsh-wallpaper-engine](https://github.com/elysia395/dsh-wallpaper-engine) | 检测到那个插件才出现 |
 
 三者互斥——同一时刻只有一块玻璃在供背景。**灵动岛**不属于它们，是独立叠加层，开哪个背景都能开。
@@ -67,7 +67,7 @@ plugin_manager install_bundle target="<npm pack 生成的 .tgz>"
 
 ### 库
 
-扫描 Steam 的 `libraryfolders.vdf`，再读 `steamapps/workshop/431960/*/project.json` 与 WE 自己的 `config.json`，把视频 / 场景 / 网页三类项目列成缩略图网格，带搜索框和类型筛选。每条都标了类型；场景与网页项目多一枚金色 `WE` 角标，因为它们的画面只能由 WE 本体渲染。
+扫描 Steam 的 `libraryfolders.vdf`，再读 `steamapps/workshop/431960/*/project.json` 与 WE 自己的 `config.json`，把视频 / 场景 / 网页三类项目列成缩略图网格，带搜索框和类型筛选。每条都标了类型；视频项目直接读媒体文件，网页项目在本地沙箱 iframe 里渲染，场景项目（`scene.pkg`）没有可读帧，会明确提示不支持而不是假装应用成功。
 
 ### 属性
 
@@ -91,7 +91,7 @@ plugin_manager install_bundle target="<npm pack 生成的 .tgz>"
 
 ### 没装 Wallpaper Engine 的样子
 
-这是刻意的：**检测不到 WE 就换一套界面**。库网格、搜索、类型筛选、「打开 WE」「Steam 商店」按钮全部不渲染，只留
+这是刻意的：**检测不到 WE 就换一套界面**。库网格、搜索、类型筛选全部不渲染，只留
 
 - 一行状态说明（未检测到 WE）
 - Steam 商店入口（想装的时候点）
@@ -100,15 +100,13 @@ plugin_manager install_bundle target="<npm pack 生成的 .tgz>"
 
 不会出现一排点了没反应的按钮。
 
-### 场景 / 网页壁纸怎么切
+### 视频 / 网页 / 场景怎么处理
 
-这两类自己渲染不了，插件会调
+插件**从不调用 `wallpaper64.exe` 改你的桌面壁纸**——桌面上正在播什么是你自己的事。三种项目分别处理：
 
-```
-wallpaper64.exe -control openWallpaper -file <project.json>
-```
-
-让 WE 本体换壁纸，`invalidate()` 清缓存后等 1200 ms 再复核一次 WE 状态，然后照常从桌面捕获进玻璃。返回 `{ ok, switched, id, title, type, file }`，界面按结果给提示。
+- **视频**：直接读 `project.json` 指向的媒体文件，用 HTTP Range 流式送进玻璃，不经过 WE 重播。
+- **网页**：宿主只镜像一个 workshop 文件夹，客户端用 `sandbox="allow-scripts"`（不带 `allow-same-origin`）的 iframe 本地渲染，并注入 WE 的音频/属性运行时 API。
+- **场景**：`scene.pkg` 只有 WE 本体能解，插件没有可读帧，所以明确提示不支持；不会偷偷截一张静态图假装是壁纸。
 
 ## 「循环播放黑一下」是怎么没的
 
@@ -160,7 +158,7 @@ WebGL 与 WebGPU 两条上传路径都加了这道闸。
 
 **壁纸**：启用液态玻璃开、WE 库自动读取、对齐覆盖、位置 50/50、翻转关、速度 1.00×、音量 0、静音开、预设最多 24 条、本地文件支持图片 / 视频 / gif / apng。
 
-**声音**：本机播放列表（mp3 / flac / wav / ogg / m4a / aac / opus，0.25–2.0×，音量可调），或系统音频（需授权，**只做分析，不二次播放**）。能量实时喂给 shader，低音落下时液面起伏。
+**声音**：本机播放列表（mp3 / flac / wav / ogg / m4a / aac / opus，0.25–2.0×，音量可调），或系统音频。系统音频由 `bin/lg-audio.exe` 通过 WASAPI loopback 采集，**只做分析，不二次播放、不上传**；网页壁纸注册音频监听时会启动这条分析链路，可在声音分组关闭。能量实时喂给 shader，低音落下时液面起伏。
 
 **性能**：智能预设跟随显卡、后端 WebGL / WebGPU、最大帧率按档 30 / 60 / 144、自动降分辨率开、遮挡合成按档、壁纸刷新自动（8 fps 流 + 0.22 s digest + 420 ms 交叉淡入）。
 
@@ -178,14 +176,14 @@ WebGL 与 WebGPU 两条上传路径都加了这道闸。
 - 被遮挡的 UWP / DRM / 最小化窗口可能是空表面：跳过不贴黑，但 `apps` 里仍会列出。
 - 无边框捕获要 Windows 11 / 10 20348+；更老系统上系统黄框会回来，背景照常刷新。
 - 窗口最小化时 Chromium 会停渲染循环，这是浏览器行为，也顺带省电。
-- 场景 / 网页壁纸的切换依赖 WE 本体；WE 没装或没运行时这两类只给提示。
+- 场景壁纸（`scene.pkg`）没有可读帧，插件不切换、不预览，只给提示；网页壁纸由本地沙箱 iframe 渲染，不经过 WE 本体。
 - 倍速 / 音量只作用于 `<video>` 类壁纸与动态图；场景壁纸的播放参数得进 WE 调。
 - 非 Windows 平台没有遮挡合成，只能同步静态壁纸文件。
 - elysia395 分支目前是占位：检测到就出现，接管与迁移还在做。
 
 ## 生态
 
-- **Wallpaper Engine**（Steam AppID `431960`）：库扫描、项目类型判断、属性语义都照它来；场景 / 网页靠它播放。
+- **Wallpaper Engine**（Steam AppID `431960`）：库扫描、项目类型判断、属性语义都照它来；视频流式读取，网页本地沙箱渲染，场景明确不支持。
 - **[elysia395/dsh-wallpaper-engine](https://github.com/elysia395/dsh-wallpaper-engine)**：第三种背景模块的兼容目标。装了两个可以共存，但同一时间只有一个在供背景。
 
 ## 开发
@@ -193,16 +191,20 @@ WebGL 与 WebGPU 两条上传路径都加了这道闸。
 ```powershell
 pnpm build:client    # client/src/*.js → client/client.js（只要 Node.js，无第三方依赖）
 pnpm build:capture   # tools/capture/lg-capture.cpp → bin/lg-capture.exe（要 clang++，可用 LG_CLANG 指定）
+pnpm build:audio     # tools/audio/lg-audio.cpp → bin/lg-audio.exe（同上）
+pnpm test            # node:test 回归：版本解析、流冷却、MIME
+pnpm check           # 校验 client/client.js 与源码同步
 ```
 
 | 路径 | 作用 |
 | --- | --- |
-| `index.js` | 宿主入口：`/liquid-glass/*` 路由（含 `/we/open`）、捕获调度、模块状态、更新检查 |
-| `host/` | 壁纸识别、WE 桥（扫描 / 预览 / 切换）、常驻捕获助手、PowerShell 回退、更新检查 |
-| `client/src/` | 前端源码，`01` → `14` 顺序拼接（13 = 壁纸中枢与颜色模式，14 = 音频矩阵） |
+| `index.js` | 宿主入口：`/liquid-glass/*` 路由（含 `/web/open`、`/audio/*`、`/log/export`）、捕获调度、模块状态、更新检查 |
+| `host/` | 壁纸识别、WE 库桥（扫描 / 预览）、常驻捕获助手、PowerShell 回退、音频频谱、网页镜像、更新检查 |
+| `client/src/` | 前端源码，`prologue` + `01` → `14` + `epilogue` 顺序拼接（13 = 壁纸中枢与颜色模式，14 = 音频矩阵） |
 | `client/client.js` | 构建产物，DSH 通过 `exports["./client"]` 加载 |
 | `tools/capture/lg-capture.cpp` | 原生捕获 / 合成助手（WGC + GDI+） |
-| `bin/lg-capture.exe` | 预编译助手，随插件分发 |
+| `tools/audio/lg-audio.cpp` | 原生系统音频 / FFT 助手（WASAPI） |
+| `bin/lg-capture.exe`、`bin/lg-audio.exe` | 预编译助手，随插件分发 |
 | `docs/DETAIL.md` | 合成原理、屏幕空间映射、五层保命、着色器参数、模块数据形状 |
 
 提 issue 请带上宿主 / 插件版本、系统、显卡、复现步骤和脱敏日志。

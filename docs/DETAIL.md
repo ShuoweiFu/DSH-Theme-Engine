@@ -61,9 +61,9 @@ macOS / Linux 仍走 `System Events` / `gsettings` 的静态路径。
 
 | 文件 | 职责 |
 | --- | --- |
-| `index.js` | 只留 `apply()` 与路由装配：/state /wallpaper /log /gate，取源顺序与 700 ms TTL |
+| `index.js` | `apply()` 与路由装配（/state、/wallpaper、/web/*、/audio/*、/log、/log/export、/gate）、取源顺序、流看门狗与冷却、700 ms TTL |
 | `host/paths.js` | 缓存目录、TTL、各脚本路径、`bin/lg-capture.exe` 位置 |
-| `host/scripts.js` | 四个内联 PowerShell 兜底脚本（抓屏、探测、合成、macOS 壁纸） |
+| `host/scripts.js` | 五个内联 PowerShell 兜底脚本（抓屏、探测、合成、门卫、macOS 壁纸） |
 | `host/run.js` | `run` / `runPowerShellFile` 两个进程帮助函数 |
 | `host/helper.js` | 常驻助手：spawn、行协议、捕获、发布、暗帧闸门、`captureStats` |
 | `host/wallpaper.js` | 壁纸探测、Wallpaper Engine 识别、MIME、文件流 |
@@ -73,12 +73,14 @@ macOS / Linux 仍走 `System Events` / `gsettings` 的静态路径。
 | 文件 | 职责 |
 | --- | --- |
 | `client/client.js` | **构建产物**，不要手改；由 `node scripts/build-client.mjs` 生成 |
-| `client/src/01-bootstrap.js` … `12-apply.js` | 按职责切开的 14 个片段，顺序即拼接顺序 |
+| `client/src/_prologue.js` + `01-bootstrap.js` … `14-audio.js` + `_epilogue.js` | 按职责切开的 16 个片段，顺序即拼接顺序 |
 | `scripts/build-client.mjs` | 零依赖拼接器（`--check` 只校验不写） |
 
 原生助手：`tools/capture/lg-capture.cpp`（C++ / WGC）→ `node scripts/build-capture.mjs` → `bin/lg-capture.exe`。
 
 助手不直接跑打包里的 exe：`host/helper.js` 的 `prepareRunCopy()` 会把它按 `大小-mtime` 复制成 `%TEMP%\dsh-liquid-glass\lg-capture-<size>-<mtime>.exe` 再启动，这样重编 `bin/lg-capture.exe` 不会被运行中的进程锁住，也不用先停插件；同版本副本已存在时直接复用。流式运行时宿主不再做按需捕获（`captureStats.streaming` 就接管暂存文件），避免两个捕获者抢同一个 stage。帧率可在不改会话的前提下原地调整：`--serve` 的 `fps <1-30>` 命令只改 `std::atomic<int> fps`，会话与帧池保持存活，因此不会因为调频闪一次捕获边框；宿主按 `/log` 里客户端 `perf:` 的渲染状态调用 `setStreamFps()`（窗口暂停 2 fps、掉帧到目标 60% 以下 4 fps、正常 8 fps）。
+
+流式引擎连续 12 帧 `buildFrame` 失败、或连续 5 次编码失败时，会向 stdout 推一行 `{"event":"error",...}`；宿主收到后立即降回按需捕获，并进入 30 s → 60 s → 2 min → 4 min → 8 min → 10 min 的指数冷却。看门狗每 1.1 s 用 `probe` 检查一次「声称在流式」的助手，连续 3 次不应答就停流并回退。冷却期内的 `/state` 直接走按需捕获，不会再每隔 220 ms 重开一次 WGC 会话。
 
 ## 成本与性能取舍
 
@@ -208,7 +210,7 @@ iOS 26 的 Liquid Glass 是 RenderServer 的 GPU 着色器：SDF（`CASDFLayer` 
 - WebGL 不可用（驱动 / 远程桌面）时不再有 CSS 壁纸回退：直接进入第五层静态半透明遮罩（不黑屏），并允许 10 分钟内从提示条重试。
 - 面板内部若有硬编码的不透明色，仍会挡住背景；需要 DSH 把该处改成主题 token。
 - 截图先写到 `wallpaper.stage.jpg`，成功后再 `rename()` 覆盖 `wallpaper.jpg`：客户端要么读到上一张完整 JPEG，要么读到新的一张，不会读到写了一半的文件（半写 JPEG 会解码成黑带，看起来就是壁纸闪一下黑）。
-- 桌面捕获依赖 `Windows.Graphics.Capture`（Windows 10 1903+）：更老的系统上助手退到 `PrintWindow`，那时仍可能偶发丢壁纸层，建议把「背景来源」切成壁纸本体。0.17 的无边框（`IGraphicsCaptureSession3`）同样要 Windows 11 / 10 20348+，更老的系统上黄色捕获边框会回来（功能不受影响）。
+- 桌面捕获依赖 `Windows.Graphics.Capture`（Windows 10 1903+）。流式引擎失败时会先发 error、宿主降回按需捕获；按需路径的 `Composer::compose()` 仍保留 `PrintWindow` 兜底，所以更老的系统上功能可用，但可能偶发丢壁纸层，建议把「背景来源」切成壁纸本体。0.17 的无边框（`IGraphicsCaptureSession3`）同样要 Windows 11 / 10 20348+，更老的系统上黄色捕获边框会回来（功能不受影响）。
 - 0.16 起闪黑有三道闸门：引擎按住连续的纯暗帧、宿主拒收「突然变暗」的合成帧（`captureError` 里出现 `discarded a dark capture`）、客户端再按「上一张已接受帧」拒收一次（诊断里的 `capture.refused`）。桌面静止时不会周期性地重抓，因此不会周期性闪。
 
 
@@ -219,16 +221,16 @@ v.26.11.21.154004 起，设置页的「壁纸引擎」分支直接读本机 Wall
 - 路径发现：注册表 HKCU\Software\Valve\Steam 的 SteamPath，加上每个 Steam 库根目录下 steamapps\libraryfolders.vdf 的 path 列表；路径统一清洗（反斜杠、盘符大小写）。
 - 库扫描：<root>\steamapps\workshop\content\431960\<id>\project.json，取 title / type / file / preview / tags；场景缺 file 时回落到 scene.pkg，网页回落到 index.html。
 - 设置读取：WE 安装目录 config.json 的 users.<user>.general.wallpaperconfig.selectedwallpapers.Monitor0.file，用于标记当前壁纸；wproperties 里保留 schemecolor，供后续智能取色使用。
-- 应用：视频项目直接把文件路径作为壁纸来源（source=we&path=…），由 Range 流式读取；场景 / 网页项目无法直接读帧，自动切回实时桌面捕获（source=desktop），由 WE 继续播放画面。
+- 应用：视频项目直接把文件路径作为壁纸来源（source=we&path=…），由 Range 流式读取；网页项目由宿主镜像一个 workshop 文件夹、客户端在 opaque-origin iframe 里本地渲染；场景项目（scene.pkg）没有可读帧，界面明确提示不支持，插件不会调用 `wallpaper64.exe` 替用户切换桌面。
 - 自定义文件：source=file&path=…，图片 / 视频皆可，图片一次性读取、视频 Range 流式读取。
-- 拉起入口：/liquid-glass/launch?target=steam|we 用 steam:// 协议打开 Steam 或 Wallpaper Engine；商店入口给出微软商店搜索链接，不硬编码包 ID。
+- 入口：库网格、搜索、类型筛选、刷新；未检测到 WE 时只留 Steam 商店链接，不渲染点击无反应的按钮。
 
 ## 声临其境（音频矩阵）
 
 v.26.11.21.154004 起，设置页新增「声音」分组：
 
 - 本地播放列表：客户端 `<audio>` 元素按顺序循环，源走 `/liquid-glass/media?path=…`（Range 流式，不整段读入）；支持 mp3 / flac / wav / ogg / m4a / aac / opus，倍速 1.0–2.0、音量 0–1。
-- 系统音频：`getDisplayMedia({ audio: true })` 取音轨后只接 `AnalyserNode`，不接扬声器，避免二次播放；授权失败时按钮回落并给出中文提示。
+- 系统音频：`bin/lg-audio.exe` 通过 WASAPI loopback 采集系统混音，做 FFT 后按行输出 128 个频段值；宿主用 SSE 推给页面，只做分析，不接扬声器、不二次播放、不上传。网页壁纸注册 `wallpaperRegisterAudioListener` 时会启动这条链路。
 - 律动：`audioBeat()` 用 RMS×2.1 + 低频能量×0.95 做快攻慢放包络，返回值经 `onBeat` 回调写进两个后端的 `uBeat` uniform；片元着色器把 warp / ripple / caustic / band 四项乘以 `(1 + uBeat × 系数)`，低音落下时液面起伏、高光呼吸。
 - 播放被浏览器自动播放策略拦截时提示「点试听开始播放」，用户点按钮即恢复。
 

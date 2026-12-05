@@ -43,7 +43,40 @@ export const captureStats = {
   helper: '',
   /** What forced the fallback engine, when it was not the helper. */
   fallback: '',
+  /** Last fallback reason, kept even after a successful capture for diagnosis. */
+  lastFallback: '',
+  /** Epoch ms of the last fallback. */
+  lastFallbackAt: 0,
+  /** Consecutive stream failures; drives the exponential backoff. */
+  streamFailures: 0,
+  /** Epoch ms before which ensureStreaming() must not try again. */
+  streamCooldownUntil: 0,
 };
+
+/**
+ * Record a live-stream failure and cool the stream off. Retrying every poll
+ * opened a fresh WGC session (and blocked /state for two seconds) each time.
+ * 30 s, 60 s, 2 min, 4 min, 8 min, then 10 min.
+ * @param {string} [reason]
+ * @returns {number} cooldown in ms
+ */
+export function markStreamFailure(reason = '') {
+  const failures = (captureStats.streamFailures || 0) + 1;
+  captureStats.streamFailures = failures;
+  const step = Math.min(failures - 1, 5);
+  const delay = Math.min(10 * 60_000, 30_000 * 2 ** step);
+  captureStats.streamCooldownUntil = Date.now() + delay;
+  if (reason) captureStats.error = String(reason).slice(0, 240);
+  return delay;
+}
+
+/** Remember a fallback without losing it when the next capture succeeds. */
+export function noteFallback(reason) {
+  const text = String(reason || '').slice(0, 240);
+  captureStats.fallback = text;
+  captureStats.lastFallback = text;
+  captureStats.lastFallbackAt = Date.now();
+}
 
 
 
@@ -193,10 +226,13 @@ export async function startHelper() {
             message = line.slice(0, 120);
           }
           captureStats.error = 'stream: ' + (message || 'engine reported an error').slice(0, 200);
-          captureStats.fallback = 'engine failed, on-demand capture resumed';
+          noteFallback('engine failed, on-demand capture resumed');
           captureStats.streaming = false;
           captureStats.live = false;
-          void helperCommand('stop\n', 3000).catch(() => {});
+          captureStats.fps = 0;
+          markStreamFailure();
+          // Do not spawn a helper just to tell it to stop.
+          if (helperProcess) void helperCommand('stop\n', 3000).catch(() => {});
           continue;
         }
         if (!helperPending) continue;
@@ -368,6 +404,9 @@ export async function startStreaming(fps = 8, behind = true) {
   }
   captureStats.streaming = true;
   captureStats.fps = fps;
+  captureStats.streamFailures = 0;
+  captureStats.streamCooldownUntil = 0;
+  captureStats.error = '';
   streamDropped = 0;
   streamLastAt = Date.now();
   return true;
@@ -377,6 +416,7 @@ export async function startStreaming(fps = 8, behind = true) {
 export async function stopStreaming() {
   captureStats.streaming = false;
   captureStats.live = false;
+  captureStats.fps = 0;
   return helperCommand('stop\n', 6000);
 }
 
@@ -480,15 +520,16 @@ export async function captureDesktop(behind = true) {
       const stdout = await run(CAPTURE_EXE, [STAGE_IMAGE_PATH, behind ? '1' : '0'], 20_000);
       const parsed = parseCaptureLine(stdout);
       if (parsed) {
-        captureStats.fallback = 'resident helper failed, one-shot exe worked';
+        noteFallback('resident helper failed, one-shot exe worked');
         return publishCapture(parsed, 'native', startedAt);
       }
       captureStats.error = `native capture failed${stdout ? `: ${stdout.slice(0, 200)}` : ''}`;
       // The report has to say which of the two native paths died and why, or a
       // 3.5 s PowerShell fallback looks like the design instead of a failure.
-      captureStats.fallback =
+      noteFallback(
         'helper: ' + (captureStats.helper || (served ? String(served).slice(0, 160) : 'no reply')) +
-        '; native: ' + String(captureStats.error).slice(0, 160);
+        '; native: ' + String(captureStats.error).slice(0, 160)
+      );
     }
     // Fallback: the PowerShell script (250–600 ms of interpreter start-up).
     await writeFile(COMPOSITE_SCRIPT_PATH, COMPOSITE_SCRIPT, 'utf8');

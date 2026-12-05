@@ -28,7 +28,7 @@ function stamp(date = new Date()) {
   );
 }
 
-/** `26.12.5-152100` — the number npm publishes. */
+/** The package.json version, e.g. `26.12.5-184625` — the number npm publishes. */
 async function engineVersion() {
   try {
     const raw = await readFile(join(BUNDLE_ROOT, 'package.json'), 'utf8');
@@ -198,6 +198,13 @@ function formatReport(payload) {
   // left the slow PowerShell path doing the work.
   text += line('helper', capture.helper);
   text += line('fallback', capture.fallback);
+  text += line('last fallback', capture.lastFallback);
+  text += line('last fallback at', capture.lastFallbackAt ? new Date(capture.lastFallbackAt).toISOString() : '');
+  text += line('stream failures', capture.streamFailures);
+  text += line(
+    'stream cooldown ms',
+    capture.streamCooldownUntil ? Math.max(0, capture.streamCooldownUntil - Date.now()) : ''
+  );
   text += '\n';
 
   text += '== wallpaper engine ==\n';

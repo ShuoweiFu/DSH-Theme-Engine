@@ -2,3 +2,10 @@ DSH Theme Engine
 Copyright 2026 DSH Theme Engine contributors
 
 This product includes software developed by DSH Theme Engine contributors.
+
+Third-party components
+----------------------
+bin/lg-capture.exe and bin/lg-audio.exe are built with GCC (MinGW-w64) and
+statically include libstdc++ and libgcc, distributed under GPLv3 with the GCC
+Runtime Library Exception. The Windows UCRT and system DLLs are provided by
+the operating system.

@@ -31,19 +31,6 @@ const DEFAULT_CONFIG = {
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
-import { inflateRawSync } from 'node:zlib';
-
-/**
- * The panel deflates its snapshot because a raw JSON of a full settings tree
- * plus the stored copy can pass the length a GET URL survives. Base64url in,
- * plain JSON out; a failure is reported, never silently swallowed.
- * @param {string} value
- * @returns {string}
- */
-function decodeSnapshot(value) {
-  const buf = Buffer.from(String(value).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
-  return inflateRawSync(buf).toString('utf8');
-}
 
 import { CAPTURE_IMAGE_PATH, STATE_TTL_MS } from './host/paths.js';
 import {
@@ -57,6 +44,8 @@ import {
   streamIsLive,
   helperAlive,
   setStreamFps,
+  markStreamFailure,
+  noteFallback,
 } from './host/helper.js';
 import { detectWallpaper, jsonResponse, kindOf, mimeOf, readWallpaperEngine, streamFile } from './host/wallpaper.js';
 import { checkForUpdates } from './host/update-check.js';
@@ -90,6 +79,10 @@ export function apply(ctx, config) {
   /** Pending start of the live capture loop. */
   /** @type {Promise<boolean> | null} */
   let streamRequest = null;
+  /** Consecutive probes a "streaming" helper failed to answer. */
+  let streamMisses = 0;
+  /** Which compositing mode the current live stream was started with. */
+  let streamBehind = null;
 
   /** @type {{ at: number, value: any } | null} */
   let captureAt = 0;
@@ -155,6 +148,24 @@ export function apply(ctx, config) {
     return captureInFlight;
   }
 
+  /** Start the engine and wait for its first frame. */
+  async function beginStream(behind) {
+    const ok = await startStreaming(STREAM_FPS, behind).catch(() => false);
+    if (!ok) {
+      markStreamFailure('stream start failed');
+      return false;
+    }
+    streamBehind = behind;
+    streamMisses = 0;
+    // Wait for the first pushed frame so an on-demand capture never races the
+    // engine for the staging file.
+    for (let i = 0; i < 40; i++) {
+      if (streamIsLive()) return true;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return captureStats.streaming;
+  }
+
   /**
    * Start the helper's live capture loop once. While it runs, the helper keeps
    * pushing the newest composed frame instead of the host asking for one, which
@@ -164,19 +175,28 @@ export function apply(ctx, config) {
   async function ensureStreaming(behind) {
     // A dead helper leaves `streaming` set; only a running process can keep it.
     if (captureStats.streaming && !helperAlive()) captureStats.streaming = false;
-    if (captureStats.streaming) return true;
-    if (streamRequest) return streamRequest;
-    streamRequest = (async () => {
-      const ok = await startStreaming(STREAM_FPS, behind).catch(() => false);
-      if (!ok) return false;
-      // Wait for the first pushed frame so an on-demand capture never races the
-      // engine for the staging file.
-      for (let i = 0; i < 40; i++) {
-        if (streamIsLive()) return true;
-        await new Promise((resolve) => setTimeout(resolve, 50));
+    // The engine is configured with `behind` at start time. A toggle must stop
+    // the old engine and start a new one, or the checkbox looks dead.
+    if (captureStats.streaming && streamBehind !== null && streamBehind !== behind) {
+      if (streamRequest) return streamRequest;
+      streamRequest = (async () => {
+        await stopStreaming().catch(() => {});
+        streamBehind = null;
+        return beginStream(behind);
+      })();
+      try {
+        return await streamRequest;
+      } finally {
+        streamRequest = null;
       }
-      return captureStats.streaming;
-    })();
+    }
+    if (captureStats.streaming) return true;
+    // A stream that just failed gets a cooling-off period. Retrying on every
+    // 220 ms poll opened a fresh WGC session (and blocked /state for two
+    // seconds) each time; on-demand capture keeps the wallpaper alive instead.
+    if (Date.now() < (captureStats.streamCooldownUntil || 0)) return false;
+    if (streamRequest) return streamRequest;
+    streamRequest = beginStream(behind);
     try {
       return await streamRequest;
     } finally {
@@ -215,9 +235,6 @@ export function apply(ctx, config) {
     return captureOnce(behind);
   }
 
-  /** Consecutive probes a "streaming" helper failed to answer. */
-  let streamMisses = 0;
-
   /** Poll the cheap fingerprint so a window switch is picked up within ~1 s. */
   function startDesktopWatch() {
     if (desktopWatcher) return;
@@ -237,10 +254,11 @@ export function apply(ctx, config) {
             streamMisses += 1;
             if (streamMisses < 3) return;
             streamMisses = 0;
-            captureStats.error = 'stream stopped answering, falling back to on-demand capture';
-            captureStats.fallback = 'stream watchdog';
+            markStreamFailure('stream stopped answering, falling back to on-demand capture');
+            noteFallback('stream watchdog');
             captureStats.streaming = false;
             captureStats.live = false;
+            captureStats.fps = 0;
             void stopStreaming().catch(() => {});
             void captureIfChanged(captureBehind ?? true).catch(() => {});
           });
@@ -495,8 +513,14 @@ export function apply(ctx, config) {
           streamFps: captureStats.fps || 0,
           streamFrames: captureStats.frames || 0,
           streamDropped: streamDropCount(),
+          streamFailures: captureStats.streamFailures || 0,
+          streamCooldownMs: Math.max(0, (captureStats.streamCooldownUntil || 0) - Date.now()),
           borderless: captureStats.borderless,
           captureError: captureStats.error,
+          captureHelper: captureStats.helper,
+          captureFallback: captureStats.fallback,
+          captureLastFallback: captureStats.lastFallback,
+          captureLastFallbackAt: captureStats.lastFallbackAt || 0,
           clientError: lastClientError,
           clientOverlayError: lastClientOverlay,
           clientReady: lastClientReady,
@@ -518,34 +542,28 @@ export function apply(ctx, config) {
     kind: 'exact',
     path: '/liquid-glass/log/export',
     resource: async (request) => {
+      // A GET used to write a file (and inflate an attacker-controlled query).
+      // The panel now POSTs the snapshot; anything else is refused.
+      if (String(request.method || 'GET').toUpperCase() !== 'POST') {
+        return jsonResponse({ ok: false, error: 'POST required' }, 405);
+      }
       try {
         let client = {};
         let raw = '';
-        let enc = 'j';
-        let seen = '';
-        try {
-          const parsedUrl = new URL(request.url, 'http://127.0.0.1');
-          enc = parsedUrl.searchParams.get('m') === 'd' ? 'd' : 'j';
-          raw = parsedUrl.searchParams.get('snap') ?? '';
-          seen = 'snap=' + raw.length + ' m=' + enc;
-        } catch {
-          // No query string: fall through to the body.
+        // Refuse an oversized body before reading it, not after it is in memory.
+        const declared = Number(request.headers?.get?.('content-length') || 0);
+        if (declared > 4 * 1024 * 1024) {
+          return jsonResponse({ ok: false, error: 'snapshot too large' }, 413);
         }
-        if (raw && enc === 'd') {
-          try {
-            raw = decodeSnapshot(raw);
-            seen += ' inflated=' + raw.length;
-          } catch (error) {
-            client = { snapshotDecodeError: String(error instanceof Error ? error.message : error) };
-            raw = '';
-          }
-        }
-        if (!raw && typeof request.text === 'function') {
+        if (typeof request.text === 'function') {
           try {
             raw = (await request.text()) || '';
           } catch {
             // An unreadable body only costs the client snapshot.
           }
+        }
+        if (raw.length > 4 * 1024 * 1024) {
+          return jsonResponse({ ok: false, error: 'snapshot too large' }, 413);
         }
         if (raw) {
           try {
@@ -591,7 +609,7 @@ export function apply(ctx, config) {
             config: options,
           },
           client,
-          { received: seen || 'no snapshot' }
+          { received: raw ? `post body ${raw.length}` : 'no snapshot' }
         );
         return jsonResponse({
           ok: true,

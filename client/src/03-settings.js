@@ -205,8 +205,14 @@
 			try {
 				// Only repair a profile that already had this plugin installed: a fresh
 				// install must start from DEFAULT_SETTINGS, not from someone else's taste.
-				const hadStored = [STORAGE_KEY, ...LEGACY_STORAGE_KEYS].some((key) => localStorage.getItem(key) !== null);
-				if (hadStored && !localStorage.getItem(RECOVERY_KEY)) {
+				// Only a profile that predates v3 may be repaired. Counting the live
+				// v3 key as "had this plugin installed" rewrote a user's current
+				// settings with RECOVERED_SETTINGS whenever the marker was missing
+				// (a fresh checkout of the marker, a cleaned profile), which is a
+				// silent data loss rather than a repair.
+				const hadLegacy = LEGACY_STORAGE_KEYS.some((key) => localStorage.getItem(key) !== null);
+				const hasCurrent = localStorage.getItem(STORAGE_KEY) !== null;
+				if (hadLegacy && !hasCurrent && !localStorage.getItem(RECOVERY_KEY)) {
 					const restored = normalize(RECOVERED_SETTINGS);
 					persistSettings(restored);
 					localStorage.setItem(LEGACY_STORAGE_KEYS[0], JSON.stringify(restored));

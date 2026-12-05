@@ -157,6 +157,10 @@ export function startSpectrum() {
     return spectrumStatus();
   }
   spectrum.error = null;
+  // Handlers close over this child, not the module variable: a stop/start pair
+  // leaves the old process's exit event pending, and clearing `spectrumChild`
+  // unconditionally there would orphan the new one.
+  const child = spectrumChild;
   let pending = '';
   spectrumChild.stdout.setEncoding('utf8');
   spectrumChild.stdout.on('data', (chunk) => {
@@ -189,12 +193,14 @@ export function startSpectrum() {
   // handler clear the child.
   spectrumChild.stdout.on('error', () => {});
   spectrumChild.stderr.on('error', () => {});
-  spectrumChild.on('error', (error) => {
+  child.on('error', (error) => {
     spectrum.error = 'child: ' + ((error && error.message) || error);
-    spectrumChild = null;
+    if (spectrumChild === child) spectrumChild = null;
   });
-  spectrumChild.on('exit', (code) => {
+  child.on('exit', (code) => {
     if (code) spectrum.error = 'exit ' + code + (spectrum.error ? ': ' + spectrum.error : '');
+    // A newer helper may already be running; only the current one may clear state.
+    if (spectrumChild !== child) return;
     spectrum.bins = null;
     spectrumChild = null;
   });

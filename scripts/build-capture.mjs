@@ -58,7 +58,22 @@ if (!compiler) {
 }
 
 mkdirSync(dirname(output), { recursive: true });
-const args = ['-std=c++20', '-O2', '-o', output, source, ...linkLibraries];
+// The binary ships inside the npm package, so it has to stand on its own: a
+// dynamic libstdc++/libgcc/libwinpthread silently breaks the fast capture path
+// on any machine without MSYS2 on PATH (the host then falls back to the
+// PowerShell compositor, which costs seconds per frame).
+const args = [
+  '-std=c++20',
+  '-O2',
+  '-static',
+  '-static-libgcc',
+  '-static-libstdc++',
+  '-s',
+  '-o',
+  output,
+  source,
+  ...linkLibraries,
+];
 console.log(`${compiler} ${args.join(' ')}`);
 execFileSync(compiler, args, { stdio: 'inherit' });
 const { size } = statSync(output);

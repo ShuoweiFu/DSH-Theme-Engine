@@ -1236,9 +1236,24 @@
 							const sample = inkRef.current;
 							// The tokens actually applied, so readability problems can be
 							// diagnosed from the host log instead of a DevTools session.
+							// Only the guard state, never the counters: `frames` grows on
+							// every frame, so including it made the signature change once a
+							// second and turned this into a permanent HTTP log stream.
+							const stable = stats
+								? {
+										mode: stats.mode,
+										scale: stats.scale,
+										fps: stats.fps,
+										paused: stats.paused,
+										focus: stats.focus,
+										vis: stats.vis,
+										vp: stats.vp,
+										dpr: stats.dpr
+									}
+								: null;
 							const signature = JSON.stringify({
 								degrade,
-								stats,
+								stats: stable,
 								build: CLIENT_BUILD,
 								ink: sample ? { c: sample.content, b: sample.busy } : null,
 								label: getComputedStyle(document.body).getPropertyValue("--dsw-alias-label-primary").trim(),

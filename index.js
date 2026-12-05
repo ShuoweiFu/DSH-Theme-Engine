@@ -121,6 +121,28 @@ export function apply(ctx, config) {
   /** @type {Promise<any> | null} */
   let weInFlight = null;
 
+  // elysia395 detection stats several profile package.json files and folder
+  // listings, and /state asks for it ~4.5 times a second while a stream runs.
+  // Cache it like the wallpaper-engine scan so the poll stays cheap.
+  /** @type {{ at: number, value: any } | null} */
+  let elysiaCache = null;
+  /** @type {Promise<any> | null} */
+  let elysiaInFlight = null;
+
+  function elysiaStatus() {
+    if (elysiaCache && Date.now() - elysiaCache.at < 30_000) return Promise.resolve(elysiaCache.value);
+    if (!elysiaInFlight) {
+      elysiaInFlight = elysiaEngineStatus()
+        .catch(() => null)
+        .then((value) => {
+          elysiaCache = { at: Date.now(), value };
+          elysiaInFlight = null;
+          return value;
+        });
+    }
+    return elysiaInFlight;
+  }
+
   function captureOnce(behind = true) {
     if (!captureInFlight) {
       captureBehind = behind;
@@ -455,7 +477,7 @@ export function apply(ctx, config) {
           clientHardware: lastHardware,
           bench: Number(options.bench) || 0,
           clientBench: lastClientBench,
-          elysia: await elysiaEngineStatus(),
+          elysia: await elysiaStatus(),
         });
       } catch (error) {
         return jsonResponse({ ok: false, error: String(error instanceof Error ? error.message : error) }, 500);
@@ -538,7 +560,7 @@ export function apply(ctx, config) {
               bench: lastClientBench,
             },
             wallpaperEngine: engine,
-            elysia: await elysiaEngineStatus().catch(() => null),
+            elysia: await elysiaStatus().catch(() => null),
             facts: hostFacts(),
             config: options,
           },
@@ -836,8 +858,14 @@ export function apply(ctx, config) {
     if (desktopWatcher) clearInterval(desktopWatcher);
     desktopWatcher = null;
     for (const dispose of disposers) dispose();
-    // Never leave the resident capture helper (or its capture loop) behind.
+    // Never leave the resident helpers (or their loops) behind — the spectrum
+    // one keeps recording system audio otherwise.
     void stopStreaming().catch(() => {});
+    try {
+      stopSpectrum();
+    } catch {
+      // Unloading must not fail because a helper was already gone.
+    }
     resetHelper('');
   });
 }

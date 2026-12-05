@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.05.160642";
+		const CLIENT_BUILD = "v.26.12.05.161542";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -922,8 +922,14 @@
 			try {
 				// Only repair a profile that already had this plugin installed: a fresh
 				// install must start from DEFAULT_SETTINGS, not from someone else's taste.
-				const hadStored = [STORAGE_KEY, ...LEGACY_STORAGE_KEYS].some((key) => localStorage.getItem(key) !== null);
-				if (hadStored && !localStorage.getItem(RECOVERY_KEY)) {
+				// Only a profile that predates v3 may be repaired. Counting the live
+				// v3 key as "had this plugin installed" rewrote a user's current
+				// settings with RECOVERED_SETTINGS whenever the marker was missing
+				// (a fresh checkout of the marker, a cleaned profile), which is a
+				// silent data loss rather than a repair.
+				const hadLegacy = LEGACY_STORAGE_KEYS.some((key) => localStorage.getItem(key) !== null);
+				const hasCurrent = localStorage.getItem(STORAGE_KEY) !== null;
+				if (hadLegacy && !hasCurrent && !localStorage.getItem(RECOVERY_KEY)) {
 					const restored = normalize(RECOVERED_SETTINGS);
 					persistSettings(restored);
 					localStorage.setItem(LEGACY_STORAGE_KEYS[0], JSON.stringify(restored));
@@ -6621,9 +6627,24 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 							const sample = inkRef.current;
 							// The tokens actually applied, so readability problems can be
 							// diagnosed from the host log instead of a DevTools session.
+							// Only the guard state, never the counters: `frames` grows on
+							// every frame, so including it made the signature change once a
+							// second and turned this into a permanent HTTP log stream.
+							const stable = stats
+								? {
+										mode: stats.mode,
+										scale: stats.scale,
+										fps: stats.fps,
+										paused: stats.paused,
+										focus: stats.focus,
+										vis: stats.vis,
+										vp: stats.vp,
+										dpr: stats.dpr
+									}
+								: null;
 							const signature = JSON.stringify({
 								degrade,
-								stats,
+								stats: stable,
 								build: CLIENT_BUILD,
 								ink: sample ? { c: sample.content, b: sample.busy } : null,
 								label: getComputedStyle(document.body).getPropertyValue("--dsw-alias-label-primary").trim(),

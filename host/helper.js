@@ -181,6 +181,24 @@ export async function startHelper() {
           acceptStreamFrame(line);
           continue;
         }
+        // The engine reports a capture/encode streak instead of going quiet:
+        // silence would look like a still desktop and the page would keep the
+        // last frame forever. Drop to the on-demand path so the wallpaper at
+        // least keeps following the desktop, more slowly.
+        if (line.includes('"event":"error"')) {
+          let message = '';
+          try {
+            message = String(JSON.parse(line).msg || '');
+          } catch {
+            message = line.slice(0, 120);
+          }
+          captureStats.error = 'stream: ' + (message || 'engine reported an error').slice(0, 200);
+          captureStats.fallback = 'engine failed, on-demand capture resumed';
+          captureStats.streaming = false;
+          captureStats.live = false;
+          void helperCommand('stop\n', 3000).catch(() => {});
+          continue;
+        }
         if (!helperPending) continue;
         const pending = helperPending;
         helperPending = null;

@@ -891,6 +891,8 @@ struct Engine {
   std::vector<uint8_t> hash;
   uint64_t seq = 0;
   int darkRun = 0;
+  int failRun = 0;     // consecutive buildFrame() failures
+  int encodeFail = 0;  // consecutive encodeFrame() failures
   double lastLum = -1;
   Composer::Frame frame;  // reused: its pixel buffer is the 33 MB allocation
 
@@ -906,7 +908,17 @@ struct Engine {
         next = now + interval;
         std::lock_guard<std::mutex> lock(busy);
         const ULONGLONG started = GetTickCount64();
-        if (composer->buildFrame(behind, frame)) {
+        if (!composer->buildFrame(behind, frame)) {
+          // A capture session can die while the process stays healthy (device
+          // reset, an RDP session taking the desktop, an old driver). Going
+          // quiet here reads as "still desktop" to the host, which would serve
+          // the last frame forever, so report the streak instead.
+          if (++failRun == 12) {
+            emit("{\"event\":\"error\",\"msg\":\"buildFrame failed 12 times\"}");
+            failRun = 1000;
+          }
+        } else {
+          failRun = 0;
           // DWM sometimes hands back a desktop frame without the wallpaper
           // layer: icons are there but everything around them is black. That
           // frame has roughly 1/20th of the normal light, so hold the picture
@@ -928,10 +940,14 @@ struct Engine {
             }
           }
           if (force || sig != hash) {
-            hash = std::move(sig);
             const int elapsed = (int)(GetTickCount64() - started);
             std::string written = composer->encodeFrame(frame, path, elapsed);
             if (written.find("\"ok\":true") != std::string::npos) {
+              // Remember the fingerprint only once the frame is on disk: a
+              // failed encode used to advance it anyway, which made every later
+              // identical frame skip the write and freeze the stream for good.
+              hash = std::move(sig);
+              encodeFail = 0;
               seq++;
               lastLum = frame.lum;
               std::string event = "{\"event\":\"frame\",\"seq\":" + std::to_string(seq);
@@ -943,6 +959,11 @@ struct Engine {
               event += ",\"w\":" + std::to_string(frame.w) + ",\"h\":" + std::to_string(frame.h);
               event += ",\"ms\":" + std::to_string(elapsed) + "}";
               emit(event);
+            } else if (++encodeFail == 5) {
+              // Disk full, a locked file, a torn staging path: the host has to
+              // hear about it or it will keep the old picture indefinitely.
+              emit("{\"event\":\"error\",\"msg\":\"encode failed 5 times\"}");
+              encodeFail = 1000;
             }
           }
         }

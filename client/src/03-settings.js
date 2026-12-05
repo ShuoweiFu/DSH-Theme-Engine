@@ -314,6 +314,13 @@
 			const lift = 0.02 + 0.05 * v;
 			const tintLift = 0.9 + 0.2 * t;
 			const force = options.force === "light" || options.force === "dark" ? options.force : "";
+			// The frost curve tops out near 0.52 alpha, which is glass enough on a
+			// dark picture but washes out on a bright one: white text then sits on a
+			// mid-grey pane (~2:1). `density` is a floor on every glass and plate
+			// alpha — same dark glass, just enough of it to stay readable — and the
+			// caller derives it from the composite that will actually be painted.
+			const dens = Math.min(0.85, Math.max(0, Number(options.density) || 0));
+			const denser = (value, cap = 0.96) => Math.max(value, Math.min(cap, dens));
 			const accent = hexRgb(options.base);
 			const lightRgb = accent ? mixRgb(accent, [255, 255, 255], 0.68) : [255, 255, 255];
 			const lightLayerRgb = accent ? mixRgb(accent, [252, 253, 255], 0.56) : [252, 253, 255];
@@ -322,34 +329,34 @@
 			const darkLayerRgb = accent ? mixRgb(accent, [20, 25, 35], 0.55) : [20, 25, 35];
 			const darkOverlayRgb = accent ? mixRgb(accent, [18, 22, 31], 0.6) : [18, 22, 31];
 			const light = {
-				"--dsw-alias-bg-base": rgba(lightRgb, base * tintLift),
-				"--dsw-alias-bg-layer-1": rgba(lightRgb, (base + lift) * tintLift),
-				"--dsw-alias-bg-layer-2": rgba(lightLayerRgb, (base + lift * 2.4) * tintLift),
+				"--dsw-alias-bg-base": rgba(lightRgb, denser(base * tintLift)),
+				"--dsw-alias-bg-layer-1": rgba(lightRgb, denser((base + lift) * tintLift)),
+				"--dsw-alias-bg-layer-2": rgba(lightLayerRgb, denser((base + lift * 2.4) * tintLift)),
 				// The composer, menus and popovers paint with bg-overlay. It used to be
 				// pinned at 0.5 white regardless of veil, so at "bare glass" the input
 				// box stayed a solid white slab while every other surface dropped to
 				// 0.02 — that white slab is what swallowed white placeholder text.
 				// Overlay now rides the same frost curve (0.06 → 0.92) so it can only be
 				// as dense as the rest of the glass.
-				"--dsw-alias-bg-overlay": rgba(lightOverlayRgb, 0.06 + 0.86 * v),
+				"--dsw-alias-bg-overlay": rgba(lightOverlayRgb, denser(0.06 + 0.86 * v, 0.97)),
 				// The shell also paints --dsw-specific-sidebar-fill: in Windows
 				// titlebar mode the app frame and its drag strip both use it, so a
 				// milky value there washes the entire window — a fog over the
 				// wallpaper. Keep the shell token at bare-glass level and give the
-				// real sidebar pane its own milky floor (--lg-sidebar-fill, applied
-				// by 07-styles.js), so only the pane is frosted.
-				"--dsw-specific-sidebar-fill": rgba(lightRgb, (0.02 + 0.38 * v) * tintLift),
-				"--lg-sidebar-fill": rgba(lightRgb, (0.12 + 0.5 * v) * tintLift),
+				// real sidebar pane its own milky floor (--lg-sidebar-fill). That frost
+				// is gone now; the token is kept only for the diagnostic snapshot.
+				"--dsw-specific-sidebar-fill": rgba(lightRgb, denser((0.02 + 0.38 * v) * tintLift, 0.9)),
+				"--lg-sidebar-fill": rgba(lightRgb, denser((0.12 + 0.5 * v) * tintLift, 0.94)),
 				"--dsw-alias-border-l1": "rgba(20,24,32,0.1)",
 				"--dsw-alias-border-l2": "rgba(20,24,32,0.16)"
 			};
 			const dark = {
-				"--dsw-alias-bg-base": rgba(darkRgb, (base + 0.03) * tintLift),
-				"--dsw-alias-bg-layer-1": rgba(darkRgb, (base + lift + 0.03) * tintLift),
-				"--dsw-alias-bg-layer-2": rgba(darkLayerRgb, (base + lift * 2.4 + 0.03) * tintLift),
-				"--dsw-alias-bg-overlay": rgba(darkOverlayRgb, 0.1 + 0.85 * v),
-				"--dsw-specific-sidebar-fill": rgba(darkRgb, (0.02 + 0.38 * v + 0.03) * tintLift),
-				"--lg-sidebar-fill": rgba(darkRgb, (0.16 + 0.5 * v) * tintLift),
+				"--dsw-alias-bg-base": rgba(darkRgb, denser((base + 0.03) * tintLift)),
+				"--dsw-alias-bg-layer-1": rgba(darkRgb, denser((base + lift + 0.03) * tintLift)),
+				"--dsw-alias-bg-layer-2": rgba(darkLayerRgb, denser((base + lift * 2.4 + 0.03) * tintLift)),
+				"--dsw-alias-bg-overlay": rgba(darkOverlayRgb, denser(0.1 + 0.85 * v, 0.97)),
+				"--dsw-specific-sidebar-fill": rgba(darkRgb, denser((0.02 + 0.38 * v + 0.03) * tintLift, 0.9)),
+				"--lg-sidebar-fill": rgba(darkRgb, denser((0.16 + 0.5 * v) * tintLift, 0.94)),
 				"--dsw-alias-border-l1": "rgba(255,255,255,0.1)",
 				"--dsw-alias-border-l2": "rgba(255,255,255,0.16)"
 			};
@@ -376,9 +383,11 @@
 				// wears white text, whichever scheme the app itself is in. Without
 				// this, forcing dark glass over a light app left white text on the
 				// app's own light cards (user message bubbles, menus, tool cards).
+				// A plate over a bright picture needs the same floor as the glass.
+				const plateA = (value, cap = 0.95) => Number(denser(value, cap).toFixed(3));
 				const plates = ink === "dark"
-					? { layer3: "rgba(255,255,255,0.72)", card: "rgba(255,255,255,0.62)", hover: "rgba(255,255,255,0.74)", tile: "rgba(255,255,255,0.5)", menu: "rgba(248,249,250,0.94)", bar1: "rgba(229,229,229,0.9)", bar2: "rgb(229,229,229)" }
-					: { layer3: "rgba(53,54,56,0.72)", card: "rgba(33,33,35,0.62)", hover: "rgba(41,41,41,0.74)", tile: "rgba(255,255,255,0.05)", menu: "rgba(48,49,54,0.94)", bar1: "rgba(60,60,61,0.9)", bar2: "rgb(84,85,87)" };
+					? { layer3: `rgba(255,255,255,${plateA(0.72)})`, card: `rgba(255,255,255,${plateA(0.62)})`, hover: `rgba(255,255,255,${plateA(0.74)})`, tile: "rgba(255,255,255,0.5)", menu: `rgba(248,249,250,${plateA(0.94)})`, bar1: "rgba(229,229,229,0.9)", bar2: "rgb(229,229,229)" }
+					: { layer3: `rgba(53,54,56,${plateA(0.72)})`, card: `rgba(33,33,35,${plateA(0.62)})`, hover: `rgba(41,41,41,${plateA(0.74)})`, tile: "rgba(255,255,255,0.05)", menu: `rgba(48,49,54,${plateA(0.94)})`, bar1: "rgba(60,60,61,0.9)", bar2: "rgb(84,85,87)" };
 				out["--dsw-alias-bg-layer-3"] = { light: plates.layer3, dark: plates.layer3 };
 				out["--dsw-alias-card-fill"] = { light: plates.card, dark: plates.card };
 				out["--dsw-alias-card-fill-hover"] = { light: plates.hover, dark: plates.hover };

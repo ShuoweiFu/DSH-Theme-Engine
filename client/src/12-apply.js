@@ -303,27 +303,17 @@
 				// Colour modes (tasks 12-15): force light / dark, colour the glass from a
 				// custom hex, or follow the wallpaper's own dominant colour. "auto" is the
 				// system theme plus the optional auto-invert rule.
-				const schemeRef = useRef("");
 				const colorMode = value.colorMode || "auto";
 				const autoInvert = value.autoInvert !== false;
 				const glassBase = colorMode === "custom" ? value.customColor : colorMode === "intelligent" ? intelColor : "";
 				let forcedMode = colorMode === "light" ? "light" : colorMode === "dark" ? "dark" : "";
-				if (!forcedMode && autoInvert) {
-					let lum = null;
-					if (colorMode === "intelligent" && intelColor) lum = hexLuminance(intelColor);
-					else if (colorMode === "auto" && inkInfo) lum = inkInfo.content ?? inkInfo.lum;
-					if (lum != null) {
-						// Bright wallpaper -> light glass, dark wallpaper -> dark glass.
-						// 0.46 / 0.54 is hysteresis, not a dead band: a wallpaper hovering
-						// around the middle keeps the scheme it already had instead of
-						// flickering the whole UI each time a frame comes back brighter.
-						const previous = schemeRef.current || (mode === "dark" ? "dark" : "light");
-						if (lum >= 0.54) schemeRef.current = "light";
-						else if (lum <= 0.46) schemeRef.current = "dark";
-						else schemeRef.current = previous;
-						forcedMode = schemeRef.current;
-					}
-				}
+				// The glass stays dark whatever sits behind it, and a bright
+				// wallpaper is no exception: the old rule flipped the whole UI to the
+				// light theme on a bright picture (white plates over a white
+				// wallpaper), which is exactly what hid the text. The frost now
+				// thickens instead (see `density` below), so a light picture still
+				// shows through a dark pane. An explicit light/dark colour mode wins.
+				if (!forcedMode && autoInvert) forcedMode = "dark";
 				const appliedMode = forcedMode || mode;
 
 				// ---- Appearance transition -----------------------------------------
@@ -713,7 +703,12 @@
 								// put white text on white glass; feeding it the scheme alone puts dark
 								// text on a dark wallpaper at veil 0.
 								const decided = decideInk(backdrop, display.tint, display.veil, appliedMode === "dark");
-								ink = decided.ink;
+								// The glass is dark on purpose. On a dark wallpaper that already
+								// means light ink; on a bright one the old code swapped to a light
+								// pane with dark text, i.e. white plates over the picture. Keep the
+								// light ink here and let the loop below thicken the pane until it
+								// reads — same dark glass, just more of it.
+								ink = appliedMode === "dark" && value.ink !== "dark" && value.ink !== "light" ? "light" : decided.ink;
 								veil = decided.veil;
 							} else {
 								// No sample yet: fall back to the painted scheme so the pair is at least
@@ -743,21 +738,49 @@
 							const lo = Math.min(under, lit);
 							return (hi + 0.05) / (lo + 0.05);
 						};
+						// The decided ink wins unless it cannot be made to read at all. The
+						// glass is dark on purpose, so swapping to light plates on a bright
+						// wallpaper is the look the user just rejected: try the preferred ink
+						// first with a thicker veil, then with a denser plate, and only hand
+						// the job to the other ink when even that cannot reach AA.
+						const prefer = ink;
+						// A pinned ink is the user's call, never the loop's.
+						const pinned = value.ink === "dark" || value.ink === "light";
 						let bestRatio = -1;
-						for (const name of [ink, ink === "dark" ? "light" : "dark"]) {
+						let density = 0;
+						for (const name of pinned ? [prefer] : [prefer, prefer === "dark" ? "light" : "dark"]) {
+							const lit = name === "dark" ? relativeLum(12, 14, 20) : relativeLum(246, 248, 252);
+							let best = -1;
+							let bestVeil = veil;
 							let probe = veil;
 							for (let step = 0; step <= 20; step += 1) {
 								const ratio = ratioAt(probe, name);
-								if (ratio >= 4.5 || step === 20) {
-									if (ratio > bestRatio) { bestRatio = ratio; ink = name; veil = probe; }
-									if (ratio >= 4.5) break;
-								}
+								if (ratio > best) { best = ratio; bestVeil = probe; }
+								if (ratio >= 4.5 || step === 20) break;
 								probe = Math.min(1, probe + 0.05);
 							}
-							if (bestRatio >= 4.5) break;
+							// The token frost curve stops at ~0.52 alpha, so on a bright picture
+							// even a full veil leaves a mid-grey pane under light text (about
+							// 2:1). `density` lifts the glass and plate alphas themselves, just
+							// far enough for the pair to clear AA — the dark glass stays dark,
+							// it only gets thicker.
+							let dens = 0;
+							if (best < 4.5 && Math.abs(glassLum - sampleLum) > 0.001) {
+								const need = name === "dark" ? 4.5 * (lit + 0.05) - 0.05 : (lit + 0.05) / 4.5 - 0.05;
+								dens = Math.max(0, Math.min(0.85, (need - sampleLum) / (glassLum - sampleLum)));
+								if (dens > 0) {
+									const a = Math.max(alphaAt(bestVeil), dens);
+									const under = a * glassLum + (1 - a) * sampleLum;
+									const hi = Math.max(under, lit);
+									const lo = Math.min(under, lit);
+									best = (hi + 0.05) / (lo + 0.05);
+								}
+							}
+							if (best > bestRatio) { bestRatio = best; ink = name; veil = bestVeil; density = dens; }
+							if (best >= 4.5) break;
 						}
 						if (ink === "dark" || ink === "light") document.documentElement.dataset.lgInk = ink;
-						const next = glassTokens(display.tint, veil, ink, { force: appliedMode, base: display.base });
+						const next = glassTokens(display.tint, veil, ink, { force: appliedMode, base: display.base, density });
 						const signature = JSON.stringify(next);
 						if (appliedRef.current && appliedRef.current.signature === signature) return;
 						appliedRef.current?.dispose?.();
@@ -766,7 +789,7 @@
 						// What the bubble element actually paints, not just the token:
 						// a stale token is invisible while a hard-coded plate is not.
 						const bubbleCss = () => { try { const node = document.querySelector(".bubble, [class*=\"bubble\"]"); if (!node) return "none"; const s = getComputedStyle(node); return String(node.className).slice(0, 40) + " " + s.backgroundColor + "/" + s.color; } catch (error) { return "err"; } };
-						webLog(`contrast ink=${ink} veil=${veil.toFixed(2)} ratio=${bestRatio.toFixed(2)} lum=${sampleLum.toFixed(3)} glass=${appliedMode} src=${covered ? "covered" : inkSourceRef.current || "none"}`);
+						webLog(`contrast ink=${ink} veil=${veil.toFixed(2)} ratio=${bestRatio.toFixed(2)} lum=${sampleLum.toFixed(3)} glass=${appliedMode} dens=${density.toFixed(2)} src=${covered ? "covered" : inkSourceRef.current || "none"}`);
 						webLog(`palette ink=${ink} scheme=${appliedMode} card=${readToken("--dsw-alias-card-fill")} layer2=${readToken("--dsw-alias-bg-layer-2")} overlay=${readToken("--dsw-alias-bg-overlay")} bubble=${readToken("--dsw-specific-bubble")} menu=${readToken("--dsw-menu-surface-fill")} bubbleCss=${bubbleCss()}`);
 					} catch (error) {
 						reportClientError(`overrideTokens: ${String(error?.stack ?? error)}`);

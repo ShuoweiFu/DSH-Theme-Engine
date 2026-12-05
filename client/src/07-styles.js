@@ -271,51 +271,13 @@ html[data-lg-mode="dark"] div[data-composer-card] {
 }
 
 /*
- * Sidebar frost. The sidebar paints --dsw-specific-sidebar-fill, and DSH gives
- * it no backdrop filter of its own, so the wallpaper stayed razor sharp behind
- * the nav labels and the pane read as "text floating on the desktop" rather
- * than frosted glass. The class carries a CSS-module hash (mP3x-q_sidebarCol),
- * so match on the suffix; the inset hairline keeps the pane edge legible over
- * a busy wallpaper.
+ * No sidebar frost. The pane used to blur its backdrop and carry a milky
+ * floor of its own (--lg-sidebar-fill). Both are gone: a frosted pane hides
+ * the wallpaper it is supposed to sit on, and the fill also fogged the
+ * whole window while the shell shared the token. The sidebar now paints
+ * only the app's own bare-glass fill, and the wallpaper stays sharp behind
+ * the nav labels.
  */
-html[data-lg-enabled="on"][data-lg-module="wallpaper"] [class*="_sidebarCol"] {
-	/* Wallpaper module only: the liquid-glass module keeps the plain token
-	   fill so the shader stays readable through the pane. */
-	/* The pane carries the milky floor itself. The shell token stays at
-	   bare-glass level because the frame and titlebar strip share it. */
-	background-color: var(--lg-sidebar-fill, rgba(255, 255, 255, 0.14)) !important;
-	box-shadow:
-		inset 0 1px 0 rgba(255, 255, 255, 0.3),
-		inset -0.5px 0 0 rgba(255, 255, 255, 0.12);
-	/* Anchor for the frost pseudo below; a plain static pane cannot hold an
-	   absolutely positioned child. */
-	position: relative;
-}
-
-/*
- * The frost must NOT be a backdrop-filter on the pane itself. On Windows DSH
- * renders the window frameless ([data-windows-titlebar]) and pins the sidebar
- * toggle with position: fixed at left:12px, top: 6px, i.e. in the titlebar
- * strip. A backdrop-filter (like filter/transform) makes the element a
- * containing block for fixed descendants, so the toggle lost the viewport as
- * its anchor, dropped by the sidebar's 40px offset into the logo row and sat
- * right on top of the brand mark. A pseudo element blurs the same backdrop
- * without becoming the containing block of the pane's children.
- */
-html[data-lg-enabled="on"][data-lg-module="wallpaper"] [class*="_sidebarCol"]::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	pointer-events: none;
-	-webkit-backdrop-filter: blur(24px) saturate(1.32);
-	backdrop-filter: blur(24px) saturate(1.32);
-}
-
-html[data-lg-enabled="on"][data-lg-module="wallpaper"][data-lg-mode="dark"] [class*="_sidebarCol"] {
-	box-shadow:
-		inset 0 1px 0 rgba(255, 255, 255, 0.1),
-		inset -0.5px 0 0 rgba(255, 255, 255, 0.06);
-}
 
 /*
  * The insertion caret is the one thing the frosted composer still breaks.

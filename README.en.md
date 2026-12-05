@@ -17,7 +17,7 @@
 
 [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/shuoweifu/dsh-theme-engine)
 
-Version **v.26.12.05.203600** · Apache-2.0 · DSH Desktop on Windows only
+Version **v.26.12.05.205000** · Apache-2.0 · DSH Desktop on Windows only
 
 </div>
 

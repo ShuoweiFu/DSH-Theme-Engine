@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.05.203619";
+		const CLIENT_BUILD = "v.26.12.05.204846";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -413,8 +413,8 @@
 			modeHint_custom: "从下方颜色生成整套玻璃底色。",
 			modeHint_intelligent: "从当前壁纸主色生成玻璃底色。",
 			modeCustomColor: "玻璃主色",
-			modeAutoInvert: "按壁纸自动深浅",
-			modeAutoInvertHint: "跟随壁纸亮度整界面切换：偏暗转深色（深玻璃 + 浅字 + 深卡片），偏亮转浅色。中间亮度带保持当前模式，不会来回跳。",
+			modeAutoInvert: "始终使用深色玻璃",
+			modeAutoInvertHint: "壁纸再亮也保持深色玻璃：深色底、浅色字、深色卡片。霜层只按文字是否清楚自动加厚，不会为了变亮把卡片刷成白底。关闭则跟随 DSH 主题。",
 			browserRoots: "磁盘",
 			browserUp: "上一级",
 			browserEmpty: "这里没有可用的媒体文件。",
@@ -685,8 +685,8 @@
 			modeHint_custom: "Build the glass palette from the colour below.",
 			modeHint_intelligent: "Buid the glass palette from the current wallpaper's dominant colour.",
 			modeCustomColor: "Glass colour",
-			modeAutoInvert: "Auto light / dark",
-			modeAutoInvertHint: "Follows the wallpaper: dark wallpapers switch the whole UI to dark (dark glass, light text, dark cards), bright ones switch to light. A dead band around the middle keeps it from flickering.",
+			modeAutoInvert: "Always dark glass",
+			modeAutoInvertHint: "Keeps the dark glass on a bright wallpaper too — dark plates, light text — and thickens the frost only as far as the text needs to stay legible, instead of painting white cards. Off follows the DSH theme.",
 			browserRoots: "Drives",
 			browserUp: "Up",
 			browserEmpty: "No usable media file here.",
@@ -1036,6 +1036,13 @@
 			const lift = 0.02 + 0.05 * v;
 			const tintLift = 0.9 + 0.2 * t;
 			const force = options.force === "light" || options.force === "dark" ? options.force : "";
+			// The frost curve tops out near 0.52 alpha, which is glass enough on a
+			// dark picture but washes out on a bright one: white text then sits on a
+			// mid-grey pane (~2:1). `density` is a floor on every glass and plate
+			// alpha — same dark glass, just enough of it to stay readable — and the
+			// caller derives it from the composite that will actually be painted.
+			const dens = Math.min(0.85, Math.max(0, Number(options.density) || 0));
+			const denser = (value, cap = 0.96) => Math.max(value, Math.min(cap, dens));
 			const accent = hexRgb(options.base);
 			const lightRgb = accent ? mixRgb(accent, [255, 255, 255], 0.68) : [255, 255, 255];
 			const lightLayerRgb = accent ? mixRgb(accent, [252, 253, 255], 0.56) : [252, 253, 255];
@@ -1044,34 +1051,34 @@
 			const darkLayerRgb = accent ? mixRgb(accent, [20, 25, 35], 0.55) : [20, 25, 35];
 			const darkOverlayRgb = accent ? mixRgb(accent, [18, 22, 31], 0.6) : [18, 22, 31];
 			const light = {
-				"--dsw-alias-bg-base": rgba(lightRgb, base * tintLift),
-				"--dsw-alias-bg-layer-1": rgba(lightRgb, (base + lift) * tintLift),
-				"--dsw-alias-bg-layer-2": rgba(lightLayerRgb, (base + lift * 2.4) * tintLift),
+				"--dsw-alias-bg-base": rgba(lightRgb, denser(base * tintLift)),
+				"--dsw-alias-bg-layer-1": rgba(lightRgb, denser((base + lift) * tintLift)),
+				"--dsw-alias-bg-layer-2": rgba(lightLayerRgb, denser((base + lift * 2.4) * tintLift)),
 				// The composer, menus and popovers paint with bg-overlay. It used to be
 				// pinned at 0.5 white regardless of veil, so at "bare glass" the input
 				// box stayed a solid white slab while every other surface dropped to
 				// 0.02 — that white slab is what swallowed white placeholder text.
 				// Overlay now rides the same frost curve (0.06 → 0.92) so it can only be
 				// as dense as the rest of the glass.
-				"--dsw-alias-bg-overlay": rgba(lightOverlayRgb, 0.06 + 0.86 * v),
+				"--dsw-alias-bg-overlay": rgba(lightOverlayRgb, denser(0.06 + 0.86 * v, 0.97)),
 				// The shell also paints --dsw-specific-sidebar-fill: in Windows
 				// titlebar mode the app frame and its drag strip both use it, so a
 				// milky value there washes the entire window — a fog over the
 				// wallpaper. Keep the shell token at bare-glass level and give the
-				// real sidebar pane its own milky floor (--lg-sidebar-fill, applied
-				// by 07-styles.js), so only the pane is frosted.
-				"--dsw-specific-sidebar-fill": rgba(lightRgb, (0.02 + 0.38 * v) * tintLift),
-				"--lg-sidebar-fill": rgba(lightRgb, (0.12 + 0.5 * v) * tintLift),
+				// real sidebar pane its own milky floor (--lg-sidebar-fill). That frost
+				// is gone now; the token is kept only for the diagnostic snapshot.
+				"--dsw-specific-sidebar-fill": rgba(lightRgb, denser((0.02 + 0.38 * v) * tintLift, 0.9)),
+				"--lg-sidebar-fill": rgba(lightRgb, denser((0.12 + 0.5 * v) * tintLift, 0.94)),
 				"--dsw-alias-border-l1": "rgba(20,24,32,0.1)",
 				"--dsw-alias-border-l2": "rgba(20,24,32,0.16)"
 			};
 			const dark = {
-				"--dsw-alias-bg-base": rgba(darkRgb, (base + 0.03) * tintLift),
-				"--dsw-alias-bg-layer-1": rgba(darkRgb, (base + lift + 0.03) * tintLift),
-				"--dsw-alias-bg-layer-2": rgba(darkLayerRgb, (base + lift * 2.4 + 0.03) * tintLift),
-				"--dsw-alias-bg-overlay": rgba(darkOverlayRgb, 0.1 + 0.85 * v),
-				"--dsw-specific-sidebar-fill": rgba(darkRgb, (0.02 + 0.38 * v + 0.03) * tintLift),
-				"--lg-sidebar-fill": rgba(darkRgb, (0.16 + 0.5 * v) * tintLift),
+				"--dsw-alias-bg-base": rgba(darkRgb, denser((base + 0.03) * tintLift)),
+				"--dsw-alias-bg-layer-1": rgba(darkRgb, denser((base + lift + 0.03) * tintLift)),
+				"--dsw-alias-bg-layer-2": rgba(darkLayerRgb, denser((base + lift * 2.4 + 0.03) * tintLift)),
+				"--dsw-alias-bg-overlay": rgba(darkOverlayRgb, denser(0.1 + 0.85 * v, 0.97)),
+				"--dsw-specific-sidebar-fill": rgba(darkRgb, denser((0.02 + 0.38 * v + 0.03) * tintLift, 0.9)),
+				"--lg-sidebar-fill": rgba(darkRgb, denser((0.16 + 0.5 * v) * tintLift, 0.94)),
 				"--dsw-alias-border-l1": "rgba(255,255,255,0.1)",
 				"--dsw-alias-border-l2": "rgba(255,255,255,0.16)"
 			};
@@ -1098,9 +1105,11 @@
 				// wears white text, whichever scheme the app itself is in. Without
 				// this, forcing dark glass over a light app left white text on the
 				// app's own light cards (user message bubbles, menus, tool cards).
+				// A plate over a bright picture needs the same floor as the glass.
+				const plateA = (value, cap = 0.95) => Number(denser(value, cap).toFixed(3));
 				const plates = ink === "dark"
-					? { layer3: "rgba(255,255,255,0.72)", card: "rgba(255,255,255,0.62)", hover: "rgba(255,255,255,0.74)", tile: "rgba(255,255,255,0.5)", menu: "rgba(248,249,250,0.94)", bar1: "rgba(229,229,229,0.9)", bar2: "rgb(229,229,229)" }
-					: { layer3: "rgba(53,54,56,0.72)", card: "rgba(33,33,35,0.62)", hover: "rgba(41,41,41,0.74)", tile: "rgba(255,255,255,0.05)", menu: "rgba(48,49,54,0.94)", bar1: "rgba(60,60,61,0.9)", bar2: "rgb(84,85,87)" };
+					? { layer3: `rgba(255,255,255,${plateA(0.72)})`, card: `rgba(255,255,255,${plateA(0.62)})`, hover: `rgba(255,255,255,${plateA(0.74)})`, tile: "rgba(255,255,255,0.5)", menu: `rgba(248,249,250,${plateA(0.94)})`, bar1: "rgba(229,229,229,0.9)", bar2: "rgb(229,229,229)" }
+					: { layer3: `rgba(53,54,56,${plateA(0.72)})`, card: `rgba(33,33,35,${plateA(0.62)})`, hover: `rgba(41,41,41,${plateA(0.74)})`, tile: "rgba(255,255,255,0.05)", menu: `rgba(48,49,54,${plateA(0.94)})`, bar1: "rgba(60,60,61,0.9)", bar2: "rgb(84,85,87)" };
 				out["--dsw-alias-bg-layer-3"] = { light: plates.layer3, dark: plates.layer3 };
 				out["--dsw-alias-card-fill"] = { light: plates.card, dark: plates.card };
 				out["--dsw-alias-card-fill-hover"] = { light: plates.hover, dark: plates.hover };
@@ -1990,51 +1999,13 @@ html[data-lg-mode="dark"] div[data-composer-card] {
 }
 
 /*
- * Sidebar frost. The sidebar paints --dsw-specific-sidebar-fill, and DSH gives
- * it no backdrop filter of its own, so the wallpaper stayed razor sharp behind
- * the nav labels and the pane read as "text floating on the desktop" rather
- * than frosted glass. The class carries a CSS-module hash (mP3x-q_sidebarCol),
- * so match on the suffix; the inset hairline keeps the pane edge legible over
- * a busy wallpaper.
+ * No sidebar frost. The pane used to blur its backdrop and carry a milky
+ * floor of its own (--lg-sidebar-fill). Both are gone: a frosted pane hides
+ * the wallpaper it is supposed to sit on, and the fill also fogged the
+ * whole window while the shell shared the token. The sidebar now paints
+ * only the app's own bare-glass fill, and the wallpaper stays sharp behind
+ * the nav labels.
  */
-html[data-lg-enabled="on"][data-lg-module="wallpaper"] [class*="_sidebarCol"] {
-	/* Wallpaper module only: the liquid-glass module keeps the plain token
-	   fill so the shader stays readable through the pane. */
-	/* The pane carries the milky floor itself. The shell token stays at
-	   bare-glass level because the frame and titlebar strip share it. */
-	background-color: var(--lg-sidebar-fill, rgba(255, 255, 255, 0.14)) !important;
-	box-shadow:
-		inset 0 1px 0 rgba(255, 255, 255, 0.3),
-		inset -0.5px 0 0 rgba(255, 255, 255, 0.12);
-	/* Anchor for the frost pseudo below; a plain static pane cannot hold an
-	   absolutely positioned child. */
-	position: relative;
-}
-
-/*
- * The frost must NOT be a backdrop-filter on the pane itself. On Windows DSH
- * renders the window frameless ([data-windows-titlebar]) and pins the sidebar
- * toggle with position: fixed at left:12px, top: 6px, i.e. in the titlebar
- * strip. A backdrop-filter (like filter/transform) makes the element a
- * containing block for fixed descendants, so the toggle lost the viewport as
- * its anchor, dropped by the sidebar's 40px offset into the logo row and sat
- * right on top of the brand mark. A pseudo element blurs the same backdrop
- * without becoming the containing block of the pane's children.
- */
-html[data-lg-enabled="on"][data-lg-module="wallpaper"] [class*="_sidebarCol"]::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	pointer-events: none;
-	-webkit-backdrop-filter: blur(24px) saturate(1.32);
-	backdrop-filter: blur(24px) saturate(1.32);
-}
-
-html[data-lg-enabled="on"][data-lg-module="wallpaper"][data-lg-mode="dark"] [class*="_sidebarCol"] {
-	box-shadow:
-		inset 0 1px 0 rgba(255, 255, 255, 0.1),
-		inset -0.5px 0 0 rgba(255, 255, 255, 0.06);
-}
 
 /*
  * The insertion caret is the one thing the frosted composer still breaks.
@@ -5716,27 +5687,17 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				// Colour modes (tasks 12-15): force light / dark, colour the glass from a
 				// custom hex, or follow the wallpaper's own dominant colour. "auto" is the
 				// system theme plus the optional auto-invert rule.
-				const schemeRef = useRef("");
 				const colorMode = value.colorMode || "auto";
 				const autoInvert = value.autoInvert !== false;
 				const glassBase = colorMode === "custom" ? value.customColor : colorMode === "intelligent" ? intelColor : "";
 				let forcedMode = colorMode === "light" ? "light" : colorMode === "dark" ? "dark" : "";
-				if (!forcedMode && autoInvert) {
-					let lum = null;
-					if (colorMode === "intelligent" && intelColor) lum = hexLuminance(intelColor);
-					else if (colorMode === "auto" && inkInfo) lum = inkInfo.content ?? inkInfo.lum;
-					if (lum != null) {
-						// Bright wallpaper -> light glass, dark wallpaper -> dark glass.
-						// 0.46 / 0.54 is hysteresis, not a dead band: a wallpaper hovering
-						// around the middle keeps the scheme it already had instead of
-						// flickering the whole UI each time a frame comes back brighter.
-						const previous = schemeRef.current || (mode === "dark" ? "dark" : "light");
-						if (lum >= 0.54) schemeRef.current = "light";
-						else if (lum <= 0.46) schemeRef.current = "dark";
-						else schemeRef.current = previous;
-						forcedMode = schemeRef.current;
-					}
-				}
+				// The glass stays dark whatever sits behind it, and a bright
+				// wallpaper is no exception: the old rule flipped the whole UI to the
+				// light theme on a bright picture (white plates over a white
+				// wallpaper), which is exactly what hid the text. The frost now
+				// thickens instead (see `density` below), so a light picture still
+				// shows through a dark pane. An explicit light/dark colour mode wins.
+				if (!forcedMode && autoInvert) forcedMode = "dark";
 				const appliedMode = forcedMode || mode;
 
 				// ---- Appearance transition -----------------------------------------
@@ -6126,7 +6087,12 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 								// put white text on white glass; feeding it the scheme alone puts dark
 								// text on a dark wallpaper at veil 0.
 								const decided = decideInk(backdrop, display.tint, display.veil, appliedMode === "dark");
-								ink = decided.ink;
+								// The glass is dark on purpose. On a dark wallpaper that already
+								// means light ink; on a bright one the old code swapped to a light
+								// pane with dark text, i.e. white plates over the picture. Keep the
+								// light ink here and let the loop below thicken the pane until it
+								// reads — same dark glass, just more of it.
+								ink = appliedMode === "dark" && value.ink !== "dark" && value.ink !== "light" ? "light" : decided.ink;
 								veil = decided.veil;
 							} else {
 								// No sample yet: fall back to the painted scheme so the pair is at least
@@ -6156,21 +6122,49 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 							const lo = Math.min(under, lit);
 							return (hi + 0.05) / (lo + 0.05);
 						};
+						// The decided ink wins unless it cannot be made to read at all. The
+						// glass is dark on purpose, so swapping to light plates on a bright
+						// wallpaper is the look the user just rejected: try the preferred ink
+						// first with a thicker veil, then with a denser plate, and only hand
+						// the job to the other ink when even that cannot reach AA.
+						const prefer = ink;
+						// A pinned ink is the user's call, never the loop's.
+						const pinned = value.ink === "dark" || value.ink === "light";
 						let bestRatio = -1;
-						for (const name of [ink, ink === "dark" ? "light" : "dark"]) {
+						let density = 0;
+						for (const name of pinned ? [prefer] : [prefer, prefer === "dark" ? "light" : "dark"]) {
+							const lit = name === "dark" ? relativeLum(12, 14, 20) : relativeLum(246, 248, 252);
+							let best = -1;
+							let bestVeil = veil;
 							let probe = veil;
 							for (let step = 0; step <= 20; step += 1) {
 								const ratio = ratioAt(probe, name);
-								if (ratio >= 4.5 || step === 20) {
-									if (ratio > bestRatio) { bestRatio = ratio; ink = name; veil = probe; }
-									if (ratio >= 4.5) break;
-								}
+								if (ratio > best) { best = ratio; bestVeil = probe; }
+								if (ratio >= 4.5 || step === 20) break;
 								probe = Math.min(1, probe + 0.05);
 							}
-							if (bestRatio >= 4.5) break;
+							// The token frost curve stops at ~0.52 alpha, so on a bright picture
+							// even a full veil leaves a mid-grey pane under light text (about
+							// 2:1). `density` lifts the glass and plate alphas themselves, just
+							// far enough for the pair to clear AA — the dark glass stays dark,
+							// it only gets thicker.
+							let dens = 0;
+							if (best < 4.5 && Math.abs(glassLum - sampleLum) > 0.001) {
+								const need = name === "dark" ? 4.5 * (lit + 0.05) - 0.05 : (lit + 0.05) / 4.5 - 0.05;
+								dens = Math.max(0, Math.min(0.85, (need - sampleLum) / (glassLum - sampleLum)));
+								if (dens > 0) {
+									const a = Math.max(alphaAt(bestVeil), dens);
+									const under = a * glassLum + (1 - a) * sampleLum;
+									const hi = Math.max(under, lit);
+									const lo = Math.min(under, lit);
+									best = (hi + 0.05) / (lo + 0.05);
+								}
+							}
+							if (best > bestRatio) { bestRatio = best; ink = name; veil = bestVeil; density = dens; }
+							if (best >= 4.5) break;
 						}
 						if (ink === "dark" || ink === "light") document.documentElement.dataset.lgInk = ink;
-						const next = glassTokens(display.tint, veil, ink, { force: appliedMode, base: display.base });
+						const next = glassTokens(display.tint, veil, ink, { force: appliedMode, base: display.base, density });
 						const signature = JSON.stringify(next);
 						if (appliedRef.current && appliedRef.current.signature === signature) return;
 						appliedRef.current?.dispose?.();
@@ -6179,7 +6173,7 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						// What the bubble element actually paints, not just the token:
 						// a stale token is invisible while a hard-coded plate is not.
 						const bubbleCss = () => { try { const node = document.querySelector(".bubble, [class*=\"bubble\"]"); if (!node) return "none"; const s = getComputedStyle(node); return String(node.className).slice(0, 40) + " " + s.backgroundColor + "/" + s.color; } catch (error) { return "err"; } };
-						webLog(`contrast ink=${ink} veil=${veil.toFixed(2)} ratio=${bestRatio.toFixed(2)} lum=${sampleLum.toFixed(3)} glass=${appliedMode} src=${covered ? "covered" : inkSourceRef.current || "none"}`);
+						webLog(`contrast ink=${ink} veil=${veil.toFixed(2)} ratio=${bestRatio.toFixed(2)} lum=${sampleLum.toFixed(3)} glass=${appliedMode} dens=${density.toFixed(2)} src=${covered ? "covered" : inkSourceRef.current || "none"}`);
 						webLog(`palette ink=${ink} scheme=${appliedMode} card=${readToken("--dsw-alias-card-fill")} layer2=${readToken("--dsw-alias-bg-layer-2")} overlay=${readToken("--dsw-alias-bg-overlay")} bubble=${readToken("--dsw-specific-bubble")} menu=${readToken("--dsw-menu-surface-fill")} bubbleCss=${bubbleCss()}`);
 					} catch (error) {
 						reportClientError(`overrideTokens: ${String(error?.stack ?? error)}`);

@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.05.211522";
+		const CLIENT_BUILD = "v.26.12.05.212119";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -5663,6 +5663,10 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				// repaint the whole transcript once per poll (the flicker). Only a
 				// sample that could change the decision is allowed through.
 				const [inkInfo, setInkInfo] = useState(null);
+				// Which scheme the wallpaper itself is in. The glass is locked to the opposite
+				// one, so the pane always contrasts with the picture behind it.
+				const [wallMode, setWallMode] = useState("");
+				const wallModeRef = useRef("");
 				const intelColor = useIntelColor();
 				const intelToken = useIntelToken();
 				const inkRef = useRef(null);
@@ -5725,13 +5729,20 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				const autoInvert = value.autoInvert !== false;
 				const glassBase = colorMode === "custom" ? value.customColor : colorMode === "intelligent" ? intelColor : "";
 				let forcedMode = colorMode === "light" ? "light" : colorMode === "dark" ? "dark" : "";
-				// The glass stays dark whatever sits behind it, and a bright
-				// wallpaper is no exception: the old rule flipped the whole UI to the
-				// light theme on a bright picture (white plates over a white
-				// wallpaper), which is exactly what hid the text. The frost now
-				// thickens instead (see `density` below), so a light picture still
-				// shows through a dark pane. An explicit light/dark colour mode wins.
+				// Special case, hard-wired for 音域回响 only: that wallpaper ships its own
+				// light/dark switch, and the glass has to be the opposite of it — a light
+				// picture gets the dark glass, a dark picture gets the light one. It is a
+				// fixed mapping, not an adaptive one: it never reads the desktop capture
+				// and never flips while the window is in front. Every other wallpaper
+				// keeps the plain dark glass. A colour mode picked in the panel still wins.
+				const YUYU_WALLPAPER = "3747222633";
+				const yuyuScheme = value.source === "web" && String(value.weId || "") === YUYU_WALLPAPER;
 				if (!forcedMode && autoInvert) forcedMode = "dark";
+				// Locked, not configurable: 音域回响 runs its own light/dark switch and the
+				// glass is always its opposite. Neither the colour mode, the auto-invert
+				// switch nor the ink override in the panel gets a say — that combination is
+				// what produced white text on a white pill.
+				if (yuyuScheme) forcedMode = wallMode === "light" ? "dark" : "light";
 				const appliedMode = forcedMode || mode;
 
 				// ---- Appearance transition -----------------------------------------
@@ -6106,39 +6117,18 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 							delete document.documentElement.dataset.lgInk;
 							return;
 						}
-						// Manual override wins, always: picking white text on a bright
-						// wallpaper is the user's call, not ours. Only "auto" derives an
-						// ink from the sample.
+						// The ink is locked to the pane, never sampled: a dark pane gets light
+						// text and a light pane gets dark text. Sampling it is what produced
+						// white text on a white pill (the sample said "bright wallpaper" while
+						// the pill under the text was white) and dark text on dark glass. The
+						// wallpaper only chooses the pane; a manual override still wins.
 						let ink = value.ink;
-						let veil = display.veil;
+						const veil = display.veil;
 						const covered = !document.hasFocus();
-						// Another window in front of ours only spoils the sample when the
-						// sample comes from the desktop capture. A web wallpaper's preview is
-						// its own picture, so it stays valid while we are unfocused — worth
-						// keeping, because the 0.82 stand-in now also raises the density and
-						// would thicken the glass every time the window loses focus.
+						// The sample is still reported for the log, but it no longer decides
+						// anything: the pair is fixed by the scheme above.
 						const backdrop = covered && !webBackdropRef.current ? 0.82 : inkInfo ? (inkInfo.content ?? inkInfo.lum) : null;
-						if (ink !== "dark" && ink !== "light") {
-							if (backdrop !== null) {
-								// What the text really sits on is the frost *over* the wallpaper, so the
-								// decision has to see both: the sampled brightness and the glass colour
-								// that is actually painted (appliedMode). Feeding it the wallpaper alone
-								// put white text on white glass; feeding it the scheme alone puts dark
-								// text on a dark wallpaper at veil 0.
-								const decided = decideInk(backdrop, display.tint, display.veil, appliedMode === "dark");
-								// The ink follows what the text actually sits on: a light picture gets
-								// dark text, a dark picture gets light text. For a web wallpaper the
-								// preview image is the vote (it is the picture itself), so this does not
-								// flip around with the desktop capture. The frost is left as thin as the
-								// user set it, so the picture stays sharp.
-								ink = value.ink === "dark" || value.ink === "light" ? value.ink : decided.ink;
-								veil = display.veil;
-							} else {
-								// No sample yet: fall back to the painted scheme so the pair is at least
-								// consistent for the first frame.
-								ink = appliedMode === "dark" ? "light" : "dark";
-							}
-						}
+						if (yuyuScheme || (ink !== "dark" && ink !== "light")) ink = appliedMode === "dark" ? "light" : "dark";
 						// The composer is its own surface: the frosted card reads the overlay
 						// token, which glassTokens() already tints toward the ink in use.
 						// The caret must land on the far side of the ink, and the ink is a
@@ -6172,14 +6162,15 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 							const lo = Math.min(under, lit);
 							return (hi + 0.05) / (lo + 0.05);
 						};
-						// The frost stays exactly as thin as the user set it. Thickening it to buy a
-						// contrast ratio is what filmed the picture over; the ink already flips with
-						// the picture, so the text reads on the wallpaper itself instead of through
-						// a white sheet.
-						const bestRatio = ratioAt(veil, ink);
-						const density = 0;
+						// 音域回响 is the exception to "never thicken the frost": there the theme is
+						// chosen to be the opposite of the picture, so the pane has to actually be
+						// that theme. A 5% film of the opposite colour is still the picture, and the
+						// text disappears on it — the pane is pushed to a solid theme surface instead.
+						const paneVeil = yuyuScheme ? Math.max(veil, 0.9) : veil;
+						const density = yuyuScheme ? 0.8 : 0;
+						const bestRatio = ratioAt(paneVeil, ink);
 						if (ink === "dark" || ink === "light") document.documentElement.dataset.lgInk = ink;
-						const next = glassTokens(display.tint, veil, ink, { force: appliedMode, base: display.base, density });
+						const next = glassTokens(display.tint, paneVeil, ink, { force: appliedMode, base: display.base, density });
 						const signature = JSON.stringify(next);
 						if (appliedRef.current && appliedRef.current.signature === signature) return;
 						appliedRef.current?.dispose?.();
@@ -6188,7 +6179,7 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						// What the bubble element actually paints, not just the token:
 						// a stale token is invisible while a hard-coded plate is not.
 						const bubbleCss = () => { try { const node = document.querySelector(".bubble, [class*=\"bubble\"]"); if (!node) return "none"; const s = getComputedStyle(node); return String(node.className).slice(0, 40) + " " + s.backgroundColor + "/" + s.color; } catch (error) { return "err"; } };
-						webLog(`contrast ink=${ink} veil=${veil.toFixed(2)} ratio=${bestRatio.toFixed(2)} lum=${sampleLum.toFixed(3)} glass=${appliedMode} dens=${density.toFixed(2)} src=${covered ? "covered" : inkSourceRef.current || "none"}`);
+						webLog(`contrast ink=${ink} veil=${paneVeil.toFixed(2)} ratio=${bestRatio.toFixed(2)} lum=${sampleLum.toFixed(3)} glass=${appliedMode} dens=${density.toFixed(2)} src=${covered ? "covered" : inkSourceRef.current || "none"}`);
 						webLog(`palette ink=${ink} scheme=${appliedMode} card=${readToken("--dsw-alias-card-fill")} layer2=${readToken("--dsw-alias-bg-layer-2")} overlay=${readToken("--dsw-alias-bg-overlay")} bubble=${readToken("--dsw-specific-bubble")} menu=${readToken("--dsw-menu-surface-fill")} bubbleCss=${bubbleCss()}`);
 					} catch (error) {
 						reportClientError(`overrideTokens: ${String(error?.stack ?? error)}`);
@@ -6651,6 +6642,35 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					} catch (error) {}
 				}, [webActive, wallpaperPropKey, value.wpProps]);
 
+				// The wallpaper's own scheme decides which pane we paint, and the pane is
+				// the opposite of it. A live web wallpaper is an opaque frame, so its
+				// preview image is the only honest read of the picture; a wallpaper built
+				// around a light/dark switch (音域回响) also exposes that switch as a
+				// boolean property, and the property wins over the preview, which is only
+				// ever a render of the author's default scheme.
+				useEffect(() => {
+					if (!yuyuScheme && (!autoInvert || colorMode !== "auto")) return;
+					const props = (value.wpProps && value.wpProps[wallpaperPropKey]) || {};
+					let next = "";
+					let who = "";
+					for (const key of Object.keys(props)) {
+						const flag = props[key];
+						if (typeof flag === "boolean" && /light|day|bright/i.test(key)) { next = flag ? "light" : "dark"; who = "prop:" + key + "=" + flag; break; }
+					}
+					if (!next) {
+						const lum = inkInfo ? (inkInfo.content ?? inkInfo.lum) : null;
+						if (lum === null || !Number.isFinite(lum)) return;
+						// Hysteresis: the sample moves with the picture, the pane must not.
+						next = lum >= (wallModeRef.current === "light" ? 0.42 : 0.5) ? "light" : "dark";
+						who = "lum:" + lum.toFixed(3) + " + b:" + Number(inkInfo.busy ?? 0).toFixed(3);
+					}
+					if (next === wallModeRef.current) return;
+					wallModeRef.current = next;
+					setWallMode(next);
+					webLog(`wallpaper scheme ${next} (${who}) -> ${next === "light" ? "dark" : "light"} glass`);
+					console.warn(`[lg] wallpaper scheme ${next} via ${who}`);
+				}, [value.wpProps, wallpaperPropKey, inkInfo, autoInvert, colorMode, yuyuScheme]);
+
 				// adoptSurface runs from a message handler created once, so it reads this
 				// ref instead of a possibly stale render value.
 				useEffect(() => {
@@ -6904,6 +6924,12 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 									JSON.stringify({
 										mod: value.module,
 										src: value.source,
+										inkv: value.ink,
+										wm: wallMode || null,
+										auto: value.autoInvert !== false ? 1 : 0,
+										cm: value.colorMode,
+										modes: mode,
+										scheme: appliedMode,
 										weGlass: value.weGlass,
 										veil: value.veil,
 										tint: value.tint,

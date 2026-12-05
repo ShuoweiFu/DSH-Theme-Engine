@@ -367,8 +367,42 @@
 			if (ink === "dark" || ink === "light") {
 				const primary = ink === "dark" ? "rgba(12,14,20,0.95)" : "rgba(246,248,252,0.96)";
 				const secondary = ink === "dark" ? "rgba(12,14,20,0.68)" : "rgba(246,248,252,0.72)";
-				out["--dsw-alias-label-primary"] = { light: primary, dark: primary };
-				out["--dsw-alias-label-secondary"] = { light: secondary, dark: secondary };
+				const both = (value) => ({ light: value, dark: value });
+				// The app keeps a whole family of text tokens. Overriding only primary
+				// and secondary left tertiary/quaternary/caption/dimmed at the app's own
+				// theme values — dark grey on the dark glass, i.e. an unreadable queued
+				// message, a dashed "pending" line, chips and captions nobody can read.
+				// The family moves as one unit, so a new component cannot bring a stray
+				// text token back to the wrong polarity.
+				const family = ink === "dark"
+					? { primary, secondary, tertiary: "rgba(12,14,20,0.62)", quaternary: "rgba(12,14,20,0.48)", caption: "rgba(12,14,20,0.6)", dimmed: "rgba(12,14,20,0.32)", primaryDimmed: "rgba(12,14,20,0.55)", menuIcon: "rgba(12,14,20,0.72)" }
+					: { primary, secondary, tertiary: "rgba(246,248,252,0.64)", quaternary: "rgba(246,248,252,0.5)", caption: "rgba(246,248,252,0.6)", dimmed: "rgba(246,248,252,0.34)", primaryDimmed: "rgba(246,248,252,0.52)", menuIcon: "rgba(246,248,252,0.74)" };
+				out["--dsw-alias-label-primary"] = both(family.primary);
+				out["--dsw-alias-label-secondary"] = both(family.secondary);
+				out["--dsw-alias-label-tertiary"] = both(family.tertiary);
+				out["--dsw-alias-label-quaternary"] = both(family.quaternary);
+				out["--dsw-alias-label-caption"] = both(family.caption);
+				out["--dsw-alias-label-dimmed"] = both(family.dimmed);
+				out["--dsw-alias-label-primary-dimmed"] = both(family.primaryDimmed);
+				out["--dsw-alias-menu-icon"] = both(family.menuIcon);
+				// "Inverted" is the text colour for a contrast-filled plate, and those
+				// plates follow the ink too (dark plate under light ink), so inverted
+				// tracks the primary text instead of staying the app's white.
+				out["--dsw-alias-label-primary-inverted"] = both(family.primary);
+				out["--dsw-alias-label-primary-foreground"] = both(family.primary);
+				// The settings dialog marks its current page with this pill, and it is
+				// painted from the app's own light token (#ebeef2) while our text went
+				// white — white on near-white. Give the pill the ink's polarity.
+				const navActive = ink === "dark" ? "rgba(12,14,20,0.07)" : "rgba(255,255,255,0.16)";
+				const navAccent = ink === "dark" ? "rgba(12,14,20,0.06)" : "rgba(255,255,255,0.1)";
+				out["--dsw-specific-sidebar-nav-item-active"] = both(navActive);
+				out["--dsw-specific-sidebar-nav-item-active-accent"] = both(navAccent);
+				// Small chips and tags paint --dsw-alias-fill-tsp-*: light plates in the
+				// app's light theme, which vanish or glare against the dark glass.
+				const chip = ink === "dark" ? "rgba(12,14,20,0.06)" : "rgba(255,255,255,0.1)";
+				out["--dsw-alias-fill-tsp-primary"] = both(chip);
+				out["--dsw-alias-fill-tsp-secondary"] = both(chip);
+				out["--dsw-alias-fill-tsp-tertiary"] = both(chip);
 				// Code blocks and inline code carry their own opaque surface, so they
 				// cannot ride the glass: with light ink they need a dark plate. The text
 				// on that plate is a fixed grey in 07-styles.js, not label-primary.

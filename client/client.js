@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.05.204953";
+		const CLIENT_BUILD = "v.26.12.05.210134";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -1089,8 +1089,42 @@
 			if (ink === "dark" || ink === "light") {
 				const primary = ink === "dark" ? "rgba(12,14,20,0.95)" : "rgba(246,248,252,0.96)";
 				const secondary = ink === "dark" ? "rgba(12,14,20,0.68)" : "rgba(246,248,252,0.72)";
-				out["--dsw-alias-label-primary"] = { light: primary, dark: primary };
-				out["--dsw-alias-label-secondary"] = { light: secondary, dark: secondary };
+				const both = (value) => ({ light: value, dark: value });
+				// The app keeps a whole family of text tokens. Overriding only primary
+				// and secondary left tertiary/quaternary/caption/dimmed at the app's own
+				// theme values — dark grey on the dark glass, i.e. an unreadable queued
+				// message, a dashed "pending" line, chips and captions nobody can read.
+				// The family moves as one unit, so a new component cannot bring a stray
+				// text token back to the wrong polarity.
+				const family = ink === "dark"
+					? { primary, secondary, tertiary: "rgba(12,14,20,0.62)", quaternary: "rgba(12,14,20,0.48)", caption: "rgba(12,14,20,0.6)", dimmed: "rgba(12,14,20,0.32)", primaryDimmed: "rgba(12,14,20,0.55)", menuIcon: "rgba(12,14,20,0.72)" }
+					: { primary, secondary, tertiary: "rgba(246,248,252,0.64)", quaternary: "rgba(246,248,252,0.5)", caption: "rgba(246,248,252,0.6)", dimmed: "rgba(246,248,252,0.34)", primaryDimmed: "rgba(246,248,252,0.52)", menuIcon: "rgba(246,248,252,0.74)" };
+				out["--dsw-alias-label-primary"] = both(family.primary);
+				out["--dsw-alias-label-secondary"] = both(family.secondary);
+				out["--dsw-alias-label-tertiary"] = both(family.tertiary);
+				out["--dsw-alias-label-quaternary"] = both(family.quaternary);
+				out["--dsw-alias-label-caption"] = both(family.caption);
+				out["--dsw-alias-label-dimmed"] = both(family.dimmed);
+				out["--dsw-alias-label-primary-dimmed"] = both(family.primaryDimmed);
+				out["--dsw-alias-menu-icon"] = both(family.menuIcon);
+				// "Inverted" is the text colour for a contrast-filled plate, and those
+				// plates follow the ink too (dark plate under light ink), so inverted
+				// tracks the primary text instead of staying the app's white.
+				out["--dsw-alias-label-primary-inverted"] = both(family.primary);
+				out["--dsw-alias-label-primary-foreground"] = both(family.primary);
+				// The settings dialog marks its current page with this pill, and it is
+				// painted from the app's own light token (#ebeef2) while our text went
+				// white — white on near-white. Give the pill the ink's polarity.
+				const navActive = ink === "dark" ? "rgba(12,14,20,0.07)" : "rgba(255,255,255,0.16)";
+				const navAccent = ink === "dark" ? "rgba(12,14,20,0.06)" : "rgba(255,255,255,0.1)";
+				out["--dsw-specific-sidebar-nav-item-active"] = both(navActive);
+				out["--dsw-specific-sidebar-nav-item-active-accent"] = both(navAccent);
+				// Small chips and tags paint --dsw-alias-fill-tsp-*: light plates in the
+				// app's light theme, which vanish or glare against the dark glass.
+				const chip = ink === "dark" ? "rgba(12,14,20,0.06)" : "rgba(255,255,255,0.1)";
+				out["--dsw-alias-fill-tsp-primary"] = both(chip);
+				out["--dsw-alias-fill-tsp-secondary"] = both(chip);
+				out["--dsw-alias-fill-tsp-tertiary"] = both(chip);
 				// Code blocks and inline code carry their own opaque surface, so they
 				// cannot ride the glass: with light ink they need a dark plate. The text
 				// on that plate is a fixed grey in 07-styles.js, not label-primary.
@@ -6092,12 +6126,13 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 								// put white text on white glass; feeding it the scheme alone puts dark
 								// text on a dark wallpaper at veil 0.
 								const decided = decideInk(backdrop, display.tint, display.veil, appliedMode === "dark");
-								// The glass is dark on purpose. On a dark wallpaper that already
-								// means light ink; on a bright one the old code swapped to a light
-								// pane with dark text, i.e. white plates over the picture. Keep the
-								// light ink here and let the loop below thicken the pane until it
-								// reads — same dark glass, just more of it.
-								ink = appliedMode === "dark" && value.ink !== "dark" && value.ink !== "light" ? "light" : decided.ink;
+								// The ink follows the theme mode, full stop: light glass gets dark
+								// text, dark glass gets light text. Sampling the picture only decides
+								// how thick the pane has to be, never which way the text goes — an
+								// auto-flip is what put white text on a light pane and dark text on a
+								// dark one within the same minute.
+								ink = appliedMode === "dark" ? "light" : "dark";
+								if (value.ink === "dark" || value.ink === "light") ink = value.ink;
 								veil = decided.veil;
 							} else {
 								// No sample yet: fall back to the painted scheme so the pair is at least
@@ -6119,9 +6154,20 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						const glassLum = appliedMode === "dark" ? relativeLum(9, 11, 16) : relativeLum(255, 255, 255);
 						const sampleLum = backdrop === null ? glassLum : backdrop;
 						const alphaAt = (v) => Math.min(1, (0.02 + 0.45 * v) * (0.9 + 0.2 * display.tint));
+						// Alpha compositing happens in sRGB channels, not in luminance. Mixing the
+						// luminances claimed that a 13% white pane over a dark picture landed near
+						// mid-grey (4.5:1 for dark text) while the browser actually painted #484a4c
+						// (~2:1). Convert the sample luminance back to an sRGB grey, blend the pane
+						// in that space and judge the grey that really shows up.
+						const greyFromLum = (y) => 255 * (y <= 0.0031308 ? y * 12.92 : 1.055 * Math.pow(y, 1 / 2.4) - 0.055);
+						const glassGrey = appliedMode === "dark" ? 11 : 253;
+						const sampleGrey = greyFromLum(sampleLum);
+						const underAt = (a) => {
+							const mixed = a * glassGrey + (1 - a) * sampleGrey;
+							return relativeLum(mixed, mixed, mixed);
+						};
 						const ratioAt = (v, name) => {
-							const a = alphaAt(v);
-							const under = a * glassLum + (1 - a) * sampleLum;
+							const under = underAt(alphaAt(v));
 							const lit = name === "dark" ? relativeLum(12, 14, 20) : relativeLum(246, 248, 252);
 							const hi = Math.max(under, lit);
 							const lo = Math.min(under, lit);
@@ -6133,8 +6179,9 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						// first with a thicker veil, then with a denser plate, and only hand
 						// the job to the other ink when even that cannot reach AA.
 						const prefer = ink;
-						// A pinned ink is the user's call, never the loop's.
-						const pinned = value.ink === "dark" || value.ink === "light";
+						// The ink is pinned by the theme mode (or the user), so the loop may
+						// only thicken the pane — never swap to the other polarity.
+						const pinned = true;
 						let bestRatio = -1;
 						let density = 0;
 						for (const name of pinned ? [prefer] : [prefer, prefer === "dark" ? "light" : "dark"]) {
@@ -6155,11 +6202,12 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 							// it only gets thicker.
 							let dens = 0;
 							if (best < 4.5 && Math.abs(glassLum - sampleLum) > 0.001) {
-								const need = name === "dark" ? 4.5 * (lit + 0.05) - 0.05 : (lit + 0.05) / 4.5 - 0.05;
-								dens = Math.max(0, Math.min(0.85, (need - sampleLum) / (glassLum - sampleLum)));
+								// Same sRGB blend for the denser plate: solve for the alpha whose
+								// composite grey lands on the luminance the ink needs.
+								const needGrey = greyFromLum(name === "dark" ? 4.5 * (lit + 0.05) - 0.05 : (lit + 0.05) / 4.5 - 0.05);
+								dens = Math.max(0, Math.min(0.85, (needGrey - sampleGrey) / (glassGrey - sampleGrey)));
 								if (dens > 0) {
-									const a = Math.max(alphaAt(bestVeil), dens);
-									const under = a * glassLum + (1 - a) * sampleLum;
+									const under = underAt(Math.max(alphaAt(bestVeil), dens));
 									const hi = Math.max(under, lit);
 									const lo = Math.min(under, lit);
 									best = (hi + 0.05) / (lo + 0.05);
@@ -7064,6 +7112,101 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						}
 					}, 3600);
 					return () => clearTimeout(timer);
+				}, []);
+
+				useEffect(() => {
+					// Contrast audit: the settings dialog pill and a queued message row both
+					// came out as text and plate of the same polarity — unreadable, and no
+					// static reading of the app CSS says which token did it. Measure the
+					// painted pairs instead and report the ones under 3:1 with class names.
+					const rgba = (css) => {
+						const m = String(css).match(/rgba?\(([^)]+)\)/);
+						if (!m) return null;
+						const parts = m[1].split(/[,\s\/]+/).filter(Boolean).map(Number);
+						if (parts.length < 3 || parts.some((n) => Number.isNaN(n))) return null;
+						return [parts[0], parts[1], parts[2], parts.length > 3 ? parts[3] : 1];
+					};
+					const lum = (rgb) => {
+						const f = (c) => {
+							const v = c / 255;
+							return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+						};
+						return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]);
+					};
+					const over = (base, top) => {
+						const a = top[3];
+						return [top[0] * a + base[0] * (1 - a), top[1] * a + base[1] * (1 - a), top[2] * a + base[2] * (1 - a), 1];
+					};
+					// Returns the composited plate plus whether any ancestor actually painted
+					// one. Text that sits straight on the wallpaper is not a token problem, and
+					// treating the unplated area as near-black made every translucent row look
+					// like a contrast bug — only judge pairs that have a real plate under them.
+					const backdropOf = (el) => {
+						const chain = [];
+						for (let node = el; node; node = node.parentElement) chain.push(node);
+						chain.reverse();
+						let acc = [16, 18, 21, 1];
+						let plated = false;
+						let painted = 0;
+						for (const node of chain) {
+							const style = getComputedStyle(node);
+							const bg = rgba(style.backgroundColor);
+							if (bg && bg[3] > 0.01) { acc = over(acc, bg); plated = true; }
+							// A gradient (or any image) cannot be composited from here, so a plate
+							// that paints one is reported as unknown instead of judged wrong.
+							if (style.backgroundImage && style.backgroundImage !== "none") painted += 1;
+						}
+						return { rgb: acc, plated: plated && painted === 0 };
+					};
+					const hex = (c) => "#" + c.slice(0, 3).map((n) => Math.round(n).toString(16).padStart(2, "0")).join("");
+					const seen = new Set();
+					let reports = 0;
+					let pending = 0;
+					const scan = () => {
+						pending = 0;
+						if (reports >= 4) return;
+						const items = [];
+						let scanned = 0;
+						for (const el of document.body.querySelectorAll("*")) {
+							if (++scanned > 3000) break;
+							const hasText = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim().length > 1);
+							if (!hasText) continue;
+							const cs = getComputedStyle(el);
+							if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) < 0.2) continue;
+							const rect = el.getBoundingClientRect();
+							if (rect.width < 8 || rect.height < 8) continue;
+							const fg = rgba(cs.color);
+							if (!fg || fg[3] < 0.2) continue;
+							const plate = backdropOf(el);
+							if (!plate.plated) continue;
+							const bg = plate.rgb;
+							const painted = over(bg, fg);
+							const ratio = (Math.max(lum(painted), lum(bg)) + 0.05) / (Math.min(lum(painted), lum(bg)) + 0.05);
+							if (ratio >= 3) continue;
+							const cls = String(el.className || "").split(" ").filter(Boolean).map((n) => n.replace(/^.*_/, "")).join(".").slice(0, 24);
+							const label = el.tagName.toLowerCase().slice(0, 4) + (cls ? "." + cls : "");
+							const sig = label + "|" + hex(bg);
+							if (seen.has(sig)) continue;
+							seen.add(sig);
+							items.push(label + "|" + cs.color + "|" + hex(bg) + "|" + ratio.toFixed(2));
+							if (items.length >= 6) break;
+						}
+						if (!items.length) return;
+						reports++;
+						reportClientError("hw: cc " + JSON.stringify({ ink: document.documentElement.dataset.lgInk ?? null, items }), true);
+					};
+					const bump = () => {
+						if (pending) return;
+						pending = setTimeout(scan, 700);
+					};
+					const observer = new MutationObserver(bump);
+					observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "aria-selected"] });
+					const timer = setTimeout(bump, 1500);
+					return () => {
+						observer.disconnect();
+						clearTimeout(timer);
+						clearTimeout(pending);
+					};
 				}, []);
 
 				useEffect(() => {

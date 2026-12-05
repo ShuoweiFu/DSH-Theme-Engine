@@ -238,6 +238,7 @@ export function helperCommand(payload, timeoutMs = 6000) {
       try {
         stdin.write(payload);
       } catch {
+        clearTimeout(timer);
         resetHelper('write failed');
         resolve(null);
       }

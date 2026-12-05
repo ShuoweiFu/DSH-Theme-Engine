@@ -184,6 +184,11 @@ export function startSpectrum() {
     const text = String(chunk).trim();
     if (text) spectrum.error = text.slice(0, 240);
   });
+  // A helper that dies mid-write can raise EPIPE on either pipe; unhandled that
+  // 'error' event is fatal for the whole host, so absorb both and let the exit
+  // handler clear the child.
+  spectrumChild.stdout.on('error', () => {});
+  spectrumChild.stderr.on('error', () => {});
   spectrumChild.on('error', (error) => {
     spectrum.error = 'child: ' + ((error && error.message) || error);
     spectrumChild = null;

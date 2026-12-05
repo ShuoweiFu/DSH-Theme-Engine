@@ -19,7 +19,7 @@
 [![dsh.so risk](https://cdn.dsh.so/badge/dsh-theme-engine.svg)](https://www.dsh.so/artifact/dsh-theme-engine/?ref=badge)
 [![dsh.so install · dsh 0.2.3-alpha.2](https://cdn.dsh.so/badge/install/dsh-theme-engine@0.2.3-alpha.2.svg)](https://www.dsh.so/artifact/dsh-theme-engine/?ref=badge-install)
 
-Version **v.26.12.05.211500** · Apache-2.0 · DSH Desktop on Windows only
+Version **v.26.12.05.212000** · Apache-2.0 · DSH Desktop on Windows only
 
 </div>
 

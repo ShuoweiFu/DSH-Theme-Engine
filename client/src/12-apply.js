@@ -708,14 +708,13 @@
 								// put white text on white glass; feeding it the scheme alone puts dark
 								// text on a dark wallpaper at veil 0.
 								const decided = decideInk(backdrop, display.tint, display.veil, appliedMode === "dark");
-								// The ink follows the theme mode, full stop: light glass gets dark
-								// text, dark glass gets light text. Sampling the picture only decides
-								// how thick the pane has to be, never which way the text goes — an
-								// auto-flip is what put white text on a light pane and dark text on a
-								// dark one within the same minute.
-								ink = appliedMode === "dark" ? "light" : "dark";
-								if (value.ink === "dark" || value.ink === "light") ink = value.ink;
-								veil = decided.veil;
+								// The ink follows what the text actually sits on: a light picture gets
+								// dark text, a dark picture gets light text. For a web wallpaper the
+								// preview image is the vote (it is the picture itself), so this does not
+								// flip around with the desktop capture. The frost is left as thin as the
+								// user set it, so the picture stays sharp.
+								ink = value.ink === "dark" || value.ink === "light" ? value.ink : decided.ink;
+								veil = display.veil;
 							} else {
 								// No sample yet: fall back to the painted scheme so the pair is at least
 								// consistent for the first frame.
@@ -755,60 +754,12 @@
 							const lo = Math.min(under, lit);
 							return (hi + 0.05) / (lo + 0.05);
 						};
-						// The decided ink wins unless it cannot be made to read at all. The
-						// glass is dark on purpose, so swapping to light plates on a bright
-						// wallpaper is the look the user just rejected: try the preferred ink
-						// first with a thicker veil, then with a denser plate, and only hand
-						// the job to the other ink when even that cannot reach AA.
-						const prefer = ink;
-						// The ink is pinned by the theme mode (or the user), so the loop may
-						// only thicken the pane — never swap to the other polarity.
-						const pinned = true;
-						let bestRatio = -1;
-						let density = 0;
-						for (const name of pinned ? [prefer] : [prefer, prefer === "dark" ? "light" : "dark"]) {
-							const lit = name === "dark" ? relativeLum(12, 14, 20) : relativeLum(246, 248, 252);
-							let best = -1;
-							let bestVeil = veil;
-							let probe = veil;
-							for (let step = 0; step <= 20; step += 1) {
-								const ratio = ratioAt(probe, name);
-								if (ratio > best) { best = ratio; bestVeil = probe; }
-								if (ratio >= 4.5 || step === 20) break;
-								probe = Math.min(1, probe + 0.05);
-							}
-							// The token frost curve stops at ~0.52 alpha, so on a bright picture
-							// even a full veil leaves a mid-grey pane under light text (about
-							// 2:1). `density` lifts the glass and plate alphas themselves, just
-							// far enough for the pair to clear AA — the dark glass stays dark,
-							// it only gets thicker.
-							let dens = 0;
-							if (best < 4.5 && Math.abs(glassLum - sampleLum) > 0.001) {
-								// Same sRGB blend for the denser plate: solve for the alpha whose
-								// composite grey lands on the luminance the ink needs.
-								const needGrey = greyFromLum(name === "dark" ? 4.5 * (lit + 0.05) - 0.05 : (lit + 0.05) / 4.5 - 0.05);
-								dens = Math.max(0, Math.min(0.85, (needGrey - sampleGrey) / (glassGrey - sampleGrey)));
-								if (dens > 0) {
-									const under = underAt(Math.max(alphaAt(bestVeil), dens));
-									const hi = Math.max(under, lit);
-									const lo = Math.min(under, lit);
-									best = (hi + 0.05) / (lo + 0.05);
-								}
-							}
-							if (best > bestRatio) { bestRatio = best; ink = name; veil = bestVeil; density = dens; }
-							if (best >= 4.5) break;
-						}
-						// 4.5:1 alone only got the pane to a mid grey on a dark picture, which reads
-						// as fog rather than as a light surface: dark text on #93 grey looks broken
-						// even though the ratio passes. A light theme has to *look* light and a dark
-						// theme has to look dark, so lift the plate density until the composite lands
-						// on the intended side of the scale, whatever is behind the window.
-						if (Math.abs(glassGrey - sampleGrey) > 1) {
-							const targetGrey = ink === "dark" ? 218 : 70;
-							const floor = (targetGrey - sampleGrey) / (glassGrey - sampleGrey);
-							const wanted = Math.max(0, Math.min(0.88, floor));
-							if (wanted > density) density = wanted;
-						}
+						// The frost stays exactly as thin as the user set it. Thickening it to buy a
+						// contrast ratio is what filmed the picture over; the ink already flips with
+						// the picture, so the text reads on the wallpaper itself instead of through
+						// a white sheet.
+						const bestRatio = ratioAt(veil, ink);
+						const density = 0;
 						if (ink === "dark" || ink === "light") document.documentElement.dataset.lgInk = ink;
 						const next = glassTokens(display.tint, veil, ink, { force: appliedMode, base: display.base, density });
 						const signature = JSON.stringify(next);

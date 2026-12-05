@@ -1627,6 +1627,84 @@
 				);
 			}
 
+			// Everything a remote tester's log should carry about the page. Kept
+			// small enough to ride the export URL as a query parameter.
+			const clientSnapshot = (settings, perf) => {
+				const root = document.documentElement;
+				const style = getComputedStyle(document.body);
+				const token = (name) => style.getPropertyValue(name).trim();
+				const canvas = document.querySelector("canvas[data-liquid-glass]");
+				const canvasStyle = canvas ? getComputedStyle(canvas) : null;
+				let stored = "";
+				try {
+					stored = localStorage.getItem(STORAGE_KEY) ?? "";
+				} catch {
+					stored = "";
+				}
+				return {
+					build: CLIENT_BUILD,
+					load: LOAD_TAG,
+					ua: navigator.userAgent,
+					lang: navigator.language,
+					vp: [innerWidth, innerHeight],
+					dpr: devicePixelRatio,
+					screen: [screen.width, screen.height],
+					vis: document.visibilityState,
+					flags: { ...root.dataset },
+					canvas: canvas
+						? { w: canvas.width, h: canvas.height, op: canvasStyle.opacity, disp: canvasStyle.display, z: canvasStyle.zIndex }
+						: null,
+					frame: Boolean(document.querySelector("[data-lg-web='frame']")),
+					token: {
+						base: token("--dsw-alias-bg-base"),
+						label: token("--dsw-alias-label-primary"),
+						sidebar: token("--dsw-specific-sidebar-fill"),
+						lgSidebar: token("--lg-sidebar-fill"),
+						surface: token("--lg-surface"),
+						caret: token("--lg-caret")
+					},
+					perf,
+					settings,
+					stored
+				};
+			};
+			const copyText = (text) => {
+				try {
+					if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+				} catch {
+					// Fall through to the selection trick.
+				}
+				try {
+					const area = document.createElement("textarea");
+					area.value = text;
+					area.style.position = "fixed";
+					area.style.opacity = "0";
+					document.body.appendChild(area);
+					area.select();
+					document.execCommand("copy");
+					area.remove();
+				} catch {
+					// Nothing else to try.
+				}
+				return Promise.resolve();
+			};
+			const saveText = (text, name) => {
+				try {
+					const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+					const link = document.createElement("a");
+					link.href = url;
+					link.download = name;
+					link.style.display = "none";
+					document.body.appendChild(link);
+					link.click();
+					link.remove();
+					setTimeout(() => URL.revokeObjectURL(url), 4000);
+					return true;
+				} catch {
+					return false;
+				}
+			};
+
 			function SettingsPanel() {
 				const value = useSettings();
 				const state = useWallpaper();
@@ -1636,6 +1714,7 @@
 				const [perf, setPerf] = useState(null);
 				const [update, setUpdate] = useState(null);
 				const [tab, setTab] = useState(null);
+				const [log, setLog] = useState(null);
 				const checkUpdates = useCallback((force) => {
 					setUpdate((prev) => ({ ...(prev ?? {}), loading: true, error: "" }));
 					fetch(`${API}/update${force ? "?force=1" : ""}`)
@@ -1648,6 +1727,47 @@
 				useEffect(() => {
 					checkUpdates(false);
 				}, [checkUpdates]);
+				// One press, one file: the panel collects the page, the host adds
+				// everything it knows and writes the result to disk. A host that
+				// predates the route still yields a client-only file.
+				const exportLog = useCallback(() => {
+					setLog({ loading: true });
+					const snapshot = clientSnapshot(value, perf);
+					const query = (() => {
+						try {
+							let encoded = "?snap=" + encodeURIComponent(JSON.stringify(snapshot));
+							if (encoded.length > 6000) {
+								delete snapshot.stored;
+								delete snapshot.perf;
+								encoded = "?snap=" + encodeURIComponent(JSON.stringify(snapshot));
+							}
+							return encoded.length > 6000 ? "" : encoded;
+						} catch {
+							return "";
+						}
+					})();
+					fetch(`${API}/log/export${query}`)
+						.then((response) => response.json())
+						.then((data) => {
+							if (!data || data.ok === false) throw new Error(String((data && data.error) || "export failed"));
+							setLog({ loading: false, path: String(data.path ?? ""), text: String(data.text ?? ""), hostOnly: !query });
+						})
+						.catch((error) => {
+							const text = "DSH Theme Engine — client-only snapshot\n\n" + JSON.stringify(snapshot, null, 2);
+							saveText(text, "dsh-theme-engine-client.txt");
+							setLog({
+								loading: false,
+								path: "",
+								text,
+								error: String((error && error.message) || error),
+								hostOnly: true
+							});
+						});
+				}, [value, perf]);
+				const copyLog = useCallback(() => {
+					const text = String((log && log.text) || "");
+					copyText(text).then(() => setLog((prev) => ({ ...(prev ?? {}), copied: true })));
+				}, [log]);
 				useEffect(() => {
 					let timer = null;
 					const stop = () => {
@@ -2056,6 +2176,37 @@ renderAppearance(),
 													t("download")
 												)
 											)
+										),
+										h(
+											"section",
+											{ className: "lg-group" },
+											h("h2", { className: "lg-group-title" }, t("diagGroup")),
+											h("p", { className: "lg-group-hint" }, t("diagHint")),
+											h(
+												"div",
+												{ className: "lg-actions" },
+												h(
+													"button",
+													{
+														type: "button",
+														className: "lg-button",
+														disabled: Boolean(log && log.loading),
+														onClick: exportLog
+													},
+													log && log.loading ? t("exporting") : t("exportLog")
+												),
+												log && log.text
+													? h("button", { type: "button", className: "lg-button", onClick: copyLog }, t("copyLog"))
+													: null
+											),
+											log && log.path ? h("p", { className: "lg-group-hint" }, `${t("logSaved")} ${log.path}`) : null,
+											log && log.error && !log.path
+												? h("p", { className: "lg-group-hint" }, `${t("logHostMissing")} ${log.error}`)
+												: null,
+											log && log.hostOnly && log.path
+												? h("p", { className: "lg-group-hint" }, t("logHostOnly"))
+												: null,
+											log && log.copied ? h("p", { className: "lg-group-hint" }, t("logCopied")) : null
 										),
 h(
 							"section",

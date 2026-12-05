@@ -58,6 +58,7 @@ import {
   streamSpectrum
 } from "./host/audio.js";
 import { openWebRoot, serveWebFile, webProperties, webLogs } from './host/web-frame.js';
+import { exportDiagnostics } from './host/diagnostics.js';
 import { runPowerShellFile } from './host/run.js';
 import { GATE_SCRIPT } from './host/scripts.js';
 import { CACHE_DIR, GATE_SCRIPT_PATH } from './host/paths.js';
@@ -442,6 +443,86 @@ export function apply(ctx, config) {
           bench: Number(options.bench) || 0,
           clientBench: lastClientBench,
           elysia: await elysiaEngineStatus(),
+        });
+      } catch (error) {
+        return jsonResponse({ ok: false, error: String(error instanceof Error ? error.message : error) }, 500);
+      }
+    },
+  }));
+
+  // One-file diagnostic export for machines we cannot inspect: the panel
+  // collects the client snapshot, the host adds everything it knows, and the
+  // file lands in Downloads so the tester only has to attach it.
+  disposers.push(ctx.webServer.register({
+    kind: 'exact',
+    path: '/liquid-glass/log/export',
+    resource: async (request) => {
+      try {
+        let client = {};
+        let raw = '';
+        try {
+          raw = new URL(request.url, 'http://127.0.0.1').searchParams.get('snap') ?? '';
+        } catch {
+          // No query string: fall through to the body.
+        }
+        if (!raw && typeof request.text === 'function') {
+          try {
+            raw = (await request.text()) || '';
+          } catch {
+            // An unreadable body only costs the client snapshot.
+          }
+        }
+        if (raw) {
+          try {
+            client = JSON.parse(raw);
+          } catch {
+            client = { snapshotParseError: String(raw).slice(0, 200) };
+          }
+        }
+        const full = await Promise.race([
+          weState().catch(() => null),
+          new Promise((resolve) => setTimeout(() => resolve(null), 8000)),
+        ]);
+        // Counts, not the whole library: the log has to stay readable.
+        const engine = full
+          ? {
+              installed: full.installed,
+              installRoot: full.installRoot,
+              running: full.running,
+              steamRunning: full.steamRunning,
+              current: full.current,
+              roots: Array.isArray(full.roots) ? full.roots.length : 0,
+              items: Array.isArray(full.items) ? full.items.length : 0,
+              monitors: Array.isArray(full.monitors) ? full.monitors.length : 0,
+              note: full.note,
+            }
+          : null;
+        const result = await exportDiagnostics(
+          {
+            capture: captureStats,
+            stream: { live: streamIsLive(), dropped: streamDropCount() },
+            helperAlive: helperAlive(),
+            audio: { status: spectrumStatus(), loopback: loopbackStatus(), facts: hostFacts() },
+            clients: {
+              ready: lastClientReady,
+              hardware: lastHardware,
+              error: lastClientError,
+              overlay: lastClientOverlay,
+              bench: lastClientBench,
+            },
+            wallpaperEngine: engine,
+            elysia: await elysiaEngineStatus().catch(() => null),
+            facts: hostFacts(),
+            config: options,
+          },
+          client
+        );
+        return jsonResponse({
+          ok: true,
+          path: result.path,
+          name: result.name,
+          bytes: result.bytes,
+          text: result.text,
         });
       } catch (error) {
         return jsonResponse({ ok: false, error: String(error instanceof Error ? error.message : error) }, 500);

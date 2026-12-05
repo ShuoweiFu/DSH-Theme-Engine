@@ -1730,27 +1730,40 @@
 				// One press, one file: the panel collects the page, the host adds
 				// everything it knows and writes the result to disk. A host that
 				// predates the route still yields a client-only file.
+				//
+				// The snapshot travels deflated: a full settings tree plus the stored
+				// copy plus the perf JSON outsized the URL one machine's GET survived,
+				// and the export then quietly lost the page half.
+				const packSnapshot = async (snapshot) => {
+					let json = JSON.stringify(snapshot);
+					if (typeof CompressionStream === "function") {
+						try {
+							const stream = new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+							const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+							let binary = "";
+							for (let index = 0; index < bytes.length; index += 1) binary += String.fromCharCode(bytes[index]);
+							const b64 = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+							return "?m=d&snap=" + b64;
+						} catch {
+							// No compression in this build: send the JSON itself.
+						}
+					}
+					if (json.length > 12000) {
+						delete snapshot.stored;
+						delete snapshot.perf;
+						json = JSON.stringify(snapshot);
+					}
+					return "?m=j&snap=" + encodeURIComponent(json);
+				};
 				const exportLog = useCallback(() => {
 					setLog({ loading: true });
 					const snapshot = clientSnapshot(value, perf);
-					const query = (() => {
-						try {
-							let encoded = "?snap=" + encodeURIComponent(JSON.stringify(snapshot));
-							if (encoded.length > 6000) {
-								delete snapshot.stored;
-								delete snapshot.perf;
-								encoded = "?snap=" + encodeURIComponent(JSON.stringify(snapshot));
-							}
-							return encoded.length > 6000 ? "" : encoded;
-						} catch {
-							return "";
-						}
-					})();
-					fetch(`${API}/log/export${query}`)
+					packSnapshot(snapshot)
+						.then((query) => fetch(`${API}/log/export${query}`))
 						.then((response) => response.json())
 						.then((data) => {
 							if (!data || data.ok === false) throw new Error(String((data && data.error) || "export failed"));
-							setLog({ loading: false, path: String(data.path ?? ""), text: String(data.text ?? ""), hostOnly: !query });
+							setLog({ loading: false, path: String(data.path ?? ""), text: String(data.text ?? ""), hostOnly: false });
 						})
 						.catch((error) => {
 							const text = "DSH Theme Engine — client-only snapshot\n\n" + JSON.stringify(snapshot, null, 2);

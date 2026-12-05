@@ -124,6 +124,25 @@ function shrink(value, depth = 0, seen = new WeakSet()) {
   return out;
 }
 
+/**
+ * Windows in the capture, as text. The old join() printed "[object Object]",
+ * which said nothing about what the glass was compositing.
+ * @param {unknown} apps
+ * @returns {string}
+ */
+function describeApps(apps) {
+  if (!Array.isArray(apps) || !apps.length) return '';
+  return apps
+    .map((entry) => {
+      if (!entry || typeof entry !== 'object') return String(entry);
+      const title = String(entry.title ?? '').slice(0, 60);
+      const cls = String(entry.cls ?? '');
+      const box = entry.w && entry.h ? ' ' + entry.w + 'x' + entry.h + ' @' + entry.x + ',' + entry.y : '';
+      return [cls, title].filter(Boolean).join(' ') + box;
+    })
+    .join(' | ');
+}
+
 /** The human half: sections a person and a search engine can both read. */
 function formatReport(payload) {
   const { version, clientBuild, server, client, saved } = payload;
@@ -170,11 +189,15 @@ function formatReport(payload) {
   text += line('error', capture.error);
   text += line('borderless', capture.borderless);
   text += line('appsBehind', capture.info && capture.info.appsBehind);
-  text += line('apps', capture.info && capture.info.apps ? capture.info.apps.join(', ') : '');
+  text += line('apps', describeApps(capture.info && capture.info.apps));
   text += line('size', capture.info ? capture.info.width + 'x' + capture.info.height : '');
   text += line('live', server.stream && server.stream.live);
   text += line('dropped', server.stream && server.stream.dropped);
   text += line('helper alive', server.helperAlive);
+  // Empty "error" used to hide a resident helper that died on every capture and
+  // left the slow PowerShell path doing the work.
+  text += line('helper', capture.helper);
+  text += line('fallback', capture.fallback);
   text += '\n';
 
   text += '== wallpaper engine ==\n';
@@ -215,6 +238,11 @@ function formatReport(payload) {
   text += '\n';
 
   text += '== client snapshot ==\n';
+  text += line('received', payload.clientMeta && payload.clientMeta.received);
+  const clientEmpty = !client || Object.keys(client).length === 0;
+  if (clientEmpty) {
+    text += '(the page sent no snapshot — the report has the host half only)\n';
+  }
   text += JSON.stringify(client, null, 2) + '\n\n';
 
   text += '== raw json ==\n';
@@ -226,7 +254,7 @@ function formatReport(payload) {
  * Write one report and hand back both the path and the bytes, so the panel can
  * say where the file went and offer the text for copying.
  */
-export async function exportDiagnostics(server, client) {
+export async function exportDiagnostics(server, client, clientMeta = null) {
   const version = await engineVersion();
   const build = String(client && client.build ? client.build : '');
   const saved = stamp();
@@ -237,14 +265,16 @@ export async function exportDiagnostics(server, client) {
     clientBuild: build,
     saved,
     server: safeServer,
-    client: safeClient
+    client: safeClient,
+    clientMeta
   };
   payload.raw = {
     version,
     clientBuild: build,
     saved,
     server: safeServer,
-    client: safeClient
+    client: safeClient,
+    clientMeta
   };
   const text = formatReport(payload);
   const dir = await outputDirectory();

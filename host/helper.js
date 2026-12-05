@@ -35,6 +35,14 @@ export const captureStats = {
   borderless: null,
   /** Requested live frame rate. */
   fps: 0,
+  /**
+   * Why the resident helper last died or never answered. It used to vanish with
+   * the process, which left a report saying "engine: powershell, error: (empty)"
+   * and no way to tell a killed exe from a refused one.
+   */
+  helper: '',
+  /** What forced the fallback engine, when it was not the helper. */
+  fallback: '',
 };
 
 
@@ -180,11 +188,17 @@ export async function startHelper() {
         pending.resolve(line);
       }
     });
-    child.on('exit', () => {
-      if (helperProcess === child) resetHelper('');
+    child.on('exit', (code, signal) => {
+      if (helperProcess !== child) return;
+      captureStats.helper =
+        'exited ' + String(code) + (signal ? '/' + String(signal) : '') + (helperStderr ? ' | ' + helperStderr : '');
+      resetHelper('');
     });
-    child.on('error', () => {
-      if (helperProcess === child) resetHelper('spawn error');
+    child.on('error', (error) => {
+      if (helperProcess === child) {
+        captureStats.helper = 'spawn error: ' + String((error && error.message) || error).slice(0, 200);
+        resetHelper('spawn error');
+      }
       finish(false);
     });
     // A dead child turns the next write into an EPIPE 'error' event on stdin.
@@ -440,12 +454,23 @@ export async function captureDesktop(behind = true) {
     if (await ensureCaptureHelper()) {
       const served = await captureViaHelper(STAGE_IMAGE_PATH, behind);
       const parsedServed = parseCaptureLine(served ?? '');
-      if (parsedServed) return publishCapture(parsedServed, 'helper', startedAt);
+      if (parsedServed) {
+        captureStats.helper = '';
+        return publishCapture(parsedServed, 'helper', startedAt);
+      }
       // Cold path: a one-shot helper process (~150 ms), then the PowerShell script.
       const stdout = await run(CAPTURE_EXE, [STAGE_IMAGE_PATH, behind ? '1' : '0'], 20_000);
       const parsed = parseCaptureLine(stdout);
-      if (parsed) return publishCapture(parsed, 'native', startedAt);
+      if (parsed) {
+        captureStats.fallback = 'resident helper failed, one-shot exe worked';
+        return publishCapture(parsed, 'native', startedAt);
+      }
       captureStats.error = `native capture failed${stdout ? `: ${stdout.slice(0, 200)}` : ''}`;
+      // The report has to say which of the two native paths died and why, or a
+      // 3.5 s PowerShell fallback looks like the design instead of a failure.
+      captureStats.fallback =
+        'helper: ' + (captureStats.helper || (served ? String(served).slice(0, 160) : 'no reply')) +
+        '; native: ' + String(captureStats.error).slice(0, 160);
     }
     // Fallback: the PowerShell script (250–600 ms of interpreter start-up).
     await writeFile(COMPOSITE_SCRIPT_PATH, COMPOSITE_SCRIPT, 'utf8');
@@ -551,6 +576,7 @@ export function applyCapture(parsed, engine, startedAt) {
   captureStats.engine = engine;
   captureStats.ms = Date.now() - startedAt;
   captureStats.error = '';
+  if (engine !== 'powershell') captureStats.fallback = '';
   return true;
 }
 

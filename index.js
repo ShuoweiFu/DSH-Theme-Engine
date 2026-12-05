@@ -31,6 +31,19 @@ const DEFAULT_CONFIG = {
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
+import { inflateRawSync } from 'node:zlib';
+
+/**
+ * The panel deflates its snapshot because a raw JSON of a full settings tree
+ * plus the stored copy can pass the length a GET URL survives. Base64url in,
+ * plain JSON out; a failure is reported, never silently swallowed.
+ * @param {string} value
+ * @returns {string}
+ */
+function decodeSnapshot(value) {
+  const buf = Buffer.from(String(value).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+  return inflateRawSync(buf).toString('utf8');
+}
 
 import { CAPTURE_IMAGE_PATH, STATE_TTL_MS } from './host/paths.js';
 import {
@@ -460,10 +473,24 @@ export function apply(ctx, config) {
       try {
         let client = {};
         let raw = '';
+        let enc = 'j';
+        let seen = '';
         try {
-          raw = new URL(request.url, 'http://127.0.0.1').searchParams.get('snap') ?? '';
+          const parsedUrl = new URL(request.url, 'http://127.0.0.1');
+          enc = parsedUrl.searchParams.get('m') === 'd' ? 'd' : 'j';
+          raw = parsedUrl.searchParams.get('snap') ?? '';
+          seen = 'snap=' + raw.length + ' m=' + enc;
         } catch {
           // No query string: fall through to the body.
+        }
+        if (raw && enc === 'd') {
+          try {
+            raw = decodeSnapshot(raw);
+            seen += ' inflated=' + raw.length;
+          } catch (error) {
+            client = { snapshotDecodeError: String(error instanceof Error ? error.message : error) };
+            raw = '';
+          }
         }
         if (!raw && typeof request.text === 'function') {
           try {
@@ -515,7 +542,8 @@ export function apply(ctx, config) {
             facts: hostFacts(),
             config: options,
           },
-          client
+          client,
+          { received: seen || 'no snapshot' }
         );
         return jsonResponse({
           ok: true,

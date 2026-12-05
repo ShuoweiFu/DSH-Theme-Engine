@@ -320,14 +320,13 @@
 				const YUYU_WALLPAPER = "3747222633";
 				const yuyuScheme = value.source === "web" && String(value.weId || "") === YUYU_WALLPAPER;
 				if (!forcedMode && autoInvert) forcedMode = "dark";
-				// Locked, not configurable: 音域回响 always runs the dark glass. Its light
-				// mode leaves a bright picture, and a thin pane over a bright picture reads
-				// with white text; its dark mode leaves a dark picture that a light pane
-				// can only cover with a white board — the opposite of what this engine is
-				// for. Dark glass is the one setting that stays transparent *and* legible
-				// in both, so the colour mode, the auto-invert switch and the ink override
-				// are all ignored for this wallpaper.
-				if (yuyuScheme) forcedMode = "dark";
+				// 音域回响 follows its own light/dark switch, and follows it *directly*: a
+				// light picture gets the light pane and dark text, a dark picture gets the
+				// dark pane and light text. The frost is thin, so the pane is mostly the
+				// picture anyway — matching it is what keeps the text legible without a
+				// board. The colour mode, the auto-invert switch and the ink override are
+				// all ignored for this wallpaper.
+				if (yuyuScheme) forcedMode = wallMode === "light" ? "light" : "dark";
 				const appliedMode = forcedMode || mode;
 
 				// ---- Appearance transition -----------------------------------------
@@ -713,7 +712,8 @@
 						// The sample is still reported for the log, but it no longer decides
 						// anything: the pair is fixed by the scheme above.
 						const backdrop = covered && !webBackdropRef.current ? 0.82 : inkInfo ? (inkInfo.content ?? inkInfo.lum) : null;
-						if (yuyuScheme || (ink !== "dark" && ink !== "light")) ink = appliedMode === "dark" ? "light" : "dark";
+						if (yuyuScheme) ink = wallMode === "light" ? "dark" : "light";
+						else if (ink !== "dark" && ink !== "light") ink = appliedMode === "dark" ? "light" : "dark";
 						// The composer is its own surface: the frosted card reads the overlay
 						// token, which glassTokens() already tints toward the ink in use.
 						// The caret must land on the far side of the ink, and the ink is a

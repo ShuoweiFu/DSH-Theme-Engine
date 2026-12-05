@@ -164,6 +164,14 @@ Hence five layers of protection: over-budget frame time → lower resolution (1.
 
 **Performance**: smart preset follows the GPU, backend WebGL / WebGPU, max FPS 30 / 60 / 144 by tier, dynamic resolution on, occlusion compositing by tier, wallpaper refresh auto (8 fps stream + 0.22 s digest + 420 ms cross-fade).
 
+## When something is wrong: export a log
+
+Settings → **Plugin manager** → **Export log**. The plugin writes `dsh-theme-engine-log-<date>-<time>.txt` into Downloads (or the home folder), shows the full path right there, and offers **Copy log** for pasting into a chat.
+
+One file holds one run: plugin and client versions, OS / GPU / RAM, the plugin and DSH paths and environment, the capture engine and its frame rate, Wallpaper Engine's install and active wallpaper, audio and spectrum status, the page's own `ready` / `hw:` / `perf:` reports, and a page snapshot (viewport, DPR, the transparency tokens, the canvas, module flags, the full settings JSON). Enough to place "no glass here / foggy wallpaper / no sound" on a machine we cannot open DevTools on.
+
+The log contains your user name and install paths, so skim it before sending.
+
 ## Known edges
 
 - Maps the primary monitor only.

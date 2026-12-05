@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.05.204846";
+		const CLIENT_BUILD = "v.26.12.05.204953";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -6078,7 +6078,12 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						let ink = value.ink;
 						let veil = display.veil;
 						const covered = !document.hasFocus();
-						const backdrop = covered ? 0.82 : inkInfo ? (inkInfo.content ?? inkInfo.lum) : null;
+						// Another window in front of ours only spoils the sample when the
+						// sample comes from the desktop capture. A web wallpaper's preview is
+						// its own picture, so it stays valid while we are unfocused — worth
+						// keeping, because the 0.82 stand-in now also raises the density and
+						// would thicken the glass every time the window loses focus.
+						const backdrop = covered && !webBackdropRef.current ? 0.82 : inkInfo ? (inkInfo.content ?? inkInfo.lum) : null;
 						if (ink !== "dark" && ink !== "light") {
 							if (backdrop !== null) {
 								// What the text really sits on is the frost *over* the wallpaper, so the

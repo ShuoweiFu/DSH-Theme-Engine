@@ -694,7 +694,12 @@
 						let ink = value.ink;
 						let veil = display.veil;
 						const covered = !document.hasFocus();
-						const backdrop = covered ? 0.82 : inkInfo ? (inkInfo.content ?? inkInfo.lum) : null;
+						// Another window in front of ours only spoils the sample when the
+						// sample comes from the desktop capture. A web wallpaper's preview is
+						// its own picture, so it stays valid while we are unfocused — worth
+						// keeping, because the 0.82 stand-in now also raises the density and
+						// would thicken the glass every time the window loses focus.
+						const backdrop = covered && !webBackdropRef.current ? 0.82 : inkInfo ? (inkInfo.content ?? inkInfo.lum) : null;
 						if (ink !== "dark" && ink !== "light") {
 							if (backdrop !== null) {
 								// What the text really sits on is the frost *over* the wallpaper, so the

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Theme Engine",
+    "description": "Ein Plugin, drei Hintergrundmodule: integriertes Liquid Glass, Wallpaper Engine und elysia395-Kompatibilität; Dynamic Island ist unabhängig.",
+    "detail": "docs/DETAIL.md"
+  }
+}

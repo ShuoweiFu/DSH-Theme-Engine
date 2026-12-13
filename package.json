@@ -1,6 +1,6 @@
 {
   "name": "dsh-theme-engine",
-  "version": "26.12.5-212800",
+  "version": "26.12.13-103541",
   "description": "Live wallpaper + liquid-glass background for DeepSeek Harness: native desktop capture, 0.8-grade water shader, contrast-driven adaptive ink, frost-density and tint controls, hardware-adaptive profiles, occluded-window compositing, WebGL/WebGPU backends, five-layer performance guard.",
   "license": "Apache-2.0",
   "repository": {
@@ -33,7 +33,7 @@
     "build:capture": "node scripts/build-capture.mjs",
     "build:audio": "node scripts/build-audio.mjs",
     "check": "node scripts/build-client.mjs --check",
-    "test": "node --test tests/version.test.mjs tests/helper.test.mjs tests/wallpaper.test.mjs"
+    "test": "node --test tests/version.test.mjs tests/helper.test.mjs tests/wallpaper.test.mjs tests/island.test.mjs tests/island-client.test.mjs tests/locale.test.mjs tests/wwgl.test.mjs tests/upscale.test.mjs tests/claude-style.test.mjs"
   },
   "files": [
     "README.md",

@@ -7,6 +7,7 @@
  * returns `null` / empty data instead of throwing, so a machine without Steam
  * keeps a working settings page.
  */
+import { execFile } from 'node:child_process';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { homedir } from 'node:os';
@@ -267,32 +268,55 @@ export async function elysiaEngineStatus() {
 		const named = [...Object.keys(deps), ...bundles].filter((name) => name !== 'dsh-theme-engine' && /wallpaper|elysia/i.test(name));
 		checked.push({ profile, manifest: Boolean(pkg), named });
 		for (const candidate of named) {
-			const real = await readPluginName(profile, candidate);
-			return { installed: true, name: real || candidate, profile, via: 'manifest' };
+			const real = await readPluginPackage(profile, candidate);
+			return {
+				installed: true,
+				name: real.name || candidate,
+				version: real.version,
+				dir: real.dir,
+				profile,
+				via: 'manifest'
+			};
 		}
 		try {
 			const entries = await readdir(join(profile, 'node_modules'));
 			for (const entry of entries) {
 				if (entry === 'dsh-theme-engine' || entry.startsWith('.')) continue;
 				if (!/wallpaper|elysia/i.test(entry)) continue;
-				const real = await readPluginName(profile, entry);
-				return { installed: true, name: real || entry, profile, via: 'node_modules' };
+				const real = await readPluginPackage(profile, entry);
+				return {
+					installed: true,
+					name: real.name || entry,
+					version: real.version,
+					dir: real.dir,
+					profile,
+					via: 'node_modules'
+				};
 			}
 		} catch {
 			// No node_modules here: try the next candidate.
 		}
 	}
-	return { installed: false, name: '', profile: '', via: '', checked };
+	return { installed: false, name: '', version: '', dir: '', profile: '', via: '', checked };
 }
 
-/** The `name` field a packed plugin declares, or '' when it cannot be read. */
-async function readPluginName(profile, entry) {
+/**
+ * What a packed plugin declares. The directory is returned even when its
+ * package.json is unreadable: detection already proved the folder exists, and
+ * the settings reader can then report a useful path instead of hiding the tab.
+ */
+async function readPluginPackage(profile, entry) {
+	const dir = join(profile, 'node_modules', entry);
 	try {
-		const raw = await readFile(join(profile, 'node_modules', entry, 'package.json'), 'utf8');
+		const raw = await readFile(join(dir, 'package.json'), 'utf8');
 		const pkg = JSON.parse(raw);
-		return typeof pkg.name === 'string' ? pkg.name : '';
+		return {
+			name: typeof pkg.name === 'string' ? pkg.name : '',
+			version: typeof pkg.version === 'string' ? pkg.version : '',
+			dir
+		};
 	} catch {
-		return '';
+		return { name: '', version: '', dir };
 	}
 }
 
@@ -391,6 +415,61 @@ export async function previewFor(id) {
   const item = state.items.find((entry) => entry.id === String(id));
   if (!item?.preview) return null;
   return mediaFile(item.preview);
+}
+
+/**
+ * Run one short-lived helper and report its exit status. Unlike run(), this
+ * keeps the failure message: the settings page has to say why Wallpaper
+ * Engine refused a switch instead of silently doing nothing.
+ * @param {string} file
+ * @param {readonly string[]} args
+ * @param {number} timeoutMs
+ * @returns {Promise<{ ok: boolean, stdout: string, error: string }>}
+ */
+function runResult(file, args, timeoutMs) {
+  return new Promise((resolve) => {
+    execFile(file, args, { timeout: timeoutMs, windowsHide: true }, (error, stdout, stderr) => {
+      resolve({
+        ok: !error,
+        stdout: String(stdout ?? '').trim(),
+        error: error ? String(stderr || error.message || error).trim().slice(0, 400) : '',
+      });
+    });
+  });
+}
+
+/**
+ * Wallpaper Engine ships a command channel for exactly this: another process
+ * can ask the running engine to open a wallpaper without touching its UI.
+ * The project file is resolved from our own library scan, never from a path in
+ * the request, so a caller can only switch to a wallpaper WE already knows.
+ *
+ * @param {string} id Workshop id from weState().items
+ */
+export async function applyWeWallpaper(id) {
+  const wanted = String(id ?? '').trim();
+  if (!/^\d+$/.test(wanted)) throw new Error('invalid wallpaper id');
+  const state = await weState(true);
+  if (!state.installed) throw new Error('Wallpaper Engine is not installed');
+  const item = state.items.find((entry) => String(entry.id) === wanted);
+  if (!item) throw new Error('wallpaper is not in the local library');
+  const info = await fileInfo(item.filePath);
+  if (!info?.isFile()) throw new Error('wallpaper file is missing');
+  const candidates = [join(state.installRoot, 'wallpaper64.exe'), join(state.installRoot, 'wallpaper32.exe')];
+  let exe = '';
+  for (const candidate of candidates) {
+    if (await exists(candidate)) {
+      exe = candidate;
+      break;
+    }
+  }
+  if (!exe) throw new Error('Wallpaper Engine executable is missing');
+  const result = await runResult(exe, ['-control', 'openWallpaper', '-file', item.filePath], 15_000);
+  if (!result.ok) throw new Error(result.error || 'Wallpaper Engine refused the switch');
+  // The selection and recents in config.json just changed; the next state read
+  // must see them, not the pre-switch snapshot.
+  cache = null;
+  return { ok: true, id: item.id, title: item.title, type: item.type, file: item.filePath };
 }
 
 /**

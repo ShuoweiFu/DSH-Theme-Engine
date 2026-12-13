@@ -49,7 +49,8 @@ import {
 } from './host/helper.js';
 import { detectWallpaper, jsonResponse, kindOf, mimeOf, readWallpaperEngine, streamFile } from './host/wallpaper.js';
 import { checkForUpdates } from './host/update-check.js';
-import { elysiaEngineStatus, listDirectory, mediaFile, previewFor, weState } from './host/wallpaper-engine.js';
+import { applyWeWallpaper, elysiaEngineStatus, listDirectory, mediaFile, previewFor, weState } from './host/wallpaper-engine.js';
+import { elysiaSettingsSnapshot } from './host/elysia-compat.js';
 import {
   hostFacts,
   installLoopback,
@@ -63,8 +64,69 @@ import { openWebRoot, serveWebFile, webProperties, webLogs } from './host/web-fr
 import { exportDiagnostics } from './host/diagnostics.js';
 import { runPowerShellFile } from './host/run.js';
 import { GATE_SCRIPT } from './host/scripts.js';
+import { mountIsland } from './host/island.js';
+import { wwglEntry, wwglEntryRange, wwglManifest, wwglScenes } from './host/webwallgl.js';
 import { CACHE_DIR, GATE_SCRIPT_PATH } from './host/paths.js';
 import { mkdir, writeFile } from 'node:fs/promises';
+
+/**
+ * Write a JSON response from a Node handler. Named routes registered with
+ * `resource` are GET/HEAD only, so the POST endpoints need direct response
+ * ownership and cannot reuse the Fetch `Response` helper.
+ * @param {import('node:http').ServerResponse} res
+ * @param {number} status
+ * @param {any} payload
+ * @param {Record<string, string>} [extra]
+ */
+function sendJson(res, status, payload, extra = {}) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(body),
+    'cache-control': 'no-store',
+    ...extra,
+  });
+  res.end(body);
+}
+
+/**
+ * Read a small JSON body from a POST handler. Bounded so a stray large body
+ * cannot grow the host heap; sends the matching 4xx itself.
+ * @param {import('node:http').IncomingMessage} req
+ * @param {number} limit
+ * @returns {Promise<{ ok: true, value: any } | { ok: false, status: number, error: string }>}
+ */
+async function readJsonBody(req, limit) {
+  const declared = Number(req.headers?.['content-length'] || 0);
+  if (declared > limit) return { ok: false, status: 413, error: 'body too large' };
+  const raw = await new Promise((resolve, reject) => {
+    let size = 0;
+    /** @type {Buffer[]} */
+    const chunks = [];
+    let done = false;
+    req.on('data', (chunk) => {
+      if (done) return;
+      size += chunk.length;
+      if (size > limit) {
+        done = true;
+        resolve({ tooLarge: true });
+        req.resume();
+        return;
+      }
+      chunks.push(Buffer.from(chunk));
+    });
+    req.on('end', () => {
+      if (!done) resolve({ raw: Buffer.concat(chunks).toString('utf8') });
+    });
+    req.on('error', reject);
+  });
+  if (raw && raw.tooLarge) return { ok: false, status: 413, error: 'body too large' };
+  try {
+    return { ok: true, value: JSON.parse((raw && raw.raw) || '{}') };
+  } catch {
+    return { ok: false, status: 400, error: 'invalid JSON' };
+  }
+}
 
 /**
  * Mount the wallpaper endpoints.
@@ -116,24 +178,33 @@ export function apply(ctx, config) {
 
   // elysia395 detection stats several profile package.json files and folder
   // listings, and /state asks for it ~4.5 times a second while a stream runs.
-  // Cache it like the wallpaper-engine scan so the poll stays cheap.
+  // A short cache keeps the poll cheap *and* lets a value edited in elysia's
+  // own settings panel show up here without restarting DSH.
   /** @type {{ at: number, value: any } | null} */
   let elysiaCache = null;
   /** @type {Promise<any> | null} */
   let elysiaInFlight = null;
 
   function elysiaStatus() {
-    if (elysiaCache && Date.now() - elysiaCache.at < 30_000) return Promise.resolve(elysiaCache.value);
+    if (elysiaCache && Date.now() - elysiaCache.at < 7_000) return Promise.resolve(elysiaCache.value);
     if (!elysiaInFlight) {
       elysiaInFlight = elysiaEngineStatus()
         .catch(() => null)
-        .then((value) => {
+        .then(async (detected) => {
+          const settings = await elysiaSettingsSnapshot(detected).catch(() => null);
+          const value = detected ? { ...detected, settings } : null;
           elysiaCache = { at: Date.now(), value };
           elysiaInFlight = null;
           return value;
         });
     }
     return elysiaInFlight;
+  }
+
+  /** Only the fields /state's consumer reads; the full snapshot belongs to export. */
+  function briefElysia(status) {
+    if (!status) return { installed: false, name: "" };
+    return { installed: status.installed === true, name: typeof status.name === 'string' ? status.name : "" };
   }
 
   function captureOnce(behind = true) {
@@ -333,6 +404,13 @@ export function apply(ctx, config) {
     if (!force && cached && Date.now() - cached.at < ttl) return cached.value;
 
     const configured = String(options.wallpaperPath ?? '').trim();
+    // A pinned file (source=we / source=file) never reads the desktop capture.
+    // Keep the resident 8 fps WGC loop from surviving that switch: it used to
+    // keep compositing 2520x1680 frames with no consumer. "wallpaper" mode is
+    // left alone because a WE scene falls back to live desktop capture there.
+    if ((custom || configured) && captureStats.streaming) {
+      await stopStreaming().catch(() => {});
+    }
     /** @type {any} */
     let value = { available: false, path: '', name: '', mtime: 0, bytes: 0, source: 'none', kind: 'image' };
 
@@ -475,6 +553,26 @@ export function apply(ctx, config) {
     },
   }));
 
+  // Explicit shutdown for the live desktop capture. The client calls this when
+  // it switches to a web wallpaper (source=web never polls /state) or to the
+  // elysia module, both of which leave the resident stream with no consumer.
+  disposers.push(ctx.webServer.register({
+    kind: 'exact',
+    path: '/liquid-glass/capture/stop',
+    handler: async (req, res) => {
+      if (String(req.method || 'GET').toUpperCase() !== 'POST') {
+        sendJson(res, 405, { ok: false, error: 'POST required' }, { allow: 'POST' });
+        return;
+      }
+      try {
+        if (captureStats.streaming) await stopStreaming();
+        sendJson(res, 200, { ok: true, streaming: captureStats.streaming === true });
+      } catch (error) {
+        sendJson(res, 500, { ok: false, error: String(error instanceof Error ? error.message : error) });
+      }
+    },
+  }));
+
   disposers.push(ctx.webServer.register({
     kind: 'exact',
     path: '/liquid-glass/state',
@@ -527,7 +625,10 @@ export function apply(ctx, config) {
           clientHardware: lastHardware,
           bench: Number(options.bench) || 0,
           clientBench: lastClientBench,
-          elysia: await elysiaStatus(),
+          // The client only tests `installed` here; the embedded panel reads
+          // elysia's own slot. Shipping elysia's full 150-row snapshot on every
+          // 220 ms poll was pure allocation churn.
+          elysia: briefElysia(await elysiaStatus()),
         });
       } catch (error) {
         return jsonResponse({ ok: false, error: String(error instanceof Error ? error.message : error) }, 500);
@@ -731,6 +832,36 @@ export function apply(ctx, config) {
       }
     },
   }));
+  // Switch the native Wallpaper Engine desktop wallpaper. The settings page
+  // uses this for scenes (and as an explicit alternative for videos): WE plays
+  // the wallpaper itself, then the glass follows the real desktop capture.
+  disposers.push(ctx.webServer.register({
+    kind: 'exact',
+    path: '/liquid-glass/we/apply',
+    handler: async (req, res) => {
+      if (String(req.method || 'GET').toUpperCase() !== 'POST') {
+        sendJson(res, 405, { ok: false, error: 'POST required' }, { allow: 'POST' });
+        return;
+      }
+      const parsed = await readJsonBody(req, 8 * 1024);
+      if (!parsed.ok) {
+        sendJson(res, parsed.status, { ok: false, error: parsed.error });
+        return;
+      }
+      const body = parsed.value;
+      const id = String(body && body.id ? body.id : '').trim();
+      if (!/^\d+$/.test(id)) {
+        sendJson(res, 400, { ok: false, error: 'invalid wallpaper id' });
+        return;
+      }
+      try {
+        sendJson(res, 200, await applyWeWallpaper(id));
+      } catch (error) {
+        sendJson(res, 500, { ok: false, error: String(error instanceof Error ? error.message : error) });
+      }
+    },
+  }));
+
   disposers.push(ctx.webServer.register({
     kind: 'exact',
     path: '/liquid-glass/we/preview',
@@ -748,6 +879,71 @@ export function apply(ctx, config) {
         return serveMedia(media, request);
       } catch (error) {
         return new Response(`preview failed: ${String(error instanceof Error ? error.message : error)}`, {
+          status: 500,
+          headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+        });
+      }
+    },
+  }));
+
+  // ---- WebWallGL bridge ---------------------------------------------------
+  // The scene renderer asks for the package table, the scene JSON and one entry
+  // at a time. A package can exceed a gigabyte, so nothing here reads it whole.
+  disposers.push(ctx.webServer.register({
+    kind: 'exact',
+    path: '/liquid-glass/wwgl/scenes',
+    resource: async (request) => {
+      try {
+        const force = new URL(request.url, 'http://127.0.0.1').searchParams.get('force') === '1';
+        return jsonResponse(await wwglScenes(force));
+      } catch (error) {
+        return jsonResponse({ ok: false, error: String(error instanceof Error ? error.message : error) }, 500);
+      }
+    },
+  }));
+
+  disposers.push(ctx.webServer.register({
+    kind: 'exact',
+    path: '/liquid-glass/wwgl/manifest',
+    resource: async (request) => {
+      try {
+        const id = new URL(request.url, 'http://127.0.0.1').searchParams.get('id') ?? '';
+        return jsonResponse(await wwglManifest(id));
+      } catch (error) {
+        return jsonResponse({ ok: false, error: String(error instanceof Error ? error.message : error) }, 500);
+      }
+    },
+  }));
+
+  disposers.push(ctx.webServer.register({
+    kind: 'exact',
+    path: '/liquid-glass/wwgl/entry',
+    resource: async (request) => {
+      try {
+        const url = new URL(request.url, 'http://127.0.0.1');
+        const id = url.searchParams.get('id') ?? '';
+        const path = url.searchParams.get('path') ?? '';
+        const offset = url.searchParams.get('offset');
+        const length = url.searchParams.get('length');
+        const entry = offset !== null || length !== null
+          ? await wwglEntryRange(id, path, Number(offset) || 0, Number(length) || 0)
+          : await wwglEntry(id, path);
+        if (!entry) {
+          return new Response('entry not found', {
+            status: 404,
+            headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+          });
+        }
+        return new Response(new Uint8Array(entry.data), {
+          headers: {
+            'content-type': entry.mime,
+            'content-length': String(entry.data.length),
+            'cache-control': 'private, max-age=3600',
+            'x-wwgl-name': encodeURIComponent(entry.name),
+          },
+        });
+      } catch (error) {
+        return new Response('entry failed: ' + String(error instanceof Error ? error.message : error), {
           status: 500,
           headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
         });
@@ -894,6 +1090,11 @@ export function apply(ctx, config) {
       }
     },
   }));
+  // Dynamic Island control plane: a read-only projection of the Session,
+  // Agent and Subagent event streams. It registers no tool or approval
+  // listeners of its own, so a stale renderer can never stall an agent.
+  disposers.push(mountIsland(ctx));
+
   // Event-driven capture: the watcher only asks for a new frame when the
   // window geometry changed, so an idle desktop is never re-captured.
   startDesktopWatch();

@@ -43,6 +43,15 @@
 			const audioList = Array.isArray(audioRaw.list)
 				? audioRaw.list.filter((entry) => typeof entry === "string" && entry.length > 0).slice(0, 200)
 				: [];
+			// Upscaling and SSAA both change the internal render size. (The stored
+			// key is "msaa" for compatibility, but this renderer only implements
+			// SSAA, not hardware multisampling.) Feeding a supersampled image into
+			// an upscaler is a downscale, so the two are mutually exclusive.
+			const upscaleMode = ["off", "bilinear", "bicubic", "lanczos", "fsr1", "taau", "checker", "neural"].includes(source.upscale)
+				? source.upscale
+				: "off";
+			let msaa = [1, 2, 4].includes(Number(source.msaa)) ? Number(source.msaa) : 1;
+			if (upscaleMode !== "off" && msaa > 1) msaa = 1;
 			// Legacy top-level appearance. The first profile that grows moduleValues
 			// is seeded from these values, so upgrading never repaints the look the
 			// user already signed off on.
@@ -109,6 +118,18 @@
 					modeValues
 				};
 			}
+			const focusRaw = source.islandFocus && typeof source.islandFocus === "object" ? source.islandFocus : {};
+			const weatherCity =
+				typeof source.islandWeatherCity === "string" && source.islandWeatherCity.trim()
+					? source.islandWeatherCity.trim().slice(0, 40)
+					: DEFAULT_SETTINGS.islandWeatherCity;
+			// The island's optical material is deliberately not one of the
+			// background module buckets: it must survive a module switch and keep
+			// its own opacity/blur/highlight budget. Old profiles get the defaults
+			// here instead of inheriting the wallpaper's tint/veil.
+			const materialRaw = source.islandMaterial && typeof source.islandMaterial === "object" ? source.islandMaterial : {};
+			const materialDefault = DEFAULT_SETTINGS.islandMaterial;
+			const materialMode = ["auto", "liquid", "frost"].includes(materialRaw.mode) ? materialRaw.mode : "auto";
 			const module = MODULE_IDS.includes(source.module) ? source.module : "glass";
 			const activeModule = moduleValues[module];
 			const activeMode = activeModule.modeValues[activeModule.colorMode];
@@ -127,6 +148,8 @@
 				source: ["wallpaper", "we", "file", "web", "desktop"].includes(source.source) ? source.source : "desktop",
 				wePath: typeof source.wePath === "string" ? source.wePath : "",
 				weId: typeof source.weId === "string" ? source.weId : "",
+				weEngine: source.weEngine === true,
+				weScripts: source.weScripts !== false,
 				filePath: typeof source.filePath === "string" ? source.filePath : "",
 				webPath: typeof source.webPath === "string" ? source.webPath.slice(0, 512) : "",
 				webTitle: typeof source.webTitle === "string" ? source.webTitle.slice(0, 120) : "",
@@ -157,11 +180,30 @@
 					reactive: audioRaw.reactive !== false
 				},
 				renderMode: source.renderMode === "webgpu" ? "webgpu" : "webgl",
+				upscale: upscaleMode,
+				upscaleScale: Math.round(num(source.upscaleScale, 0.65, 0.25, 1) * 100) / 100,
+				msaa,
 				behind: source.behind !== false,
 				ink: activeMode.ink,
 				preset: PRESET_IDS.includes(source.preset) ? source.preset : "auto",
 				module,
 				island: source.island === true,
+				islandFocus: {
+					enabled: focusRaw.enabled !== false,
+					idleMinutes: Math.round(num(focusRaw.idleMinutes, 15, 1, 180)),
+					autoRepeatMinutes: Math.round(num(focusRaw.autoRepeatMinutes, 2, 0, 10)),
+					strict: focusRaw.strict === true
+				},
+				islandWeatherCity: weatherCity,
+				islandMaterial: {
+					mode: materialMode,
+					opacity: num(materialRaw.opacity, materialDefault.opacity, 0.2, 0.95),
+					blur: Math.round(num(materialRaw.blur, materialDefault.blur, 0, 64)),
+					saturation: num(materialRaw.saturation, materialDefault.saturation, 0.6, 2.4),
+					brightness: num(materialRaw.brightness, materialDefault.brightness, 0.75, 1.5),
+					highlight: num(materialRaw.highlight, materialDefault.highlight, 0, 1),
+					grain: num(materialRaw.grain, materialDefault.grain, 0, 0.6)
+				},
 				weGlass: source.weGlass !== false
 			};
 		}
@@ -192,6 +234,9 @@
 			autoScale: true,
 			source: "desktop",
 			renderMode: "webgl",
+			upscale: "off",
+			upscaleScale: 0.65,
+			msaa: 1,
 			behind: true,
 			ink: "auto",
 			preset: "auto"

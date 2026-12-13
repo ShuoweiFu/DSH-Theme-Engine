@@ -410,8 +410,25 @@
 				const webPropsRef = useRef({});
 				const webPreviewRef = useRef("");
 				const liquid = liquidRef.current;
-				const wallpaperUrl = value.wallpaper && state.url ? state.url : "";
+				// elysia395's module owns the background: its own WebWallGL layer draws
+				// the scene. Fetching our wallpaper too would decode a second full-screen
+				// video behind an opaque layer nobody can see.
+				const elysiaActive = value.module === "elysia";
+				// A scene drawn by the bundled engine owns the live texture. Asking the
+				// host for a wallpaper URL as well would decode a second background and
+				// fight the canvas upload for the same GL texture.
+				const engineActive =
+					value.enabled && value.wallpaper && !elysiaActive && value.source === "we" && value.weEngine === true && Boolean(value.weId);
+				const wallpaperUrl = value.wallpaper && !engineActive && !elysiaActive && state.url ? state.url : "";
 				const wallpaperKind = state.kind === "video" ? "video" : state.kind === "animation" ? "animation" : "image";
+				// The live capture URL carries a new rev= on every streamed frame (8 fps),
+				// so keying the sampler on it re-ran the whole fetch + canvas average every
+				// 125 ms: the accent, and with it the glass and sidebar tint, chased the
+				// desktop content. Sample once per wallpaper identity instead. The panel's
+				// resample button bumps intelToken when the user wants a fresh sample.
+				const wallpaperSampleKey = wallpaperUrl
+					? wallpaperUrl.replace(/([?&])rev=[^&]*/g, "$1").replace(/[?&]+$/, "")
+					: "";
 
 				// Intelligent mode needs one dominant colour per wallpaper. Image and
 				// video sources are sampled client-side; scene/web wallpapers arrive as
@@ -428,7 +445,7 @@
 					return () => {
 						alive = false;
 					};
-				}, [colorMode, wallpaperUrl, wallpaperKind, intelToken]);
+				}, [colorMode, wallpaperSampleKey, wallpaperKind, intelToken]);
 
 				// Layer 1 + 2: a pointer move only wakes the renderer; it never starts
 				// a second loop, and the highlight itself is throttled to one rAF.
@@ -575,7 +592,16 @@
 					liquid.setParams(glassParams());
 					liquid.setTargetFps(value.fps);
 					liquid.setAutoScale(value.autoScale);
+					// A WE scene is already rasterized on its own stage, capped at a
+					// 1600x900 pixel budget. Running the glass upscaler/SSAA on top would
+					// resample that source a second time; compose it at native output.
+					liquid.setUpscale?.(
+						engineActive
+							? { mode: "off", scale: 1, msaa: 1 }
+							: { mode: value.upscale, scale: value.upscaleScale, msaa: value.msaa }
+					);
 					liquid.start();
+					if (value.module === "elysia") liquid.setPaused("elysia", true);
 					return () => {
 						cancelled = true;
 						liquid.dispose();
@@ -596,6 +622,21 @@
 				useEffect(() => {
 					liquidRef.current?.setAutoScale(value.autoScale);
 				}, [value.autoScale]);
+
+				useEffect(() => {
+					liquidRef.current?.setUpscale?.(
+						engineActive
+							? { mode: "off", scale: 1, msaa: 1 }
+							: { mode: value.upscale, scale: value.upscaleScale, msaa: value.msaa }
+					);
+				}, [value.upscale, value.upscaleScale, value.msaa, engineActive]);
+
+				// Mutual exclusion at the renderer level: only the module the user picked
+				// paints the background. "elysia" leaves the scene to its live layer;
+				// "wallpaper" keeps our WebGL shader and hides that layer below.
+				useEffect(() => {
+					liquidRef.current?.setPaused("elysia", value.module === "elysia");
+				}, [value.module]);
 
 				// Layer 1: hidden window, blurred window, or lost focus stops the loop;
 				// coming back waits 300 ms so rapid Alt+Tab cannot thrash the GPU.
@@ -659,6 +700,300 @@
 					if (!wallpaperUrl) return;
 					liquidRef.current?.setWallpaper(wallpaperUrl, wallpaperKind);
 				}, [wallpaperUrl, wallpaperKind]);
+
+				// A Wallpaper Engine scene can be drawn by the bundled WebWallGL engine.
+				// The stage stays out of layout but is still rasterized, and its canvas is
+				// copied into the liquid texture through the live-canvas path.
+				useEffect(() => {
+					if (!engineActive) return undefined;
+					// Declared before showPoster: the missing-engine branch returns before
+					// the later declarations run, and a TDZ reference would turn the poster
+					// fallback into a ReferenceError.
+					let disposed = false;
+					let failed = false;
+					const WWGL = window.__DSH_WWGL;
+					// A scene that cannot be drawn must never fall through to desktop capture:
+					// that would sample this very window and feed the UI back into the glass.
+					// Show the host's poster and keep the engine pin active instead.
+					const poster = () => {
+						const canvas = document.createElement("canvas");
+						canvas.width = 320;
+						canvas.height = 180;
+						const context = canvas.getContext("2d");
+						if (context) {
+							const gradient = context.createLinearGradient(0, 0, 320, 180);
+							gradient.addColorStop(0, "#0d1017");
+							gradient.addColorStop(1, "#232b39");
+							context.fillStyle = gradient;
+							context.fillRect(0, 0, 320, 180);
+						}
+						return canvas.toDataURL("image/png");
+					};
+					const showPoster = () => {
+						const target = liquidRef.current;
+						if (!target || typeof target.setWallpaper !== "function") return;
+						const preview = `${API}/we/preview?id=${encodeURIComponent(value.weId)}`;
+						Promise.resolve(target.setWallpaper(preview, "image")).then((ok) => {
+							// The fetch can resolve after the effect was cleaned up and a
+							// new wallpaper was already applied; never let a stale poster
+							// replace it.
+							if (disposed || liquidRef.current !== target) return;
+							if (!ok) target.setWallpaper(poster(), "image");
+						});
+					};
+					if (!WWGL || typeof WWGL.createPlayer !== "function") {
+						reportClientError("wwgl: client engine is missing from the bundle", true);
+						setNotice(translate("weSceneUnsupported"));
+						showPoster();
+						// No player and no timers to clean up, but a poster fetch may
+						// still be in flight; mark it stale so it cannot overwrite the
+						// next wallpaper.
+						return () => {
+							disposed = true;
+						};
+					}
+					const host = document.createElement("div");
+					host.dataset.lgWwgl = "stage";
+					host.setAttribute("aria-hidden", "true");
+					host.style.cssText = [
+						"position:fixed",
+						"left:-20000px",
+						"top:0",
+						"width:1600px",
+						"height:900px",
+						"opacity:0",
+						"pointer-events:none",
+						"z-index:-2147483647",
+						"contain:strict"
+					].join(";");
+					document.body.appendChild(host);
+					let attached = false;
+					let attachedTarget = null;
+					let attachTimer = 0;
+					let watchdog = 0;
+					let player;
+					let readyTimer = 0;
+					const clearReadyTimer = () => {
+						if (readyTimer) clearTimeout(readyTimer);
+						readyTimer = 0;
+					};
+					// SceneScript is a compatibility layer, not a sandbox. If the scene cannot
+					// be built, dispose its GPU resources and leave a static poster in place.
+					const fallback = (error) => {
+						if (disposed || failed) return;
+						failed = true;
+						clearReadyTimer();
+						if (attachTimer) clearTimeout(attachTimer);
+						attachTimer = 0;
+						reportClientError("wwgl: " + String(error?.stack ?? error ?? "scene failed"), true);
+						setNotice(translate("weSceneUnsupported"));
+						try {
+							player?.dispose();
+						} catch {
+							// The context may already be lost; the poster still has to appear.
+						}
+						// The failed stage has no pixels left; keeping a 1600x900
+						// compositor layer around only costs memory.
+						host.remove();
+						showPoster();
+					};
+					try {
+						player = WWGL.createPlayer(host, {
+							apiBase: API,
+							maxDpr: 1,
+							maxPixels: 1600 * 900,
+							maxSide: 1600,
+							targetFps: 60,
+							autoQuality: true,
+							pauseWhenHidden: true,
+							pauseOffscreen: false,
+							preserveDrawingBuffer: true,
+							scripts: value.weScripts !== false
+						});
+					} catch (error) {
+						host.remove();
+						fallback(error);
+						return () => {
+							disposed = true;
+						};
+					}
+					// Match the scene's aspect to the glass target, capped at the same
+					// 1600x900 pixel budget the live texture path can afford. Scaling
+					// with maxSide alone would give a portrait scene a 1600px tall
+					// canvas and blow the budget on empty side pixels.
+					const fitStage = (width, height) => {
+						const w = Math.max(1, Number(width) || 1280);
+						const h = Math.max(1, Number(height) || 720);
+						const scale = Math.min(1600 / w, 1600 / h, Math.sqrt((1600 * 900) / (w * h)));
+						host.style.width = Math.max(1, Math.round(w * scale)) + "px";
+						host.style.height = Math.max(1, Math.round(h * scale)) + "px";
+						player.measure();
+						player.resize();
+					};
+					const attach = () => {
+						if (disposed || failed || attached) return;
+						const target = liquidRef.current;
+						if (!target || typeof target.setWallpaperCanvas !== "function") {
+							attachTimer = setTimeout(attach, 250);
+							return;
+						}
+						Promise.resolve(target.setWallpaperCanvas(player.canvas)).then((ok) => {
+							if (disposed || failed) return;
+							if (ok) {
+								attached = true;
+								attachedTarget = target;
+							} else {
+								attachTimer = setTimeout(attach, 300);
+							}
+						});
+					};
+					// The glass renderer is rebuilt when it recovers from a GPU fault or
+					// the user switches backend. A rebuilt renderer starts with no texture,
+					// so re-attach the scene when the live target changes.
+					watchdog = setInterval(() => {
+						if (disposed || failed || !attached) return;
+						if (liquidRef.current !== attachedTarget) {
+							attached = false;
+							attachedTarget = null;
+							attach();
+						}
+					}, 1000);
+					// The stage is parked off-screen, so its own pointermove listener can
+					// never fire. Feed the renderer from the viewport instead; that is the
+					// surface the mouse actually crosses. Coordinates stay normalized.
+					const pointFromEvent = (event) => ({
+						x: Math.min(1, Math.max(0, event.clientX / Math.max(1, window.innerWidth))),
+						y: Math.min(1, Math.max(0, 1 - event.clientY / Math.max(1, window.innerHeight)))
+					});
+					const onPointerMove = (event) => {
+						if (failed) return;
+						const point = pointFromEvent(event);
+						player.setPointer(point.x, point.y, event.buttons);
+						player.renderer?.dispatchCursor?.("cursorMove", point.x, point.y);
+					};
+					const onPointerDown = (event) => {
+						if (failed) return;
+						const point = pointFromEvent(event);
+						player.setPointer(point.x, point.y, event.buttons);
+						player.renderer?.dispatchCursor?.("cursorDown", point.x, point.y);
+						player.renderer?.dispatchCursor?.("cursorClick", point.x, point.y);
+					};
+					const onPointerUp = (event) => {
+						if (failed) return;
+						const point = pointFromEvent(event);
+						player.setPointer(point.x, point.y, event.buttons);
+						player.renderer?.dispatchCursor?.("cursorUp", point.x, point.y);
+					};
+					const onPointerLeave = () => {
+						if (failed) return;
+						player.renderer?.dispatchCursor?.("cursorLeave", player.pointerX || 0.5, player.pointerY || 0.5);
+					};
+					window.addEventListener("pointermove", onPointerMove, { passive: true });
+					window.addEventListener("pointerdown", onPointerDown, { passive: true });
+					window.addEventListener("pointerup", onPointerUp, { passive: true });
+					window.addEventListener("blur", onPointerLeave);
+					// Audio-reactive scene shaders read g_AudioSpectrum*. The host already
+					// exposes a 128-bin loopback FFT: start it once, then stream. If the
+					// helper is unavailable the scene keeps rendering with a flat spectrum.
+					let audioAbort = null;
+					let audioStarted = false;
+					const startAudio = () => {
+						if (disposed || audioStarted || value.audio?.reactive === false) return;
+						audioStarted = true;
+						const controller = new AbortController();
+						audioAbort = controller;
+						const readBins = (bins) => {
+							if (!disposed && Array.isArray(bins) && bins.length) player.setSpectrum(bins);
+						};
+						fetch(`${API}/audio/spectrum`, { cache: "no-store", signal: controller.signal })
+							.then((response) => (response.ok ? response.json() : null))
+							.then((probe) => {
+								if (disposed || !probe || (!probe.ok && !probe.running)) return null;
+								return fetch(`${API}/audio/stream`, { cache: "no-store", signal: controller.signal });
+							})
+							.then((response) => {
+								if (!response || !response.ok || !response.body || disposed) return null;
+								const reader = response.body.getReader();
+								const decoder = new TextDecoder();
+								let buffer = "";
+								const pump = () => reader.read().then(({ value, done }) => {
+									if (done || disposed) return null;
+									buffer += decoder.decode(value, { stream: true });
+									let cut = buffer.indexOf("\n\n");
+									while (cut >= 0) {
+										const block = buffer.slice(0, cut);
+										buffer = buffer.slice(cut + 2);
+										cut = buffer.indexOf("\n\n");
+										const line = block.split("\n").find((row) => row.indexOf("data: ") === 0);
+										if (!line) continue;
+										try {
+											const beat = JSON.parse(line.slice(6));
+											if (beat && beat.bins) readBins(beat.bins);
+										} catch (error) {
+											// Half-written frame: the next one is already in flight.
+										}
+									}
+									return pump();
+								});
+								pump().catch(() => {});
+								return null;
+							})
+							.catch(() => {});
+					};
+					const offState = player.on("state", (next) => {
+						// A load that resolves after the fallback deadline must not
+						// re-attach a disposed stage over the poster.
+						if (disposed || failed) return;
+						if (next.phase === "ready" && next.scene) {
+							clearReadyTimer();
+							fitStage(next.scene.width, next.scene.height);
+							attachTimer = setTimeout(attach, 250);
+							startAudio();
+							const diagnostics = next.diagnostics;
+							if (diagnostics && diagnostics.shaderErrors.length) {
+								console.warn("[webwallgl] shader diagnostics", diagnostics.shaderErrors);
+							}
+							if (diagnostics && diagnostics.unsupported && diagnostics.unsupported.length) {
+								console.warn("[webwallgl] unsupported layers", diagnostics.unsupported);
+								setNotice(translate("weScenePartial"));
+							}
+						} else if (next.phase === "error") {
+							clearReadyTimer();
+							fallback(next.error || "load failed");
+						}
+					});
+					const offError = player.on("error", (error) => {
+						fallback(error);
+					});
+					player.setUserProperties(value.wpProps || {});
+					// A package decode can stall on a very large texture. Never leave the
+					// glass showing the previous wallpaper forever: if the scene does not
+					// reach "ready", dispose it and show the static preview.
+					readyTimer = setTimeout(() => fallback(new Error("scene load timed out")), 20000);
+					player.load(value.weId).catch((error) => {
+						if (!disposed) {
+							console.warn("[webwallgl] scene load failed", error);
+							fallback(error);
+						}
+					});
+					return () => {
+						disposed = true;
+						clearReadyTimer();
+						clearTimeout(attachTimer);
+						clearInterval(watchdog);
+						offState();
+						offError();
+						window.removeEventListener("pointermove", onPointerMove);
+						window.removeEventListener("pointerdown", onPointerDown);
+						window.removeEventListener("pointerup", onPointerUp);
+						window.removeEventListener("blur", onPointerLeave);
+						audioAbort?.abort();
+						liquidRef.current?.clearWallpaperSource?.();
+						player.dispose();
+						host.remove();
+					};
+				}, [engineActive, value.weId, value.weScripts]);
+
 
 				// Token layering is the supported way to restyle shipped surfaces:
 				// the theme service composes our layer above the active theme.
@@ -771,7 +1106,11 @@
 				}, [value.enabled, display.tint, display.veil, display.base, display.force, value.ink, inkInfo, colorMode, value.customColor, appliedMode, focusTick]);
 
 				useEffect(() => {
-					if (!value.enabled || !value.wallpaper || value.source === "web") {
+					if (!value.enabled || !value.wallpaper || value.source === "web" || engineActive || value.module === "elysia") {
+						// Desktop capture is a resident 8 fps WGC loop, not a per-request
+						// snapshot. Leaving it running while another module owns the
+						// background burns GPU and keeps /state on its 220 ms fast poll.
+						void fetch(`${API}/capture/stop`, { method: "POST", credentials: "same-origin" }).catch(() => {});
 						setWallpaper({
 							status: value.enabled ? "missing" : "off",
 							url: "",
@@ -785,6 +1124,7 @@
 					}
 
 				let alive = true;
+				let lastElysiaKey = "";
 				// The host pushes live frames while streaming, so the digest poll speeds up
 				// with it instead of waiting out the idle cadence between captures.
 				let fast = false;
@@ -812,6 +1152,15 @@
 							clearInterval(timer);
 							timer = setInterval(tick, fast ? fastPollMs : idlePollMs);
 						}
+						// elysia's settings change independently of the wallpaper digest: if
+						// the user edits them in elysia's own panel the picture may stay
+						// byte-identical, so compare the snapshot on its own.
+						const nextElysia = data?.elysia && typeof data.elysia === "object" ? data.elysia : null;
+						const nextElysiaKey = nextElysia ? JSON.stringify(nextElysia) : "";
+						if (nextElysiaKey !== lastElysiaKey) {
+							lastElysiaKey = nextElysiaKey;
+							setWallpaper({ elysia: nextElysia ?? { installed: false, name: "" } });
+						}
 						if (data?.available) {
 							// Rev by content digest, not by mtime: a recapture that produced
 							// an identical picture must not change the URL, otherwise the
@@ -828,7 +1177,6 @@
 									bytes: typeof data.bytes === "number" ? data.bytes : 0,
 									appsBehind: data.appsBehind === true,
 									bench: Number(data.bench) || 0,
-									...(data.elysia && typeof data.elysia === "object" ? { elysia: data.elysia } : {}),
 									error: ""
 								});
 							}
@@ -861,7 +1209,7 @@
 					document.removeEventListener("visibilitychange", onVisible);
 					window.removeEventListener("focus", onFocus);
 				};
-			}, [value.enabled, value.wallpaper, value.source, value.behind, value.wePath, value.filePath]);
+			}, [value.enabled, value.wallpaper, value.source, value.behind, value.wePath, value.filePath, value.module, engineActive]);
 
 				// --- Web wallpapers ---------------------------------------------------
 				// A web wallpaper is HTML, so the only way to show it is to let the browser
@@ -894,6 +1242,16 @@
 				useEffect(() => {
 					document.documentElement.dataset.lgModule = value.module;
 				}, [value.module]);
+
+				// A pinned still image has no future frames to vote on. Freeze the
+				// local-ink decision after its first pass instead of letting JPEG /
+				// capture noise flip labels every few seconds.
+				useEffect(() => {
+					const still = value.enabled && value.wallpaper && (value.source === "file" || value.source === "we") && state.kind === "image";
+					// Force one fresh pass whenever the still image itself changes; the
+					// freeze then holds until the next digest.
+					if (typeof setLocalInkStatic === "function") setLocalInkStatic(still, true);
+				}, [value.enabled, value.wallpaper, value.source, state.kind, state.url]);
 
 				// "Raw wallpaper" switch: with the glass look off the wallpaper module
 				// must show the picture as the wallpaper paints it, so the decorative
@@ -1979,6 +2337,238 @@
 				}
 			};
 
+			// elysia395's settings are read-only here. Labels are deliberately local
+			// to this panel: a future elysia build may add a key we do not know, and
+			// that key must still appear with its raw name instead of disappearing.
+			const ELYSIA_GROUP_IDS = ["look", "playback", "glass", "library", "other"];
+			const ELYSIA_GROUP_LABELS = {
+				look: "elysiaGroupLook",
+				playback: "elysiaGroupPlayback",
+				glass: "elysiaGroupGlass",
+				library: "elysiaGroupLibrary",
+				other: "elysiaGroupOther"
+			};
+			const ELYSIA_PERCENT = new Set([
+				"backgroundBrightness", "backgroundContrast", "backgroundSaturate", "wallpaperOpacity",
+				"glassAlpha", "sidebarAlpha", "sidebarContentAlpha"
+			]);
+			const ELYSIA_PX = new Set(["blur", "wallpaperBlur", "sidebarBlur", "capsuleBlur", "titlebarBlur"]);
+			const ELYSIA_MULT = new Set(["playbackRate"]);
+
+			function elysiaLabel(key, lang) {
+				const label = dictFor(lang)["elysiaLabel_" + key];
+				return label || key;
+			}
+
+			function elysiaValue(item, lang, t) {
+				if (!item) return "—";
+				if (item.kind === "boolean") return item.value ? t("elysiaOn") : t("elysiaOff");
+				if (item.kind === "count") return String(Number(item.value) || 0);
+				if (item.kind === "list") {
+					if (!item.value) return "—";
+					return item.count > 8 ? item.value + " +" + (item.count - 8) : item.value;
+				}
+				if (item.kind === "number") {
+					const number = Number(item.value);
+					if (!Number.isFinite(number)) return "—";
+					if (item.key === "fpsCap") return number === 0 ? "∞" : number + " fps";
+					if (item.key === "sceneLiveFps") return number + " fps";
+					if (item.key === "liveBootDelay" || item.key === "switchTransitionSpeed") return number + " ms";
+					if (ELYSIA_MULT.has(item.key)) return number + "×";
+					if (ELYSIA_PX.has(item.key)) return number + " px";
+					if (ELYSIA_PERCENT.has(item.key)) return number <= 100 ? number + "%" : String(number);
+					if (item.key === "scrim" || item.key === "border") return number <= 1 ? Math.round(number * 100) + "%" : String(number);
+					if (item.key === "videoVolume") return number <= 1 ? Math.round(number * 100) + "%" : String(number);
+					return String(number);
+				}
+				return item.value === "" || item.value === null || item.value === undefined ? "—" : String(item.value);
+			}
+
+			function elysiaIsColor(value) {
+				return typeof value === "string" && /^#[0-9a-f]{3,8}$/i.test(value.trim());
+			}
+
+			function elysiaTime(value, lang) {
+				const time = Number(value);
+				if (!time) return "—";
+				try {
+					return new Date(time).toLocaleString(lang || undefined, { hour12: false });
+				} catch {
+					return "—";
+				}
+			}
+
+			function elysiaGroupNodes(snapshot, lang, t) {
+				const items = snapshot && Array.isArray(snapshot.items) ? snapshot.items : [];
+				return ELYSIA_GROUP_IDS.map((id) => {
+					const list = items.filter((item) => item && item.group === id);
+					if (!list.length) return null;
+					return h(
+						"div",
+						{ className: "lg-elysia-group", key: id },
+						h("h3", { className: "lg-elysia-group-title" }, t(ELYSIA_GROUP_LABELS[id])),
+						h(
+							"div",
+							{ className: "lg-elysia-rows" },
+							list.map((item) =>
+								h(
+									"div",
+									{ className: "lg-row lg-elysia-row", key: item.key },
+									h("span", { className: "lg-elysia-key" }, elysiaLabel(item.key, lang)),
+									h(
+										"span",
+										{ className: "lg-elysia-val" },
+										item.colorPair
+											? h(
+													"span",
+													{ className: "lg-elysia-swatch" },
+													h("i", { style: { background: item.colorPair.light } }),
+													h("i", { style: { background: item.colorPair.dark } })
+												)
+											: null,
+										h("span", null, elysiaValue(item, lang, t))
+									)
+								)
+							)
+						)
+					);
+				});
+			}
+
+			function elysiaMetaFacts(status, lang, t) {
+				const settings = (status && status.settings) || {};
+				const rows = [
+					[t("version"), status && status.version ? String(status.version) : settings.version ? String(settings.version) : "—"],
+					[t("elysiaProfile"), status && status.profile ? String(status.profile) : "—"],
+					[t("elysiaConfig"), settings.path ? String(settings.path) : "—"],
+					[t("elysiaWallpaper"), settings.wallpaperId ? String(settings.wallpaperId) : "—"],
+					[t("elysiaItems"), settings.available ? String(settings.shown) : "—"],
+					[t("elysiaUpdated"), elysiaTime(settings.updatedAt, lang)]
+				];
+				return rows.map(([label, value]) =>
+					h("div", { className: "lg-fact", key: label }, h("dt", null, label), h("dd", null, value))
+				);
+			}
+
+			/*
+			 * elysia395's own settings section is registered on DSH's
+			 * "settings.section" slot under id "wallpaper-engine". Instead of
+			 * mirroring its form (and drifting from it on every upstream release)
+			 * we render that registered component here. It keeps its own store,
+			 * its own fetch calls and its own write path, so every edit made here
+			 * is a real edit of elysia's config. The slot may be declared after
+			 * this panel mounts, so we subscribe and re-read on change.
+			 */
+			/*
+			 * Third-party panel, untrusted tree: contain a render failure inside this
+			 * card instead of taking the whole settings page down with it.
+			 */
+			class ElysiaPanelBoundary extends React.Component {
+				constructor(props) {
+					super(props);
+					this.state = { failure: "" };
+				}
+				static getDerivedStateFromError(cause) {
+					return { failure: String((cause && cause.message) || cause) };
+				}
+				componentDidCatch(cause) {
+					try {
+						reportClientError("elysia panel: " + ((cause && cause.stack) || cause), true);
+					} catch {
+						/* reporting must never throw out of the boundary */
+					}
+				}
+				render() {
+					if (this.state.failure) return this.props.fallback(this.state.failure);
+					return this.props.children;
+				}
+			}
+
+			function ElysiaSettingsPanel() {
+				const [entry, setEntry] = useState(null);
+				const [error, setError] = useState("");
+				const [searched, setSearched] = useState(false);
+				const [attempt, setAttempt] = useState(0);
+				const lang = useLang();
+				const t = makeTranslate(lang);
+				useEffect(() => {
+					let alive = true;
+					let unsubscribe = null;
+					const read = () => {
+						if (!alive) return;
+						let found = null;
+						let failure = "";
+						try {
+							const entries =
+								ctx.slots && typeof ctx.slots.entriesOfSlot === "function"
+									? ctx.slots.entriesOfSlot("settings.section") || []
+									: [];
+							const hit = entries.find((item) => item && item.options && item.options.id === "wallpaper-engine");
+							if (hit && hit.component) found = hit.component;
+						} catch (cause) {
+							failure = String((cause && cause.message) || cause);
+						}
+						if (!alive) return;
+						setSearched(true);
+						setError(failure);
+						setEntry((prev) => {
+							if (prev && prev.Component === found) return prev;
+							return found ? { Component: found } : null;
+						});
+					};
+					read();
+					try {
+						if (ctx.slots && typeof ctx.slots.subscribe === "function") {
+							unsubscribe = ctx.slots.subscribe("settings.section", read);
+						}
+					} catch (cause) {
+						if (alive) setError(String((cause && cause.message) || cause));
+					}
+					return () => {
+						alive = false;
+						try {
+							if (unsubscribe) unsubscribe();
+						} catch {
+							/* a disposed slot registry cannot unsubscribe us */
+						}
+					};
+				}, [attempt]);
+				return h(
+					"section",
+					{ className: "lg-group lg-elysia-embed" },
+					entry
+						? h(
+								ElysiaPanelBoundary,
+								{
+									key: "elysia-boundary-" + attempt,
+									fallback: (failure) =>
+										h(
+											"div",
+											{ className: "lg-elysia-wait" },
+											h("p", { className: "lg-group-hint", "data-warn": "on" }, t("elysiaPanelError") + " " + failure),
+											h(
+												"div",
+												{ className: "lg-actions" },
+												h("button", { type: "button", className: "lg-button", onClick: () => setAttempt((value) => value + 1) }, t("elysiaRefresh"))
+											)
+										)
+								},
+								h(entry.Component, { key: "elysia-settings" })
+							)
+						: h(
+								"div",
+								{ className: "lg-elysia-wait" },
+								h("p", { className: "lg-group-hint" }, t(searched ? "elysiaPanelMissing" : "elysiaPanelLoading")),
+								error ? h("p", { className: "lg-group-hint", "data-warn": "on" }, t("elysiaPanelError") + " " + error) : null,
+								h(
+									"div",
+									{ className: "lg-actions" },
+									h("button", { type: "button", className: "lg-button", onClick: () => setAttempt((value) => value + 1) }, t("elysiaRefresh"))
+								)
+							)
+				);
+			}
+
 			function SettingsPanel() {
 				const value = useSettings();
 				const state = useWallpaper();
@@ -2104,9 +2694,18 @@
 						: `${t("updateUpToDate")} · ${info.latest}`;
 				};
 				const moduleValue = value.module ?? "glass";
+				const focusValue = value.islandFocus ?? DEFAULT_SETTINGS.islandFocus;
+				const materialValue = value.islandMaterial ?? DEFAULT_SETTINGS.islandMaterial;
+			const weatherCityValue = value.islandWeatherCity ?? DEFAULT_SETTINGS.islandWeatherCity;
+				const updateMaterial = (patch) => setSettings({ islandMaterial: { ...materialValue, ...patch } });
 				// `tab` is view-only: island and the plugin manager are not background
 				// modules, so they must not overwrite settings.module.
 				const tabValue = tab ?? moduleValue;
+				// Mirrors the renderer's engineActive decision: a WWGL scene is
+				// composited at native output, so its card must not offer an upscaler
+				// or SSAA that the renderer is going to override.
+				const sceneNative =
+					value.enabled && value.wallpaper && value.module !== "elysia" && value.source === "we" && value.weEngine === true && Boolean(value.weId);
 				const chooseTab = (next) => {
 					setTab(next);
 					if (next === "glass" || next === "wallpaper" || next === "elysia") {
@@ -2225,38 +2824,43 @@
 					),
 					h(
 						"div",
-						{ className: "lg-page-body" },
+						{ className: "lg-page-body", "data-tab": tabValue },
 						h(
 							"div",
-							{ className: "lg-branch-tabs" },
+							null,
 							h(
-								"button",
-								{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "glass" ? "on" : undefined, onClick: () => chooseTab("glass") },
-								t("moduleGlass")
+								"div",
+								{ className: "lg-branch-tabs" },
+								h(
+									"button",
+									{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "glass" ? "on" : undefined, onClick: () => chooseTab("glass") },
+									t("moduleGlass")
+								),
+								h(
+									"button",
+									{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "wallpaper" ? "on" : undefined, onClick: () => chooseTab("wallpaper") },
+									t("moduleWallpaper")
+								),
+								state.elysia && state.elysia.installed
+									? h(
+											"button",
+											{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "elysia" ? "on" : undefined, onClick: () => chooseTab("elysia") },
+											t("moduleElysia")
+										)
+									: null,
+								h(
+									"button",
+									{ type: "button", className: "lg-branch-tab lg-tab-common", "data-on": tabValue === "island" ? "on" : undefined, onClick: () => chooseTab("island") },
+									t("moduleIsland")
+								),
+								h(
+									"button",
+									{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "plugin" ? "on" : undefined, onClick: () => chooseTab("plugin") },
+									t("modulePlugin")
+								)
 							),
-							h(
-								"button",
-								{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "wallpaper" ? "on" : undefined, onClick: () => chooseTab("wallpaper") },
-								t("moduleWallpaper")
-							),
-							state.elysia && state.elysia.installed
-								? h(
-										"button",
-										{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "elysia" ? "on" : undefined, onClick: () => chooseTab("elysia") },
-										t("moduleElysia")
-									)
-								: null,
-							h(
-								"button",
-								{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "island" ? "on" : undefined, onClick: () => chooseTab("island") },
-								t("moduleIsland")
-							),
-							h(
-								"button",
-								{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "plugin" ? "on" : undefined, onClick: () => chooseTab("plugin") },
-								t("modulePlugin")
-							),						),
-						h("p", { className: "lg-group-hint" }, t("moduleHint")),
+							h("p", { className: "lg-group-hint" }, t("moduleHint"))
+						),
 						tabValue === "glass"
 							? h(
 									"div",
@@ -2362,6 +2966,87 @@ renderAppearance(),
 											h("div", { className: "lg-fact" }, h("dt", null, "ms"), h("dd", null, perf && typeof perf.ms === "number" ? `${perf.ms}` : "—")),
 											h("div", { className: "lg-fact" }, h("dt", null, "gap"), h("dd", null, perf && typeof perf.frameGap === "number" ? `${perf.frameGap}` : "—")),
 											h("div", { className: "lg-fact" }, h("dt", null, t("version")), h("dd", null, CLIENT_BUILD))
+										),
+										h(
+											"section",
+											{ className: "lg-group lg-upscale-card" },
+											h(
+												"div",
+												{ className: "lg-upscale-head" },
+												h(
+													"div",
+													null,
+													h("h2", { className: "lg-group-title" }, t("upscaleGroup")),
+													h("p", { className: "lg-group-hint" }, t("upscaleGroupHint"))
+												),
+												h("span", { className: "lg-upscale-badge" }, t("upscaleBadge"))
+											),
+											sceneNative ? h("p", { className: "lg-group-hint lg-upscale-native", "data-native": "on" }, t("upscaleSceneNative")) : null,
+											h(
+												"div",
+												{ className: "lg-upscale-grid" },
+												h(
+													Row,
+													{ label: t("upscaler"), hint: t("upscalerHint") },
+													h(
+														"select",
+														{
+															className: "lg-select",
+															value: value.upscale,
+															disabled: sceneNative,
+															onChange: (event) => {
+																const mode = event.target.value;
+																setSettings(mode === "off" ? { upscale: mode } : { upscale: mode, msaa: 1 });
+															}
+														},
+														h("option", { value: "off" }, t("upscaleOff")),
+														h("option", { value: "bilinear" }, t("upscaleBilinear")),
+														h("option", { value: "bicubic" }, t("upscaleBicubic")),
+														h("option", { value: "lanczos" }, t("upscaleLanczos")),
+														h("option", { value: "fsr1" }, t("upscaleFsr1")),
+														h("option", { value: "taau" }, t("upscaleTaau")),
+														h("option", { value: "checker" }, t("upscaleChecker")),
+														h("option", { value: "neural" }, t("upscaleNeural"))
+													)
+												),
+												h(
+													Row,
+													{ label: t("upscaleScale"), hint: t("upscaleScaleHint") },
+													h(
+														"select",
+														{
+															className: "lg-select",
+															value: String(value.upscaleScale),
+															disabled: sceneNative || value.upscale === "off",
+															onChange: (event) => setSettings({ upscaleScale: Number(event.target.value) })
+														},
+														h("option", { value: "1" }, "100%"),
+														h("option", { value: "0.8" }, "80%"),
+														h("option", { value: "0.65" }, "65%"),
+														h("option", { value: "0.5" }, "50%")
+													)
+												),
+												h(
+													Row,
+													{ label: t("msaa"), hint: t("msaaHint") },
+													h(
+														"select",
+														{
+															className: "lg-select",
+															value: String(value.msaa),
+															disabled: sceneNative,
+															onChange: (event) => {
+																const msaa = Number(event.target.value);
+																setSettings(msaa > 1 ? { msaa, upscale: "off" } : { msaa });
+															}
+														},
+														h("option", { value: "1" }, t("msaaOff")),
+														h("option", { value: "2" }, t("msaa2")),
+														h("option", { value: "4" }, t("msaa4"))
+													)
+												),
+												!sceneNative && value.msaa === 4 ? h("p", { className: "lg-group-hint", "data-warn": "on" }, t("msaa4Warn")) : null
+											)
 										)
 									)
 								)
@@ -2370,26 +3055,12 @@ renderAppearance(),
 							? h(
 									"div",
 									{ className: "lg-branch-body" },
-									h(WallpaperCenter, { key: "we" }),
-									h(AudioPanel, { key: "audio" })
+									h(WallpaperCenter, { key: "we" })
 								)
 							: null,
 
 						tabValue === "elysia"
-							? h(
-									"div",
-									{ className: "lg-branch-body" },
-									h(
-										"section",
-										{ className: "lg-group" },
-										h("h2", { className: "lg-group-title" }, t("moduleElysia")),
-										h("p", { className: "lg-group-hint" }, t("moduleElysiaHint")),
-										state.elysia && state.elysia.name ? h("p", { className: "lg-group-hint" }, `✓ ${state.elysia.name}`) : null,
-										state.elysia && state.elysia.profile ? h("p", { className: "lg-group-hint" }, `${translate("elysiaProfile")} ${state.elysia.profile}`) : null,
-										state.elysia && state.elysia.installed ? h("p", { className: "lg-group-hint" }, translate("elysiaRestart")) : null,
-										state.elysia && !state.elysia.installed ? h("p", { className: "lg-group-hint" }, translate("elysiaMissing")) : null
-									)
-								)
+							? h("div", { className: "lg-branch-body" }, h(ElysiaSettingsPanel, { key: "elysia" }))
 							: null,
 						tabValue === "island"
 							? h(
@@ -2405,6 +3076,159 @@ renderAppearance(),
 											h(Switch, { on: value.island, onChange: (next) => setSettings({ island: next }), label: t("moduleIsland") })
 										),
 										h("p", { className: "lg-group-hint" }, t("moduleIslandNote"))
+									),
+									h(
+										"section",
+										{ className: "lg-group" },
+										h("h2", { className: "lg-group-title" }, t("islandWeatherCalendar")),
+										h("p", { className: "lg-group-hint" }, t("islandWeatherCityHint")),
+										h(
+											Row,
+											{ label: t("islandWeatherCity"), hint: t("islandWeatherCityHint") },
+											h("input", {
+												key: weatherCityValue,
+												className: "lg-select lg-input",
+												type: "text",
+												defaultValue: weatherCityValue,
+												placeholder: "杭州",
+												maxLength: 40,
+												onBlur: (event) => setSettings({ islandWeatherCity: event.target.value }),
+												onKeyDown: (event) => {
+													if (event.key === "Enter") event.currentTarget.blur();
+												}
+											})
+										)
+									),
+									h(
+										"section",
+										{ className: "lg-group" },
+										h("h2", { className: "lg-group-title" }, t("islandMaterial")),
+										h("p", { className: "lg-group-hint" }, t("islandMaterialHint")),
+										h(
+											Row,
+											{ label: t("islandMaterialMode"), hint: t("islandMaterialModeHint") },
+											h(
+												"select",
+												{
+													className: "lg-select",
+													value: materialValue.mode,
+													onChange: (event) => updateMaterial({ mode: event.target.value })
+												},
+												h("option", { value: "auto" }, t("islandMaterialAuto")),
+												h("option", { value: "liquid" }, t("islandMaterialLiquid")),
+												h("option", { value: "frost" }, t("islandMaterialFrost"))
+											)
+										),
+										h(Slider, {
+											label: t("islandMaterialOpacity"),
+											value: materialValue.opacity,
+											min: 0.2,
+											max: 0.95,
+											step: 0.01,
+											display: Math.round(materialValue.opacity * 100) + "%",
+											onChange: (next) => updateMaterial({ opacity: next })
+										}),
+										h(Slider, {
+											label: t("islandMaterialBlur"),
+											value: materialValue.blur,
+											min: 0,
+											max: 64,
+											step: 1,
+											display: materialValue.blur + " px",
+											onChange: (next) => updateMaterial({ blur: next })
+										}),
+										h(Slider, {
+											label: t("islandMaterialSaturation"),
+											value: materialValue.saturation,
+											min: 0.6,
+											max: 2.4,
+											step: 0.01,
+											display: materialValue.saturation.toFixed(2),
+											onChange: (next) => updateMaterial({ saturation: next })
+										}),
+										h(Slider, {
+											label: t("islandMaterialBrightness"),
+											value: materialValue.brightness,
+											min: 0.75,
+											max: 1.5,
+											step: 0.01,
+											display: materialValue.brightness.toFixed(2),
+											onChange: (next) => updateMaterial({ brightness: next })
+										}),
+										h(Slider, {
+											label: t("islandMaterialHighlight"),
+											value: materialValue.highlight,
+											min: 0,
+											max: 1,
+											step: 0.01,
+											display: Math.round(materialValue.highlight * 100) + "%",
+											onChange: (next) => updateMaterial({ highlight: next })
+										}),
+										h(Slider, {
+											label: t("islandMaterialGrain"),
+											value: materialValue.grain,
+											min: 0,
+											max: 0.6,
+											step: 0.01,
+											display: Math.round(materialValue.grain * 100) + "%",
+											onChange: (next) => updateMaterial({ grain: next })
+										})
+									),
+									h(
+										"section",
+										{ className: "lg-group" },
+										h("h2", { className: "lg-group-title" }, t("islandFocus")),
+										h("p", { className: "lg-group-hint" }, t("islandFocusHint")),
+										h(
+											Row,
+											{ label: t("islandFocusEnabled"), hint: t("islandFocusEnabledHint") },
+											h(Switch, {
+												on: focusValue.enabled,
+												onChange: (next) => setSettings({ islandFocus: { ...focusValue, enabled: next } }),
+												label: t("islandFocusEnabled")
+											})
+										),
+										h(
+											Row,
+											{ label: t("islandFocusIdle"), hint: t("islandFocusIdleHint") },
+											h(
+												"select",
+												{
+													className: "lg-select",
+													value: String(focusValue.idleMinutes),
+													onChange: (event) =>
+														setSettings({ islandFocus: { ...focusValue, idleMinutes: Number(event.target.value) } })
+												},
+												[1, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180].map((minutes) =>
+													h("option", { key: minutes, value: String(minutes) }, islandMinutesLabel(t, minutes))
+												)
+											)
+										),
+										h(
+											Row,
+											{ label: t("islandFocusRepeat"), hint: t("islandFocusRepeatHint") },
+											h(
+												"select",
+												{
+													className: "lg-select",
+													value: String(focusValue.autoRepeatMinutes),
+													onChange: (event) =>
+														setSettings({ islandFocus: { ...focusValue, autoRepeatMinutes: Number(event.target.value) } })
+												},
+												[0, 1, 2, 3, 5, 10].map((minutes) =>
+													h("option", { key: minutes, value: String(minutes) }, minutes === 0 ? t("islandFocusRepeatOff") : islandMinutesLabel(t, minutes))
+												)
+											)
+										),
+										h(
+											Row,
+											{ label: t("islandFocusStrict"), hint: t("islandFocusStrictHint") },
+											h(Switch, {
+												on: focusValue.strict,
+												onChange: (next) => setSettings({ islandFocus: { ...focusValue, strict: next } }),
+												label: t("islandFocusStrict")
+											})
+										)
 									)
 								)
 							: null,
@@ -2535,7 +3359,7 @@ h(
 									state.name ? h("div", null, `${state.name} · ${formatBytes(state.bytes)}`) : null,
 									state.error ? h("div", null, state.error) : null,
 									!state.name && state.status === "missing"
-										? h("div", null, lang.startsWith("zh") ? "在系统设置里设置桌面壁纸后，回到这里刷新。" : "Set a desktop wallpaper in the system settings, then refresh here.")
+										? h("div", null, t("weNoWallpaper"))
 										: null
 								)
 							),
@@ -2607,4 +3431,7 @@ h(
 					LiquidGlassIcon
 				)
 			);
+
+			// The island projection is a sibling overlay, not part of the backdrop.
+			registerIsland(ctx, { useSettings, setSettings, useLang, snapshotLocale, makeTranslate });
 		}

@@ -73,8 +73,58 @@
 		// One persistent probe canvas: a fresh canvas + 2D context for every video
 		// frame (30-60 a second) cost more than the measurement itself.
 		let liveInkProbe = null;
+		// A second, viewport-shaped copy of the same bitmap. 05-ink.js samples
+		// individual UI regions out of this one; the 24x24 probe above is only a
+		// whole-pane average and cannot answer "what is under this card?".
+		let liveInkMap = null;
+		let liveInkMapPixels = null;
+		let liveInkMapAt = 0;
+		let liveInkMapSource = null;
+		const LIVE_INK_MAP_W = 160;
+		const LIVE_INK_MAP_H = 90;
+		function rememberInkMap(source) {
+			try {
+				const now = performance.now();
+				// A video asks for this 30-60 times a second; an image asks once.  Keep
+				// the live path at ~6 Hz, but always take a brand-new source.
+				if (source === liveInkMapSource && now - liveInkMapAt < 160) return;
+				const sw = Number(source?.videoWidth || source?.width || 0);
+				const sh = Number(source?.videoHeight || source?.height || 0);
+				const vw = window.innerWidth || 0;
+				const vh = window.innerHeight || 0;
+				if (!sw || !sh || !vw || !vh) return;
+				liveInkMapAt = now;
+				liveInkMapSource = source;
+				const map = liveInkMap || (liveInkMap = document.createElement("canvas"));
+				map.width = LIVE_INK_MAP_W;
+				map.height = LIVE_INK_MAP_H;
+				const ctx = map.getContext("2d", { willReadFrequently: true });
+				if (!ctx) return;
+				// Cover-crop to the viewport shape so a rect maps linearly onto the
+				// canvas.  The shader's default fit is cover as well.
+				const targetAspect = vw / vh;
+				const sourceAspect = sw / sh;
+				let sx = 0;
+				let sy = 0;
+				let cw = sw;
+				let ch = sh;
+				if (sourceAspect > targetAspect) {
+					cw = sh * targetAspect;
+					sx = (sw - cw) / 2;
+				} else {
+					ch = sw / targetAspect;
+					sy = (sh - ch) / 2;
+				}
+				ctx.drawImage(source, sx, sy, cw, ch, 0, 0, LIVE_INK_MAP_W, LIVE_INK_MAP_H);
+				liveInkMapPixels = ctx.getImageData(0, 0, LIVE_INK_MAP_W, LIVE_INK_MAP_H);
+				if (typeof scheduleLocalInk === "function") scheduleLocalInk();
+			} catch {
+				// A closed ImageBitmap or a tainted video frame just leaves the old map.
+			}
+		}
 		function measureInk(source, sizeHint = 24) {
 			try {
+				rememberInkMap(source);
 				const size = Math.max(4, Math.min(64, Math.round(sizeHint) || 24));
 				// The sidebar can be collapsed, icon-rail or expanded, so a fixed
 				// 24% cut sampled the wrong pixels in two of those states. Measure
@@ -366,8 +416,8 @@
 		function liveWallpaperFrame(source, canvas) {
 			const element = source && source.element;
 			if (!element) return null;
-			const naturalWidth = element.videoWidth || element.naturalWidth || 0;
-			const naturalHeight = element.videoHeight || element.naturalHeight || 0;
+			const naturalWidth = element.videoWidth || element.naturalWidth || element.width || 0;
+			const naturalHeight = element.videoHeight || element.naturalHeight || element.height || 0;
 			if (!naturalWidth || !naturalHeight) return null;
 			const ratio = Math.min(1, 1600 / Math.max(naturalWidth, naturalHeight));
 			const width = Math.max(1, Math.round(naturalWidth * ratio));

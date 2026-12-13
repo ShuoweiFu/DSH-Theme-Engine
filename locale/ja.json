@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "テーマエンジン",
+    "description": "1つのプラグインに3つの背景モジュール：内蔵 Liquid Glass、Wallpaper Engine、elysia395 互換。ダイナミックアイランドは独立してオンにできます。",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -41,6 +41,13 @@
 			source: "desktop",
 			wePath: "",
 			weId: "",
+			// Scene wallpapers can be rendered live by the bundled WebWallGL
+			// engine instead of asking native Wallpaper Engine to draw them.
+			weEngine: false,
+			// SceneScript runs in the page realm: it is a compatibility feature,
+			// not a security boundary. Off means scenes render but their scripts
+			// are never instantiated.
+			weScripts: true,
 			filePath: "",
 			// Web wallpapers: the host mirrors one workshop folder at a time, so the
 			// folder is the thing we store; the URL is rebuilt every session.
@@ -52,11 +59,32 @@
 			autoInvert: true,
 			audio: { enabled: false, list: [], rate: 1, volume: 0.6, reactive: true },
 			renderMode: "webgl",
+			// Post-process resolution/AA. `off` keeps the legacy direct path.
+			upscale: "off",
+			upscaleScale: 0.65,
+			msaa: 1,
 			behind: true,
 			ink: "auto",
 			preset: "auto",
 			module: "glass",
 			island: false,
+			islandFocus: { enabled: true, idleMinutes: 15, autoRepeatMinutes: 2, strict: false },
+			// City for the island clock strip. IP geolocation lands on the network
+			// egress (Jiaxing) instead of the user's city, so this starts on the
+			// user's actual city and can be changed in the island settings.
+			islandWeatherCity: "杭州",
+			// Island-only optical material. It deliberately does not read the
+			// background module's blur/veil/tint: the island may run with any
+			// wallpaper module (or none), and its glass is tuned on its own.
+			islandMaterial: {
+				mode: "auto",
+				opacity: 0.66,
+				blur: 30,
+				saturation: 1.34,
+				brightness: 1.02,
+				highlight: 0.5,
+				grain: 0.18
+			},
 			weGlass: true,
 			// Wallpaper property sheet: per-wallpaper playback and framing, the same
 			// knobs Wallpaper Engine exposes in its own properties panel.

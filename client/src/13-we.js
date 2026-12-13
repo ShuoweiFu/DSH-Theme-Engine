@@ -131,6 +131,99 @@
 			);
 		}
 
+		function UpscalePanel() {
+			const value = useSettings();
+			const lang = useLang();
+			const t = makeTranslate(lang);
+			// A scene is drawn by WWGL into its own stage, capped at a 1600x900
+			// pixel budget, before the glass pass. Applying this panel's upscaler
+			// on top would resample the same source twice, so the renderer
+			// composes scenes at native output.
+			const sceneNative =
+				value.enabled && value.wallpaper && value.module !== "elysia" && value.source === "we" && value.weEngine === true && Boolean(value.weId);
+			return h(
+				"section",
+				{ className: "lg-group lg-upscale-card" },
+				h(
+					"div",
+					{ className: "lg-upscale-head" },
+					h(
+						"div",
+						null,
+						h("h2", { className: "lg-group-title" }, t("upscaleGroup")),
+						h("p", { className: "lg-group-hint" }, t("upscaleGroupHint"))
+					),
+					h("span", { className: "lg-upscale-badge" }, t("upscaleBadge"))
+				),
+				sceneNative ? h("p", { className: "lg-group-hint lg-upscale-native", "data-native": "on" }, t("upscaleSceneNative")) : null,
+				h(
+					"div",
+					{ className: "lg-upscale-grid" },
+					h(
+						Row,
+						{ label: t("upscaler"), hint: t("upscalerHint") },
+						h(
+							"select",
+							{
+								className: "lg-select",
+								value: value.upscale,
+								disabled: sceneNative,
+								onChange: (event) => {
+									const mode = event.target.value;
+									setSettings(mode === "off" ? { upscale: mode } : { upscale: mode, msaa: 1 });
+								}
+							},
+							h("option", { value: "off" }, t("upscaleOff")),
+							h("option", { value: "bilinear" }, t("upscaleBilinear")),
+							h("option", { value: "bicubic" }, t("upscaleBicubic")),
+							h("option", { value: "lanczos" }, t("upscaleLanczos")),
+							h("option", { value: "fsr1" }, t("upscaleFsr1")),
+							h("option", { value: "taau" }, t("upscaleTaau")),
+							h("option", { value: "checker" }, t("upscaleChecker")),
+							h("option", { value: "neural" }, t("upscaleNeural"))
+						)
+					),
+					h(
+						Row,
+						{ label: t("upscaleScale"), hint: t("upscaleScaleHint") },
+						h(
+							"select",
+							{
+								className: "lg-select",
+								value: String(value.upscaleScale),
+								disabled: sceneNative || value.upscale === "off",
+								onChange: (event) => setSettings({ upscaleScale: Number(event.target.value) })
+							},
+							h("option", { value: "1" }, "100%"),
+							h("option", { value: "0.8" }, "80%"),
+							h("option", { value: "0.65" }, "65%"),
+							h("option", { value: "0.5" }, "50%")
+						)
+					),
+					h(
+						Row,
+						{ label: t("msaa"), hint: t("msaaHint") },
+						h(
+							"select",
+							{
+								className: "lg-select",
+								value: String(value.msaa),
+								disabled: sceneNative,
+								onChange: (event) => {
+									const msaa = Number(event.target.value);
+									setSettings(msaa > 1 ? { msaa, upscale: "off" } : { msaa });
+								}
+							},
+							h("option", { value: "1" }, t("msaaOff")),
+							h("option", { value: "2" }, t("msaa2")),
+							h("option", { value: "4" }, t("msaa4"))
+						)
+					),
+					!sceneNative && value.msaa === 4 ? h("p", { className: "lg-group-hint", "data-warn": "on" }, t("msaa4Warn")) : null
+				)
+			);
+		}
+
 		function WallpaperCenter() {
 			const value = useSettings();
 			const lang = useLang();
@@ -140,11 +233,14 @@
 			const [error, setError] = useState("");
 			const [search, setSearch] = useState("");
 			const [filter, setFilter] = useState("all");
-			const [browser, setBrowser] = useState(false);
 			const [notice, setNotice] = useState("");
+			const [weBusy, setWeBusy] = useState(false);
 			const [presetName, setPresetName] = useState("");
 			const [share, setShare] = useState("");
-			const [glassOpen, setGlassOpen] = useState(false);
+			const [selectedId, setSelectedId] = useState("");
+			const [openSection, setOpenSection] = useState("");
+			const [openCategory, setOpenCategory] = useState("wallpaper");
+			const detailRef = useRef(null);
 			const audio = useAudio();
 			const load = useCallback((force) => {
 				setLoading(true);
@@ -169,6 +265,41 @@
 				if (filter !== "all" && item.type !== filter) return false;
 				return !needle || String(item.title || "").toLowerCase().includes(needle);
 			});
+			const selected = items.find((item) => String(item.id) === String(selectedId)) || null;
+			const typeName = selected
+				? selected.type === "video"
+					? t("weFilter_video")
+					: selected.type === "web"
+						? t("weFilter_web")
+						: selected.type === "scene"
+							? t("weFilter_scene")
+							: String(selected.type || "")
+				: "";
+			const isApplied = Boolean(
+				selected && value.wallpaper && value.source !== "desktop" && String(value.weId) === String(selected.id)
+			);
+			const audioList = Array.isArray(value.audio && value.audio.list) ? value.audio.list : [];
+			useEffect(() => {
+				if (!items.length) return;
+				setSelectedId((id) => {
+					if (id && items.some((item) => String(item.id) === String(id))) return id;
+					const applied = value.source !== "desktop" ? items.find((item) => String(item.id) === String(value.weId)) : null;
+					return applied ? applied.id : items[0].id;
+				});
+			}, [items.length, value.source, value.weId]);
+			useEffect(() => {
+				// Entering a wallpaper starts with every category folded; opening one
+				// later closes the rest. That is the only state the accordion allows.
+				setOpenSection("");
+			}, [selectedId]);
+			useEffect(() => {
+				// Glass look is only a category while the glass module is on. Turning it
+				// off while it is open falls back to the wallpaper picker.
+				if (!value.weGlass && openCategory === "glass") setOpenCategory("wallpaper");
+			}, [value.weGlass, openCategory]);
+			useEffect(() => {
+				if (detailRef.current) detailRef.current.scrollTop = 0;
+			}, [selectedId]);
 			const wp = value.wp || DEFAULT_SETTINGS.wp;
 			const presets = Array.isArray(value.wpPresets) ? value.wpPresets : [];
 			const patchWp = (patchValue) => setSettings({ wp: { ...wp, ...patchValue } });
@@ -211,28 +342,80 @@
 			};
 
 			/*
+			 * The one action that actually changes the user's desktop. Wallpaper
+			 * Engine exposes a command channel for this (-control openWallpaper), so a
+			 * scene can run in WE while the glass samples the live desktop. We only send
+			 * an id from our own library scan; the host resolves the file, never a path
+			 * supplied by the page.
+			 */
+			const playInWe = (item) => {
+				if (!item || weBusy) return;
+				setWeBusy(true);
+				setNotice(t("weSwitching"));
+				fetch(API + "/we/apply", {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ id: String(item.id) })
+				})
+					.then((response) =>
+						response
+							.json()
+							.catch(() => null)
+							.then((data) => {
+								if (!response.ok || !data || data.ok !== true) {
+									throw new Error((data && data.error) || response.statusText || "failed");
+								}
+								return data;
+							})
+					)
+					.then(() => {
+						setSettings({ module: "wallpaper", source: "desktop", weId: item.id, weEngine: false, wallpaper: true });
+						setNotice(t("weSwitched"));
+						// config.json now names the new wallpaper; refresh the header so it
+						// does not keep claiming the previous one is current.
+						load(true);
+					})
+					.catch((failure) => setNotice(t("weSwitchFailed") + (failure && failure.message ? failure.message : failure)))
+					.finally(() => setWeBusy(false));
+			};
+
+			/*
 			 * Applying a library entry. Three shapes, and we only take what we can really
 			 * render:
 			 *   video — streamed off disk as a texture (the wallpaper itself);
 			 *   web   — a folder with index.html, mirrored by the host and rendered in a
 			 *           sandboxed iframe, because HTML is not something a shader samples;
-			 *   scene — packed into scene.pkg: no frame and no HTML we can read, so it is
-			 *           refused out loud instead of pinning a still that pretends to be
-			 *           the wallpaper.
-			 * We never ask Wallpaper Engine to switch — what runs on the user's desktop is
-			 * not ours to change.
+			 *   scene — packed into scene.pkg: the bundled WebWallGL engine parses the
+			 *           package and renders it live. Native Wallpaper Engine remains an
+			 *           explicit fallback from the scene hero.
 			 */
 			const applyItem = (item) => {
 				if (!item) return;
 				if (item.type === "video") {
-					setSettings({ module: "wallpaper", source: "we", wePath: item.filePath, weId: item.id, wallpaper: true });
+					setSettings({
+						module: "wallpaper",
+						source: "we",
+						wePath: item.filePath,
+						weId: String(item.id),
+						weEngine: false,
+						wallpaper: true
+					});
 					setNotice(t("weApplied"));
 					return;
 				}
 				if (item.type === "scene") {
-					// Deliberately no preview still: a picture of the wallpaper is not the
-					// wallpaper, and silently pinning one is what made this look broken.
-					setNotice(t("weSceneUnsupported"));
+					// Scenes are drawn live by the bundled WebWallGL engine. The host
+					// only exposes the package entries; native Wallpaper Engine is not
+					// needed and the desktop is not sampled for this wallpaper.
+					setSettings({
+						module: "wallpaper",
+						source: "we",
+						wePath: item.filePath,
+						weId: String(item.id),
+						weEngine: true,
+						wallpaper: true
+					});
+					setNotice(t("weApplied"));
 					return;
 				}
 				if (item.type === "web" && item.dir) {
@@ -251,6 +434,7 @@
 								webTitle: item.title || "",
 								webPreview: item.preview || "",
 								weId: item.id,
+								weEngine: false,
 								wallpaper: true
 							});
 							setNotice(t("weWebApplied"));
@@ -259,16 +443,11 @@
 					return;
 				}
 				if (item.preview) {
-					setSettings({ module: "wallpaper", source: "file", filePath: item.preview, weId: item.id, wallpaper: true });
+					setSettings({ module: "wallpaper", source: "file", filePath: item.preview, weId: item.id, weEngine: false, wallpaper: true });
 					setNotice(t("wePreviewOnly"));
 					return;
 				}
 				setNotice(t("wePreviewNone"));
-			};
-			const pickFile = (file) => {
-				if (!file || !file.path) return;
-				setSettings({ module: "wallpaper", source: "file", filePath: file.path, wallpaper: true });
-				setBrowser(false);
 			};
 			const savePreset = () => {
 				const name = presetName.trim() || `${t("wePresets")} ${presets.length + 1}`;
@@ -539,253 +718,417 @@
 						)
 					: null;
 
-			return h(
-				"section",
-				{ className: "lg-group" },
-				h("h2", { className: "lg-group-title" }, t("weGroup")),
-				h("p", { className: "lg-group-hint" }, t("weHint")),
+			const section = (id, title, meta, body) =>
 				h(
 					"div",
-					{ className: "lg-we-status" },
-					h("span", { className: "lg-dot", "data-state": installed ? (library.running ? "ready" : "idle") : "error" }),
-					h("span", null, installed ? (library.running ? t("weRunning") : t("weNotRunning")) : t("weMissing")),
-					current && current.title ? h("span", { className: "lg-hint" }, `${t("weCurrent")} ${current.title}`) : null
-				),
-				installed ? null : h("p", { className: "lg-group-hint" }, t("weNoEngine")),
-				h(
-					Row,
-					{ label: t("moduleWeGlass"), hint: t("moduleWeGlassHint") },
-					h(Switch, { on: value.weGlass, onChange: (next) => setSettings({ weGlass: next }), label: t("moduleWeGlass") })
-				),
-				// The glass sliders belong to this switch: off means the wallpaper is shown
-				// raw, so the controls that would do nothing are not even rendered.
-				value.weGlass
-					? h(
-						"div",
-						{ className: "lg-accordion", "data-open": glassOpen ? "on" : undefined },
+					{ className: "lg-ws-sec", "data-open": openSection === id ? "on" : undefined },
+					h(
+						"button",
+						{
+							type: "button",
+							className: "lg-ws-sec-head",
+							"aria-expanded": openSection === id ? "true" : "false",
+							onClick: () => setOpenSection((current) => (current === id ? "" : id))
+						},
 						h(
-							"button",
-							{
-								type: "button",
-								className: "lg-accordion-head",
-								"aria-expanded": glassOpen ? "true" : "false",
-								onClick: () => setGlassOpen((open) => !open)
-							},
-							h("span", null, t("weGlassGroup")),
-							h("span", { className: "lg-accordion-chevron", "data-open": glassOpen ? "on" : undefined }, "›")
+							"span",
+							{ className: "lg-ws-sec-head-main" },
+							h("span", null, title),
+							meta ? h("span", { className: "lg-ws-sec-meta" }, meta) : null
 						),
-						glassOpen
-							? h(
-								"div",
-								{ className: "lg-accordion-body" },
-								h(Slider, {
-									label: t("blur"),
-									value: value.blur,
-									min: 0,
-									max: 48,
-									step: 1,
-									display: value.blur + " px",
-									onChange: (next) => setSettings({ blur: next })
-								}),
-								h(Slider, {
-									label: t("saturation"),
-									value: value.saturation,
-									min: 1,
-									max: 2.4,
-									step: 0.05,
-									display: value.saturation.toFixed(2),
-									onChange: (next) => setSettings({ saturation: next })
-								}),
-								h(Slider, {
-									label: t("tint"),
-									value: value.tint,
-									min: 0,
-									max: 1,
-									step: 0.01,
-									display: Math.round(value.tint * 100) + "%",
-									onChange: (next) => setSettings({ tint: next })
-								}),
-								h(Slider, {
-									label: t("veil"),
-									value: value.veil,
-									min: 0,
-									max: 1,
-									step: 0.01,
-									display: Math.round(value.veil * 100) + "%",
-									onChange: (next) => setSettings({ veil: next })
-								}),
-								h("p", { className: "lg-group-hint" }, t("veilHint")),
-								h(Slider, {
-									label: t("dim"),
-									value: value.dim,
-									min: 0,
-									max: 0.6,
-									step: 0.01,
-									display: Math.round(value.dim * 100) + "%",
-									onChange: (next) => setSettings({ dim: next })
-								}),
-								h(Slider, {
-									label: t("flow"),
-									value: value.flow,
-									min: 0,
-									max: 1.5,
-									step: 0.05,
-									display: value.flow.toFixed(2),
-									onChange: (next) => setSettings({ flow: next })
-								}),
-								h("p", { className: "lg-group-hint" }, t("flowHint")),
-								// The ink colour is a per-module setting, so it belongs next to the
-								// sliders that decide what the glass looks like, not only in the glass tab.
-								h(
-									"div",
-									{ className: "lg-row" },
-									h(
-										"div",
-										{ className: "lg-label" },
-										h("span", null, t("ink")),
-										h(
-											"span",
-											{ className: "lg-hint" },
-											value.source === "web"
-												? t("inkHintWeb")
-												: inkProbe.sample
-													? `${t("inkHint")} · ${Math.round((inkProbe.sample.content ?? inkProbe.sample.lum) * 100)}%`
-													: t("inkHint")
-										)
-									),
-									h(
-										"select",
-										{ className: "lg-select", value: value.ink, onChange: (event) => setSettings({ ink: event.target.value }) },
-										h("option", { value: "auto" }, t("inkAuto")),
-										h("option", { value: "dark" }, t("inkDark")),
-										h("option", { value: "light" }, t("inkLight"))
-									)
-								),
-								h(AppearanceModes, { key: "modes" })
-							)
-							: null
+						h("span", { className: "lg-ws-sec-chevron", "aria-hidden": "true" }, "›")
+					),
+					h(
+						"div",
+						{ className: "lg-ws-sec-body" },
+						h(
+							"div",
+							{ className: "lg-ws-sec-clip" },
+							h("div", { className: "lg-ws-sec-content" }, body)
+						)
 					)
-					: null,
-				installed
-					? h(
-							"div",
-							{ className: "lg-we-tools" },
-							h("input", {
-								className: "lg-input lg-we-search",
-								type: "search",
-								placeholder: t("weSearch"),
-								value: search,
-								onChange: (event) => setSearch(event.target.value)
-							}),
-							h(
-								"div",
-								{ className: "lg-chips" },
-								["all", "video", "scene", "web"].map((id) =>
-									h(
-										"button",
-										{
-											key: id,
-											type: "button",
-											className: "lg-chip",
-											"data-on": filter === id ? "on" : undefined,
-											onClick: () => setFilter(id)
-										},
-										t(`weFilter_${id}`)
-									)
-								)
-							),
-							h("button", { type: "button", className: "lg-button", disabled: loading, onClick: () => load(true) }, loading ? t("weLoading") : t("weRefresh")),
-						)
-					: h(
-							"div",
-							{ className: "lg-we-tools" },
-							h(
-								"a",
-								{
-									className: "lg-button",
-									href: "https://store.steampowered.com/app/431960/Wallpaper_Engine/",
-									target: "_blank",
-									rel: "noreferrer"
-								},
-								t("weStorePage")
-							)
-						),
-				installed && shown.length
-					? h(
-							"div",
-							{ className: "lg-we-grid" },
-							shown.map((item) =>
-								h(
-									"button",
-									{
-										key: item.id,
-										type: "button",
-										className: "lg-we-card",
-										title: item.type === "scene" ? `${item.title} · ${t("weSceneUnsupported")}` : item.title,
-										"data-applied": value.source === "we" && value.weId === item.id ? "on" : undefined,
-										"data-blocked": item.type === "scene" ? "on" : undefined,
-										onClick: () => applyItem(item)
-									},
-									h(
-										"span",
-										{ className: "lg-we-thumb" },
-										item.preview
-											? h("img", { src: `${API}/we/preview?id=${encodeURIComponent(item.id)}`, alt: "", loading: "lazy" })
-											: h("span", { className: "lg-we-fallback" }, String(item.type || "").toUpperCase())
-									),
-									h("span", { className: "lg-we-name" }, item.title),
-									h(
-										"span",
-										{ className: "lg-we-meta" },
-										h("span", { className: "lg-we-gold", title: t("weGold") }, "WE"),
-										h(WeTypeLabel, { t, type: item.type }),
-										item.type === "scene" ? h("span", { className: "lg-we-flag" }, t("weSceneFlag")) : null
-									)
-								)
-							)
-						)
-					: installed
-						? h("p", { className: "lg-group-hint" }, t("weEmpty"))
-						: null,
-				sheet,
-				ownSheet,
-				// Web wallpapers draw their own control drawer; hide it unless asked.
-				value.source === "web"
-					? h(
-							Row,
-							{ label: t("wePanelShow"), hint: t("wePanelShowHint") },
-							h(Switch, {
-								on: value.wePanel === true,
-								onChange: (next) => setSettings({ wePanel: next }),
-								label: t("wePanelShow")
-							})
-						)
-					: null,
+				);
+
+			const glassBody = h(
+				Fragment,
+				null,
+				h(Slider, {
+					label: t("blur"),
+					value: value.blur,
+					min: 0,
+					max: 48,
+					step: 1,
+					display: value.blur + " px",
+					onChange: (next) => setSettings({ blur: next })
+				}),
+				h(Slider, {
+					label: t("saturation"),
+					value: value.saturation,
+					min: 1,
+					max: 2.4,
+					step: 0.05,
+					display: value.saturation.toFixed(2),
+					onChange: (next) => setSettings({ saturation: next })
+				}),
+				h(Slider, {
+					label: t("tint"),
+					value: value.tint,
+					min: 0,
+					max: 1,
+					step: 0.01,
+					display: Math.round(value.tint * 100) + "%",
+					onChange: (next) => setSettings({ tint: next })
+				}),
+				h(Slider, {
+					label: t("veil"),
+					value: value.veil,
+					min: 0,
+					max: 1,
+					step: 0.01,
+					display: Math.round(value.veil * 100) + "%",
+					onChange: (next) => setSettings({ veil: next })
+				}),
+				h("p", { className: "lg-group-hint" }, t("veilHint")),
+				h(Slider, {
+					label: t("dim"),
+					value: value.dim,
+					min: 0,
+					max: 0.6,
+					step: 0.01,
+					display: Math.round(value.dim * 100) + "%",
+					onChange: (next) => setSettings({ dim: next })
+				}),
+				h(Slider, {
+					label: t("flow"),
+					value: value.flow,
+					min: 0,
+					max: 1.5,
+					step: 0.05,
+					display: value.flow.toFixed(2),
+					onChange: (next) => setSettings({ flow: next })
+				}),
+				h("p", { className: "lg-group-hint" }, t("flowHint")),
 				h(
 					"div",
 					{ className: "lg-row" },
 					h(
 						"div",
 						{ className: "lg-label" },
-						h("span", null, t("weCustom")),
-						h("span", { className: "lg-hint" }, value.filePath || t("weCustomHint"))
+						h("span", null, t("ink")),
+						h(
+							"span",
+							{ className: "lg-hint" },
+							value.source === "web"
+								? t("inkHintWeb")
+								: inkProbe.sample
+									? t("inkHint") + " · " + Math.round((inkProbe.sample.content ?? inkProbe.sample.lum) * 100) + "%"
+									: t("inkHint")
+						)
 					),
 					h(
-						"div",
-						{ className: "lg-actions" },
-						h("button", { type: "button", className: "lg-button", onClick: () => setBrowser((open) => !open) }, t("weBrowse")),
-						value.filePath
-							? h("button", { type: "button", className: "lg-button", onClick: () => setSettings({ source: "desktop", filePath: "", wallpaper: true }) }, t("weClear"))
-							: null
+						"select",
+						{ className: "lg-select", value: value.ink, onChange: (event) => setSettings({ ink: event.target.value }) },
+						h("option", { value: "auto" }, t("inkAuto")),
+						h("option", { value: "dark" }, t("inkDark")),
+						h("option", { value: "light" }, t("inkLight"))
 					)
 				),
-				browser ? h(WeFileBrowser, { path: value.filePath || "", kind: "media", onPick: pickFile, onClose: () => setBrowser(false) }) : null,
-				presetsBlock,
-				notice ? h("p", { className: "lg-group-hint" }, notice) : null,
+				h("div", { className: "lg-ws-uni-wide" }, h(AppearanceModes, { key: "modes", embedded: true }))
+			);
+
+			const panels = h(
+				Fragment,
+				null,
+				selected && selected.type !== "scene" ? section("props", t("weProps"), typeName, sheet) : null,
+				ownSheet ? section("own", t("weOwnProps"), "", ownSheet) : null,
+				section("presets", t("wePresets"), presets.length ? String(presets.length) : "", presetsBlock),
+				value.source === "web"
+					? section(
+							"web",
+							t("wePanelShow"),
+							"",
+							h(
+								Row,
+								{ label: t("wePanelShow"), hint: t("wePanelShowHint") },
+								h(Switch, {
+									on: value.wePanel === true,
+									onChange: (next) => setSettings({ wePanel: next }),
+									label: t("wePanelShow")
+								})
+							)
+						)
+					: null
+			);
+
+			const hero = selected
+				? h(
+						"div",
+						{ className: "lg-ws-hero" },
+						h(
+							"div",
+							{ className: "lg-ws-preview" },
+							selected.preview
+								? h("img", { src: API + "/we/preview?id=" + encodeURIComponent(selected.id), alt: "" })
+								: h("span", { className: "lg-we-fallback" }, String(selected.type || "").toUpperCase())
+						),
+						h(
+							"div",
+							{ className: "lg-ws-hero-text" },
+							h("h3", { className: "lg-ws-name" }, selected.title || "WE"),
+							h(
+								"div",
+								{ className: "lg-ws-meta" },
+								h("span", { className: "lg-we-gold", title: t("weGold") }, "WE"),
+								h(WeTypeLabel, { t, type: selected.type }),
+								isApplied ? h("span", { className: "lg-ws-inuse" }, t("weInUse")) : null,
+								selected.type === "scene" ? h("span", { className: "lg-we-flag" }, t("weSceneFlag")) : null
+							)
+						),
+						h(
+							"div",
+							{ className: "lg-ws-actions" },
+							h(
+								"button",
+								{
+									type: "button",
+									className: "lg-ws-apply",
+									disabled: weBusy || (selected.type !== "scene" && isApplied),
+									"data-applied": isApplied ? "on" : undefined,
+									onClick: () => applyItem(selected)
+								},
+								weBusy
+									? t("weSwitching")
+									: isApplied
+										? t("weInUse")
+										: selected.type === "scene"
+											? t("weScenePlay")
+											: t("weApply")
+							),
+							h(
+								"button",
+								{
+									type: "button",
+									className: "lg-button lg-ws-alt",
+									disabled: weBusy,
+									onClick: () => playInWe(selected)
+								},
+								t("weOpenInWe")
+							)
+						),
+						selected.type === "scene" ? h("p", { className: "lg-ws-note" }, t("weSceneEngineHint")) : null,
+						selected.type === "scene"
+							? h(
+									"label",
+									{ className: "lg-ws-scripts", title: t("weSceneScriptsHint") },
+									h("input", {
+										type: "checkbox",
+										checked: value.weScripts !== false,
+										onChange: (event) => setSettings({ weScripts: event.target.checked })
+									}),
+									h("span", null, t("weSceneScripts"))
+								)
+							: null,
+						notice ? h("p", { className: "lg-ws-note" }, notice) : null
+					)
+				: h(
+						"div",
+						{ className: "lg-ws-empty" },
+						h(
+							"div",
+							{ className: "lg-ws-empty-mark", "aria-hidden": "true" },
+							h("i"),
+							h("i"),
+							h("i"),
+							h("i")
+						),
+						h("p", null, t("weSelectHint"))
+					);
+
+			const detail = h(
+				"div",
+				{ className: "lg-ws-detail-inner", key: selected ? selected.id : "empty" },
+				hero,
+				panels
+			);
+
+			const wallpaperHeader = h(
+				"header",
+				{ className: "lg-ws-head lg-ws-head-compact" },
+					h(
+						"div",
+						{ className: "lg-ws-head-side" },
+						h(
+							"div",
+							{ className: "lg-we-status" },
+							h("span", { className: "lg-dot", "data-state": installed ? (library.running ? "ready" : "idle") : "error" }),
+							h("span", null, installed ? (library.running ? t("weRunning") : t("weNotRunning")) : t("weMissing")),
+							current && current.title ? h("span", { className: "lg-hint" }, t("weCurrent") + " " + current.title) : null
+						),
+						h(
+							"div",
+							{ className: "lg-ws-switch" },
+							h("span", null, t("moduleWeGlass")),
+							h(Switch, { on: value.weGlass, onChange: (next) => setSettings({ weGlass: next }), label: t("moduleWeGlass") })
+						)
+					)
+			);
+
+			const wallpaperBody = h(
+				"div",
+				{ className: "lg-ws-wall" },
+				installed ? null : h("p", { className: "lg-group-hint" }, t("weNoEngine")),
+				h(
+					"div",
+					{ className: "lg-ws-body" },
+					h(
+						"div",
+						{ className: "lg-ws-library" },
+						installed
+							? h(
+									"div",
+									{ className: "lg-ws-tools" },
+									h("input", {
+										className: "lg-input lg-we-search",
+										type: "search",
+										placeholder: t("weSearch"),
+										value: search,
+										onChange: (event) => setSearch(event.target.value)
+									}),
+									h(
+										"div",
+										{ className: "lg-chips" },
+										["all", "video", "scene", "web"].map((id) =>
+											h(
+												"button",
+												{
+													key: id,
+													type: "button",
+													className: "lg-chip",
+													"data-on": filter === id ? "on" : undefined,
+													onClick: () => setFilter(id)
+												},
+												t("weFilter_" + id)
+											)
+										)
+									),
+									h(
+										"button",
+										{ type: "button", className: "lg-button", disabled: loading, onClick: () => load(true) },
+										loading ? t("weLoading") : t("weRefresh")
+									)
+								)
+							: h(
+									"div",
+									{ className: "lg-ws-tools" },
+									h(
+										"a",
+										{
+											className: "lg-button",
+											href: "https://store.steampowered.com/app/431960/Wallpaper_Engine/",
+											target: "_blank",
+											rel: "noreferrer"
+										},
+										t("weStorePage")
+									)
+								),
+						installed && shown.length
+							? h(
+									"div",
+									{ className: "lg-we-grid" },
+									shown.map((item) =>
+										h(
+											"button",
+											{
+												key: item.id,
+												type: "button",
+												className: "lg-we-card",
+												title: item.type === "scene" ? item.title + " · " + t("weScenePlay") : item.title,
+												"data-selected": String(item.id) === String(selectedId) ? "on" : undefined,
+												"data-applied":
+													value.wallpaper && value.source !== "desktop" && String(value.weId) === String(item.id) ? "on" : undefined,
+												onClick: () => {
+													setSelectedId(item.id);
+													setNotice("");
+												}
+											},
+											h(
+												"span",
+												{ className: "lg-we-thumb" },
+												item.preview
+													? h("img", { src: API + "/we/preview?id=" + encodeURIComponent(item.id), alt: "", loading: "lazy" })
+													: h("span", { className: "lg-we-fallback" }, String(item.type || "").toUpperCase())
+											),
+											h("span", { className: "lg-we-name" }, item.title),
+											h(
+												"span",
+												{ className: "lg-we-meta" },
+												h("span", { className: "lg-we-gold", title: t("weGold") }, "WE"),
+												h(WeTypeLabel, { t, type: item.type }),
+												item.type === "scene" ? h("span", { className: "lg-we-flag" }, t("weSceneFlag")) : null
+											)
+										)
+									)
+								)
+							: installed
+								? h("p", { className: "lg-group-hint" }, t("weEmpty"))
+								: null
+					),
+					h("aside", { className: "lg-ws-detail", ref: detailRef }, detail)
+				),
 				error ? h("p", { className: "lg-group-hint", "data-warn": "on" }, error) : null
 			);
+
+			const categoryHead = (id, title, meta) =>
+				h(
+					"div",
+					{ className: "lg-ws-cat", "data-open": openCategory === id ? "on" : undefined },
+					h(
+						"button",
+						{
+							type: "button",
+							className: "lg-ws-cat-head",
+							"aria-expanded": openCategory === id ? "true" : "false",
+							onClick: () => setOpenCategory(id)
+						},
+						h(
+							"span",
+							{ className: "lg-ws-cat-main" },
+							h("span", { className: "lg-ws-cat-title" }, title),
+							meta ? h("span", { className: "lg-ws-cat-meta" }, meta) : null
+						),
+						h("span", { className: "lg-ws-cat-chevron", "aria-hidden": "true" }, "›")
+					)
+				);
+
+			const activeBody =
+				openCategory === "glass" && value.weGlass
+					? h("div", { className: "lg-ws-uni lg-ws-uni-glass", key: "glass" }, glassBody)
+					: openCategory === "upscale"
+						? h("div", { className: "lg-ws-uni lg-ws-uni-upscale", key: "upscale" }, h(UpscalePanel))
+					: openCategory === "audio"
+						? h("div", { className: "lg-ws-uni lg-ws-uni-audio", key: "audio" }, h(AudioPanel, { embedded: true }))
+						: wallpaperBody;
+
+			return h(
+				"div",
+				{ className: "lg-ws" },
+				wallpaperHeader,
+				h(
+					"div",
+					{ className: "lg-ws-shell" },
+					h(
+						"div",
+						{ className: "lg-ws-cats" },
+						categoryHead("wallpaper", t("wePick"), current && current.title ? current.title : ""),
+						value.weGlass ? categoryHead("glass", t("weGlassGroup"), "") : null,
+						categoryHead("audio", t("audioGroup"), audioList.length ? String(audioList.length) : ""),
+						categoryHead("upscale", t("upscaleGroup"), "")
+					),
+					h("div", { className: "lg-ws-panel", key: openCategory, "data-kind": openCategory }, activeBody)
+				)
+			);
 		}
-		function AppearanceModes() {
+		function AppearanceModes({ embedded = false } = {}) {
 			const value = useSettings();
 			const lang = useLang();
 			const t = makeTranslate(lang);
@@ -843,12 +1186,9 @@
 					autoInvertRow
 				);
 			}
-			return h(
-				"section",
-				{ className: "lg-group" },
-				h("h2", { className: "lg-group-title" }, t("modesGroup")),
-				h("p", { className: "lg-group-hint" }, t("modesHint")),
-				h("p", { className: "lg-group-hint" }, t("modesIndependentHint")),
+			const modesBlock = h(
+				Fragment,
+				null,
 				h(
 					"div",
 					{ className: "lg-modes" },
@@ -862,8 +1202,8 @@
 								"data-on": mode === id || undefined,
 								onClick: () => setSettings({ colorMode: id })
 							},
-							h("strong", null, t(`mode_${id}`)),
-							h("span", null, t(`modeHint_${id}`))
+							h("strong", null, t("mode_" + id)),
+							h("span", null, t("modeHint_" + id))
 						)
 					)
 				),
@@ -872,8 +1212,17 @@
 				// modes render nothing at all.
 				h("div", { className: "lg-mode-panel", "data-mode": mode, key: mode }, h("div", null, body))
 			);
+			if (embedded) return modesBlock;
+			return h(
+				"section",
+				{ className: "lg-group" },
+				h("h2", { className: "lg-group-title" }, t("modesGroup")),
+				h("p", { className: "lg-group-hint" }, t("modesHint")),
+				h("p", { className: "lg-group-hint" }, t("modesIndependentHint")),
+				modesBlock
+			);
 		}
-		function AudioPanel() {
+		function AudioPanel({ embedded = false } = {}) {
 			const value = useSettings();
 			const lang = useLang();
 			const t = makeTranslate(lang);
@@ -899,11 +1248,9 @@
 					setError(audioBus.error);
 				});
 			};
-			return h(
-				"section",
-				{ className: "lg-group" },
-				h("h2", { className: "lg-group-title" }, t("audioGroup")),
-				h("p", { className: "lg-group-hint" }, t("audioHint")),
+			const body = h(
+				Fragment,
+				null,
 				h(
 					Row,
 					{ label: t("audioEnable") },
@@ -986,4 +1333,13 @@
 				error ? h("p", { className: "lg-warn-inline" }, error) : null,
 				browser ? h(WeFileBrowser, { path: "", kind: "audio", onPick: addFile, onClose: () => setBrowser(false) }) : null
 			);
+			return embedded
+				? body
+				: h(
+						"section",
+						{ className: "lg-group" },
+						h("h2", { className: "lg-group-title" }, t("audioGroup")),
+						h("p", { className: "lg-group-hint" }, t("audioHint")),
+						body
+					);
 		}

@@ -20,11 +20,63 @@ const root = join(here, "..");
 const srcDir = join(root, "client", "src");
 const outFile = join(root, "client", "client.js");
 
+// A single missing } in the stylesheet template silently swallows every rule
+// after it: the JS still parses, but the island and later panels go unstyled.
+// Check the template itself before concatenation, while the error is local.
+function assertBalancedCss(name, source) {
+  const marker = "const CSS = String.raw\x60";
+  const at = source.indexOf(marker);
+  if (at < 0) return;
+  const cssStart = at + marker.length;
+  const close = /\n[ \t]*\x60;[ \t]*(?:\n|$)/.exec(source.slice(cssStart));
+  if (!close) {
+    console.error("\nCSS template is not closed in " + name);
+    process.exit(1);
+  }
+  const css = source.slice(cssStart, cssStart + close.index);
+  let depth = 0;
+  let comment = false;
+  let quote = "";
+  for (let i = 0; i < css.length; i += 1) {
+    const ch = css[i];
+    const next = css[i + 1];
+    if (comment) {
+      if (ch === "*" && next === "/") { comment = false; i += 1; }
+      continue;
+    }
+    if (quote) {
+      if (ch === "\\") { i += 1; continue; }
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === "/" && next === "*") { comment = true; i += 1; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth < 0) {
+        console.error("\nCSS brace mismatch in " + name + ": extra } at template offset " + i);
+        process.exit(1);
+      }
+    }
+  }
+  if (depth !== 0) {
+    console.error("\nCSS brace mismatch in " + name + ": " + depth + " unclosed {");
+    process.exit(1);
+  }
+}
+
 // Order matters: the artifact is a single factory body, so every source file is a
 // contiguous slice of it. Keep prologue first and epilogue last.
 const PARTS = [
   "_prologue.js",
   "01-bootstrap.js",
+  "02-locale-de.js",
+  "02-locale-es.js",
+  "02-locale-fr.js",
+  "02-locale-ja.js",
+  "02-locale-pt.js",
+  "02-locale-ru.js",
   "02-locale.js",
   "03-settings.js",
   "04-capture.js",
@@ -33,11 +85,21 @@ const PARTS = [
   "07-styles.js",
   "08-shaders.js",
   "09-webgpu.js",
+  "10a-upscale.js",
   "10-webgl.js",
   "11-ui.js",
+  "17-wwgl-codec.js",
+  "18-wwgl-shader.js",
+  "19-wwgl-scene.js",
+  "20-wwgl-particle.js",
+  "20-wwgl-render.js",
+  "21-wwgl-player.js",
   "12-apply.js",
   "13-we.js",
 	"14-audio.js",
+	"15-ink-regions.js",
+	"16-island.js",
+	"22-claude-style.js",
   "_epilogue.js",
 ];
 
@@ -48,6 +110,7 @@ const chunks = [];
 
 for (const name of PARTS) {
   const raw = readFileSync(join(srcDir, name), "utf8").replace(/^\uFEFF/, "");
+  if (name === "07-styles.js") assertBalancedCss(name, raw);
   const body = raw.replace(/[\r\n]+$/, "");
   const lines = body === "" ? 0 : body.split(/\r\n|\n/).length;
   chunks.push(body);

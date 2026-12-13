@@ -73,7 +73,8 @@ macOS / Linux 仍走 `System Events` / `gsettings` 的静态路径。
 | 文件 | 职责 |
 | --- | --- |
 | `client/client.js` | **构建产物**，不要手改；由 `node scripts/build-client.mjs` 生成 |
-| `client/src/_prologue.js` + `01-bootstrap.js` … `14-audio.js` + `_epilogue.js` | 按职责切开的 16 个片段，顺序即拼接顺序 |
+| `client/src/_prologue.js` + `01-bootstrap.js` … `22-claude-style.js` + `_epilogue.js` | 按职责切开的片段，顺序即拼接顺序（以 `scripts/build-client.mjs` 的 `PARTS` 为准） |
+| `client/src/22-claude-style.js` | dsh-claude-style 共存适配层：只读皮肤标记，同步 `body[data-we-wallpaper]` 壁纸协议 |
 | `scripts/build-client.mjs` | 零依赖拼接器（`--check` 只校验不写） |
 
 原生助手：`tools/capture/lg-capture.cpp`（C++ / WGC）→ `node scripts/build-capture.mjs` → `bin/lg-capture.exe`。
@@ -265,7 +266,17 @@ v.26.11.21.154004 起，设置页「外观」分组新增颜色模式，玻璃�
 - **elysia395 兼容**：检测到该插件安装后才出现，用于接管它的 DSH 设置入口（后续版本完善）。
 
 公共页脚保留「更新与下载」与「壁纸状态」两组。宿主通过 `/liquid-glass/state` 的 `elysia` 字段（读 profile 的依赖与 node_modules）决定是否显示第三枚标签。切换分支时会自动把背景来源指向对应模块（壁纸引擎 → WE 源；液态玻璃 → 真实桌面），互斥由界面直接保证。
-
+
+### 与 dsh-claude-style 共存（v.26.12.13）
+
+`dsh-claude-style` 是另一个 DSH 皮肤插件，它自带壁纸协议：`body[data-we-wallpaper]` 在场时把外壳底色让给壁纸，并隐藏自己的背景不透明度设置。本插件不修改对方，只在 `client/src/22-claude-style.js` 里做适配：
+
+- 只读 `body[data-dsh-claude-style]`（皮肤存在性）和 `<html>` 上的 `data-lg-enabled / data-lg-module / data-lg-web / data-lg-suppressed`（本插件状态）。
+- 皮肤在场 + 引擎启用 + 本插件确有活层（着色器画布已出首帧且未被模式规则停放，或网页壁纸 iframe 在场）时才写 `body[data-we-wallpaper]`；任一条件消失立即摘掉标记，避免误导其他读取同一协议的壁纸插件。
+- 额外观察画布自身的 `style` 属性：引擎在首帧后以 inline `opacity:1` 揭示画布，这次变更不经过 `body` / `<html>`，不观察就会漏掉标记。
+- 皮肤在场时 `html[data-lg-claude-style="on"] body::after { display:none }`，把 `body::after` 让给皮肤自己的壁纸遮罩，两个伪元素不抢同一层。
+- 纯客户端实现：无宿主路由、无皮肤源码改动；`tests/claude-style.test.mjs` 固定标记判定的真值表。
+
 
 ## 外观模式：每模式独立设置（v.26.11.21.165900）
 
@@ -293,3 +304,100 @@ v.26.11.21.165900 起，「外观模式（四象）」区改成「模式选择�
 - 「液态玻璃背景」与「壁纸引擎」两个分支现在都渲染同一套外观控件（模糊/饱和/着色/霜面/压暗/液态流动 + 四象外观模式），但编辑的是各自模块的那一份。
 - 新增「启用液态玻璃」开关（`settings.weGlass`，壁纸引擎分支）：关闭时渲染器仍绘制壁纸，但把玻璃参数降到中性（饱和度 1、模糊 0、流动 0），即「壁纸引擎不使用液态玻璃」。
 - 老配置升级路径：首次读入没有 `moduleValues` 的配置时，用当前 top-level 值与共享的五色桶填满所有模块，升级后视觉零变化。
+
+## 灵动岛：宿主控制面与 Web 投影（v.26.12.06）
+
+灵动岛不是独立进程，也不是第二个 Harness。它拆成两半：宿主侧的**控制面**（`host/island.js`）把 DSH 事件流归约成可序列化的 `IslandState`，Web 侧的**呈现宿主**（`client/src/16-island.js`）只读取这份状态并回写用户决策。宿主对事件永远是旁路观察，任何呈现端崩溃、IPC 超时或路由注册失败都不会反向阻塞 agent。
+
+### 事件与状态归约
+
+宿主订阅：
+
+| 事件 | 用途 |
+| --- | --- |
+| `session/created` / `session/disposed` | 注册 / 注销会话投影；子代理会话只作为父会话的引用 |
+| `session/event` | `turn/start`、`step/start`、`tool/call`、`tool/result`、`assistant/message`、`approval/asked`、`approval/decided`、`turn/end`、`user/message` |
+| `agent/status` / `agent/error` | agent 进入 running / idle，或产生全局错误 |
+| `subagent/start` / `subagent/end` | 建 / 停父会话下的子代理引用 |
+
+会话状态词表是 `idle | thinking | tool_running | awaiting_approval | awaiting_input | completed | failed | cancelled`。`turn/start` 清空上一轮错误并进入 `thinking`；`tool/call` 进入 `tool_running` 并压入环形工具缓冲；`tool/result` 回退到 `thinking`；`approval/asked` 挂起审批；`turn/end` 把 `completed` / `max-tokens` 映射为完成，把 `{error}` 映射为失败，把 `aborted` / `interrupted` 等映射为取消。`assistant/message.usage` 是唯一的 token 来源，按 uncached 输入、cache read、cache write、输出四路累计；上下文压力来自 `tokenMeter.contextPressure(session)`，而不是自己估算。
+
+子代理不会作为独立会话平铺。`subagent/start` 只把引用塞进父记录的 `subagents`，父会话的 `displayStatus` 变成 `thinking + N subagents`；展开面板时才以缩进列出直接子代理。
+
+### 仲裁
+
+折叠态和展开态都按同一标量排序：
+
+```text
+priority = w_approval × [awaiting_approval | awaiting_input]
+         + w_failure  × [failed]
+         + w_recency  × exp(-(now - lastActivityAt) / tau)
+         + w_subagents× log(1 + activeSubagents)
+         + w_workspace× [workspaceId == activeWorkspacePath]
+```
+
+默认权重 `approval=1000, failure=120, recency=25, subagents=8, workspace=15, tau=300000ms`。审批与提问严格高于失败，因为前者需要用户决策，后者只是通知。呈现端在宿主优先级之上再叠一层局部排序：审批 > 提问 > 失败 > 运行中 > 未读完成 > 当前会话 > 其它；终态行超过 10 分钟自动淡出。
+
+### 审批与提问：单一写回路径
+
+宿主**不监听** `approval/request`，也**不注册** `user-questions/request` 的 waterfall。主 Harness UI 已经是这两个阻塞请求的应答者；灵动岛如果抢答，主窗口的卡片会永远挂着。
+
+呈现端读取 `useSessionStatus()` 的 `pendingInteraction`，拿到主 UI 已经发布的 `PendingApproval` / `PendingQuestion` 对象，直接调用：
+
+- 审批：`pending.answer('allowed-once' | 'rejected')`
+- 提问：`pending.answer({ answers: [{ id, selected, custom? }] })`
+
+回答后主 Harness 的卡片同步撤下，因为两边操作的是同一个 promise。宿主只从 `approval/asked` / `approval/decided` 和 `userQuestions` 投影旁路记录待处理数量，供健康检查与计数徽标使用。
+
+### 用量、资源与能力
+
+- `usageWindows` 分 `today` / `rolling7d` / `rolling30d`，每天再分峰 / 谷两桶；写入 `~/.dsh/dsh-island-usage.json`，保留 30 天，1.5 s 去抖落盘。默认 `pricing: null`，此时 `estimatedCost` 为 `null`，不编造金额。
+- `system` 由 `os` 采样：CPU 用 `os.cpus()` 前后差值算占用，内存取 `totalmem/freemem`，负载取 `loadavg`，另附进程 RSS / heap。GPU 与温度没有跨平台接口，字段保持 `null` 并在 `availability` 里标注。
+- `capabilities` 从 `pluginManager.listPlugins()` 聚合已加载插件，`fiberPhase` 映射为 `active→running`、`failed→stopped`、其余 `degraded`；原生子能力清单（core-state、arbiter、approval-bridge、question-channel、session-jump、usage-telemetry、system-probe、focus-timer、capability-aggregator、cross-device-bridge、meta-health）也在这里暴露。
+
+### 专注计时
+
+专注是纯客户端子能力，不依赖宿主事件：
+
+- 计时条件只有 `document.visibilityState === 'visible'` 且 `document.hasFocus()`。打字、草稿非空、模型正在生成都**不暂停**——它衡量的是“人坐在这里但不参与对话”的被动停留。
+- 到达阈值后弹出提醒；跳过需要二次确认，并明确提示“这段时间仍被消耗”。非严格模式可选择 N 分钟后自动再来（默认 2，可配 0–10）。
+- 严格模式触发整屏遮罩，列出运行中 / 待回答会话；出口只有“跳过本轮（重计 5 分钟）”和“退出严格模式”。即使灵动岛总开关关闭，已经触发的严格遮罩仍然显示，避免安全提醒被开关吞掉。
+- `localStorage["dsh-liquid-glass.island.focus.v1"]` 保存进度与轮次；`sessionStorage` 的页面会话标记区分刷新与冷启动：刷新继承当前轮次，冷启动清零。
+
+设置页只存 `settings.island`、`settings.islandFocus { enabled, idleMinutes, autoRepeatMinutes, strict }` 与 `settings.islandMaterial { mode, opacity, blur, saturation, brightness, highlight, grain }`。宿主配置文件独立在 `~/.dsh/dsh-island-config.json`，由 `/island/config` 或手工编辑维护，删除即恢复默认。
+
+### 材质：液态玻璃与磨砂
+
+灵动岛的玻璃是自有材质，不读取背景模块的 tint / veil，也不继承页面的 overlay token：底色固定为深色墨玻璃（`rgb(18 22 31)`），文字固定浅色，浅色主题或明亮壁纸不会把胶囊洗成白底白字。`settings.islandMaterial` 提供 `mode` 与六个独立参数；`auto` 跟随当前背景来源：`module === "glass"` 用液态（liquid），`wallpaper` / `elysia` 用磨砂（frost）。显式选择 `liquid` / `frost` 会覆盖自动判断。
+
+| 参数 | 范围 | 默认 | 作用 |
+| --- | --- | --- | --- |
+| `opacity` | 0.20–0.95 | 0.66 | 胶囊/面板底色的最终不透明度；展开面板用 +0.10（上限 0.97） |
+| `blur` | 0–64 px | 30 | `backdrop-filter` 模糊半径 |
+| `saturation` | 0.6–2.4 | 1.34 | 背景饱和放大 |
+| `brightness` | 0.75–1.5 | 1.02 | 背景亮度 |
+| `highlight` | 0–1 | 0.5 | 玻璃高光与边缘亮度 |
+| `grain` | 0–0.6 | 0.18 | 磨砂噪点强度（180 px SVG feTurbulence 平铺） |
+
+呈现端在根节点写 `data-material="liquid|frost"`、`data-material-source="auto|liquid|frost"` 与一组 `--island-*` 变量；胶囊、展开顶栏和面板共用同一材质，展开时胶囊底壳透明，只有面板承载玻璃。`prefers-reduced-motion` 只关闭动画，不改变材质；`data-lowfx` 只移除 `backdrop-filter`，保留底色与噪点。所有参数在 `03-settings.js` 归一化，非法值回退默认，设置页只写 `settings.islandMaterial`，与背景模块的 tint / veil 完全隔离。
+
+### 顶栏与步骤改动
+
+展开面板的顶栏是实时控制台，不再只是品牌名：
+
+- 时钟每秒刷新；日期与星期用当前语言格式化；中文额外显示农历（`Intl zh-CN-u-ca-chinese`，日数转成汉字）。
+- **峰时 / 谷时**按北京时间计算：00:30–08:30 为谷时，其余为峰时。这是本地判断，不依赖网络。
+- **API 余额**只有配置了余额来源才显示金额；默认显示 `—`，悬停说明“余额来源未配置”，不编造数字。
+- **已用**聚合 `usageWindows.today` 的输入、缓存读、缓存写与输出；宿主还没提供日桶时回退到当前会话上下文用量。
+- **天气**优先读宿主 `state.weather`（`createWeatherProbe`）：Open-Meteo 当前天气 + 今日高低温，地点依次为配置城市、ipwho.is、ipapi.co、地理编码北京，30 分钟刷新。宿主尚未重启时，呈现端用同一组地点源直接取 Open-Meteo，缓存 `dsh-liquid-glass.island.weather.v1` 30 分钟；这是降级路径，宿主恢复后自动改用宿主状态。
+
+卡片里的“上一步 / 这一步”只显示人能读懂的动作和目标。`run_code` 会检查代码里实际调用的 `tools.*`，所以编辑文件显示 **编辑 / 16-island.js**，而不是笼统的“运行”。编辑或写入步骤带虚线下划线；点击后卡片内浮出改动详情：逐行 LCS diff、保留两行上下文、绿 `+` 新增、红 `-` 删除，底部给出新增/删除行数，超过 180 行截断。审批卡仍保留命令、路径、URL 的原文，不把原始代码塞进步骤行。
+
+
+### 传输与安全
+
+`GET /liquid-glass/island/state` 支持 `wait=1&since=<rev>` 长轮询：没有变更时最多挂 10 s，有变更立即返回。呈现端用 20 s `AbortController`、700 ms 最小间隔和 1–15 s 指数退避重连。状态里带 `rev`、`serverNow`、`heartbeatAt`；超过 `staleTimeoutMs`（默认 30 s）没收到新状态就隐藏灵动岛，但不退出页面。
+
+写接口（`/island/config` 的 POST/DELETE、`/island/jump`、`/island/jump/ack`）要求 `x-island-token` 或 Bearer，精确比较使用 `timingSafeEqual`；同时校验 `Origin` 的 host/port 与 `sec-fetch-site`。token 只在状态快照里下发给同源页面，呈现层永远不持有 API Key。
+
+宿主路由注册失败、事件归约抛错、插件管理器缺失都只写入 `degradedReasons` / `lastReducerError` 并继续提供已有状态；`/island/health` 把这些原因、心跳延迟、待审批 / 提问数一起暴露。`?trace=1` 追加最近 50 条 `{sessionId, eventType, beforeStatus, afterStatus, durationUs}` 归约轨迹。

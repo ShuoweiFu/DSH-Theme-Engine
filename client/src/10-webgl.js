@@ -38,6 +38,13 @@
 			// The canvas stays transparent until the first wallpaper frame is on
 			// screen, so startup never flashes a black pane.
 			let shown = false;
+			function reveal() {
+				if (shown) return;
+				shown = true;
+				// Inline !important: a stylesheet that parks the canvas with
+				// opacity:0 !important must never keep a painted frame invisible.
+				canvas.style.setProperty("opacity", "1", "important");
+			}
 			let running = false;
 			let frame = 0;
 			let lastRenderAt = 0;
@@ -83,6 +90,7 @@
 
 			const uniforms = {
 				res: gl.getUniformLocation(program, "uRes"),
+				jitter: gl.getUniformLocation(program, "uJitter"),
 				screen: gl.getUniformLocation(program, "uScreen"),
 				win: gl.getUniformLocation(program, "uWin"),
 				scale: gl.getUniformLocation(program, "uScale"),
@@ -128,6 +136,16 @@
 			}
 
 			let texture = null;
+			// Upscaler / AA stage. `off` keeps the legacy direct-to-canvas path.
+			// The scene is rendered into `sceneTarget` only when a mode is active.
+			const upscale = { mode: "off", scale: 1, msaa: 1 };
+			const upscaler = typeof createUpscaler === "function" ? createUpscaler(gl) : null;
+			let sceneTarget = null;
+			const JITTER = [
+				[0, 0], [-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25],
+				[-0.375, 0], [0.375, 0], [0, -0.375], [0, 0.375]
+			];
+			let jitterIndex = 0;
 			/** Blurred copy of the wallpaper: { tex, fbo, width, height }. */
 			let blurTarget = null;
 			/** Ping-pong partner for multi-pass blur; always a scratch buffer. */
@@ -143,11 +161,21 @@
 			// instead of freezing on the first decoded frame.
 			let liveSource = null;
 			let liveTimer = 0;
+			let inkTimer = 0;
 			let liveCanvas = null;
 			let lastUploadAt = 0;
 			let lastLiveTime = -1;
 			// Fallback cadence only: sources with a frame clock drive their own uploads.
 			const LIVE_INTERVAL = 33;
+			// Motion wallpapers cap the post-process canvas below the static 1.5x DPR.
+			// A live frame invalidates every backdrop-filter in the window, and the
+			// compositor blurs those regions from the canvas at its backing size. At
+			// 1.5x DPR one 1680x1119 FSR frame plus the UI blurs sat right at the
+			// 33 ms budget; the video is already soft glass, so 1x (with a 1.4 MP
+			// absolute ceiling for large windows) is visually indistinguishable and
+			// leaves real headroom. Static wallpapers keep full DPR sharpness.
+			const LIVE_UPSCALE_DPR = 1;
+			const LIVE_UPSCALE_PIXELS = 1400000;
 			const clock = { start: performance.now() };
 			const mouse = { x: 0, y: 0 };
 			let lastMouseAt = 0;
@@ -165,7 +193,16 @@
 			}
 
 			function resize() {
-				const ratio = dpr() * SCALES[scaleIndex];
+				// With an upscaler active the low internal resolution lives in
+				// sceneTarget, not in the canvas. For live motion, however, the
+				// post-process output itself is the expensive surface: cap it so FSR
+				// and the compositor's backdrop blurs do not run at full DPR.
+				const liveUpscale = upscale.mode !== "off" && Boolean(liveSource);
+				const outputDpr = liveUpscale ? Math.min(dpr(), LIVE_UPSCALE_DPR) : dpr();
+				const pixelCap = liveUpscale
+					? Math.sqrt(LIVE_UPSCALE_PIXELS / Math.max(1, window.innerWidth * window.innerHeight))
+					: Infinity;
+				const ratio = Math.min(outputDpr, pixelCap) * (upscale.mode === "off" ? SCALES[scaleIndex] : 1);
 				const width = Math.max(1, Math.round(window.innerWidth * ratio));
 				const height = Math.max(1, Math.round(window.innerHeight * ratio));
 				if (canvas.width !== width || canvas.height !== height) {
@@ -229,6 +266,8 @@
 			function stopLiveWallpaper() {
 				if (liveTimer) clearInterval(liveTimer);
 				liveTimer = 0;
+				if (inkTimer) clearInterval(inkTimer);
+				inkTimer = 0;
 				if (liveSource) liveSource.stopFrames?.();
 				if (liveSource) liveSource.dispose();
 				liveSource = null;
@@ -249,21 +288,32 @@
 				const element = liveSource.element;
 				if (element && typeof element.currentTime === "number") {
 					if (element.currentTime === lastLiveTime) return;
+					// A looping <video> decodes one near-black frame when it wraps to 0:00.
+					// Uploading it paints the whole glass black for ~110 ms — the "blink" on
+					// every loop. The timestamp makes that frame cheap to identify; the old
+					// per-frame colour probe cost a GPU readback on every upload.
+					const wrapped = lastLiveTime > 0.5 && element.currentTime < 0.15;
 					lastLiveTime = element.currentTime;
+					if (wrapped) return;
 				}
 				lastUploadAt = now;
 				const liveFrame = liveWallpaperFrame(liveSource, liveCanvas);
 				if (!liveFrame) return;
-				// A looping <video> decodes one near-black frame when it wraps to 0:00.
-				// Uploading it paints the whole glass black for ~110 ms — the "blink" on
-				// every loop. Skip that single frame; isBlackSwap() only fires on a dark
-				// frame right after a lit one and gives up after two tries, so a genuinely
-				// dark wallpaper is never stuck.
-				const liveSample = measureInk(liveFrame, 10);
-				if (liveSample && isBlackSwap(liveSample)) return;
 				gl.bindTexture(gl.TEXTURE_2D, texture.handle);
 				gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-				gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, liveFrame);
+				// A scene canvas is resized after the player reports the scene aspect.
+				// texSubImage2D would leave the old rows in place, so a size change has
+				// to reallocate the texture before uploading the new frame.
+				if (texture.width !== liveFrame.width || texture.height !== liveFrame.height) {
+					gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, liveFrame);
+					texture.width = liveFrame.width;
+					texture.height = liveFrame.height;
+				} else {
+					// DOM-source overload: width/height are only valid on the
+					// ArrayBufferView overload. Passing the canvas to the typed-array
+					// form throws and silently stops every live upload.
+					gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, liveFrame);
+				}
 				renderBlur();
 				lastRenderAt = 0;
 				schedule(true);
@@ -280,7 +330,22 @@
 				// the compositor keeps presenting the (off-screen) video, which is not
 				// guaranteed. Both paths land in the same throttled upload.
 				liveTimer = setInterval(uploadLiveWallpaper, LIVE_INTERVAL);
+				// 2 Hz, not 4 Hz: measureInk forces a 2D canvas readback, and on a live
+				// video that sync lands in the middle of the frame loop. Text ink does not
+				// need four probes a second; the color transition is animated anyway.
+				inkTimer = setInterval(sampleLiveInk, 500);
 				if (source.onFrame) source.onFrame(uploadLiveWallpaper);
+			}
+
+			/**
+			 * Colour probes are far slower than one texture upload (getImageData forces a
+			 * pipeline sync), so live ink is sampled on its own 2 Hz clock. The canvas
+			 * already holds the newest uploaded frame; nothing is drawn twice.
+			 */
+			function sampleLiveInk() {
+				if (!liveCanvas || perf.paused.size) return;
+				const sample = measureInk(liveCanvas, 10);
+				if (sample && !isBlackSwap(sample)) onInk?.(sample);
 			}
 
 			/** Free one blur target (idempotent). */
@@ -399,15 +464,50 @@
 			}
 
 			function render(now) {
-				const ratio = resize();
-				gl.uniform2f(uniforms.res, canvas.width, canvas.height);
+				resize();
+				const outputW = canvas.width;
+				const outputH = canvas.height;
+				const active = Boolean(upscaler && (upscale.mode !== "off" || upscale.msaa > 1));
+				// Tell the post pass whether the source is moving video/animation. It
+				// disables temporal accumulation and resets stale history on transitions.
+				if (upscaler) upscaler.setLiveMotion?.(Boolean(liveSource));
+				// Internal resolution: upscale scale times the SSAA factor. The
+				// pixel budget keeps a 4K + 4x request from allocating a 8K
+				// RGBA texture on an iGPU.
+				const adaptive = upscale.mode === "off" ? 1 : SCALES[scaleIndex];
+				// Upscaling and SSAA are mutually exclusive. (The setting key is
+				// still "msaa" for compatibility; this is SSAA, not hardware MSAA.)
+				// Never multiply them: FSR1 at 65% plus 4x SSAA would render at
+				// 2.6x and then "upscale" to a smaller output, a downscale.
+				let factor =
+					upscale.mode === "off"
+						? Math.max(1, Math.min(4, upscale.msaa || 1))
+						: Math.max(0.125, Math.min(1, (upscale.scale || 1) * adaptive));
+				const budget = 16000000;
+				if (outputW * outputH * factor * factor > budget) {
+					factor = Math.max(0.25, Math.sqrt(budget / Math.max(1, outputW * outputH)));
+				}
+				const internalW = active ? Math.max(1, Math.round(outputW * factor)) : outputW;
+				const internalH = active ? Math.max(1, Math.round(outputH * factor)) : outputH;
+				const drawScale = internalW / Math.max(1, window.innerWidth);
+				const jitter = active && upscale.mode === "taau" ? JITTER[jitterIndex++ % JITTER.length] : [0, 0];
+
+				// Re-bind the main program: the post pass leaves its own program
+				// and vertex attribute state current.
+				gl.useProgram(program);
+				gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+				gl.enableVertexAttribArray(aPos);
+				gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+				gl.uniform2f(uniforms.res, internalW, internalH);
+				gl.uniform2f(uniforms.jitter, jitter[0], jitter[1]);
+				gl.uniform1f(uniforms.scale, drawScale);
 				gl.uniform1f(uniforms.time, (now - clock.start) / 1000);
 				gl.uniform1f(uniforms.sat, params.sat);
 				gl.uniform1f(uniforms.dim, params.dim);
 				gl.uniform1f(uniforms.flow, params.flow);
-			gl.uniform1f(uniforms.fit, params.fit);
-			gl.uniform2f(uniforms.pan, params.pan[0], params.pan[1]);
-			gl.uniform2f(uniforms.flip, params.flip[0], params.flip[1]);
+				gl.uniform1f(uniforms.fit, params.fit);
+				gl.uniform2f(uniforms.pan, params.pan[0], params.pan[1]);
+				gl.uniform2f(uniforms.flip, params.flip[0], params.flip[1]);
 				gl.uniform1f(uniforms.beat, onBeat ? Math.max(0, Math.min(1, Number(onBeat()) || 0)) : 0);
 				// Ripple only while the pointer is actually moving: a parked cursor
 				// skips the sin/exp pair for the whole screen.
@@ -415,7 +515,6 @@
 				const geo = geometry();
 				gl.uniform2f(uniforms.screen, geo.screenW, geo.screenH);
 				gl.uniform2f(uniforms.win, geo.left, geo.winBottom);
-				gl.uniform1f(uniforms.scale, geo.scale);
 				gl.uniform1f(uniforms.dpr, geo.dpr);
 				gl.uniform2f(
 					uniforms.mouse,
@@ -425,7 +524,14 @@
 				// The blurred prepass is the display source, so the shader samples it
 				// instead of the raw wallpaper — no compositor blur on top.
 				const source = blurTarget || texture;
-				if (source) {
+				const paint = (width, height, scale) => {
+					gl.useProgram(program);
+					gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+					gl.enableVertexAttribArray(aPos);
+					gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+					gl.uniform2f(uniforms.res, width, height);
+					gl.uniform1f(uniforms.scale, scale);
+					if (!source) return;
 					gl.activeTexture(gl.TEXTURE0);
 					gl.bindTexture(gl.TEXTURE_2D, blurTarget ? blurTarget.tex : texture.handle);
 					gl.uniform1i(uniforms.tex, 0);
@@ -444,14 +550,29 @@
 						gl.uniform1i(uniforms.prev, 1);
 					}
 					gl.activeTexture(gl.TEXTURE0);
+					gl.drawArrays(gl.TRIANGLES, 0, 3);
+				};
+				if (active) {
+					sceneTarget = makeTarget(sceneTarget, internalW, internalH);
+					gl.bindFramebuffer(gl.FRAMEBUFFER, sceneTarget.fbo);
+					gl.viewport(0, 0, internalW, internalH);
+					paint(internalW, internalH, drawScale);
+					gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+					const ok = upscaler.render(sceneTarget, outputW, outputH);
+					if (!ok) {
+						// A shader compile failure must not leave a black canvas:
+						// fall back to the native path for the rest of the session.
+						upscale.mode = "off";
+						upscale.msaa = 1;
+						gl.viewport(0, 0, outputW, outputH);
+						paint(outputW, outputH, outputW / Math.max(1, window.innerWidth));
+					}
+				} else {
+					gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+					gl.viewport(0, 0, outputW, outputH);
+					paint(outputW, outputH, outputW / Math.max(1, window.innerWidth));
 				}
-				gl.drawArrays(gl.TRIANGLES, 0, 3);
-				if (!shown && source) {
-					shown = true;
-					// Inline !important: a stylesheet that parks the canvas with
-					// opacity:0 !important must never keep a painted frame invisible.
-					canvas.style.setProperty("opacity", "1", "important");
-				}
+				if (source) reveal();
 				perf.frames += 1;
 				lastRenderAt = now;
 			}
@@ -589,6 +710,78 @@
 			 * Pull a single frame out of a video wallpaper. Range support on the
 			 * host route means only the beginning + the seek target are fetched.
 			 */
+			/** Upload the first frame of a live source and start its upload clock. */
+			function startLiveSource(live) {
+				const canvas = document.createElement("canvas");
+				const liveFrame = liveWallpaperFrame(live, canvas);
+				if (!liveFrame) return false;
+				// A video may open on a black frame; that is a transient
+				// state, not a failed capture, so it must not refuse the
+				// wallpaper. Only skip its ink vote until it has content.
+				const liveSample = measureInk(liveFrame);
+				if (!isBlackSwap(liveSample)) onInk?.(liveSample);
+				const liveHandle = gl.createTexture();
+				gl.bindTexture(gl.TEXTURE_2D, liveHandle);
+				gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, liveFrame);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+				if (params.blur <= 0.5 && texture && snapshotTexture(texture.handle, texture.width, texture.height)) {
+					blendStart = performance.now();
+				}
+				if (texture) gl.deleteTexture(texture.handle);
+				texture = { handle: liveHandle, width: liveFrame.width, height: liveFrame.height };
+				textureError = "";
+				// The shader still runs under a paused rAF; reveal from the data path
+				// too so a wallpaper set while the window is hidden is visible on return.
+				reveal();
+				renderBlur();
+				startLiveWallpaper(live, canvas);
+				if (running) {
+					lastRenderAt = 0;
+					schedule(true);
+				}
+				return true;
+			}
+
+			/**
+			 * Use another WebGL2 canvas (for example the WebWallGL scene player) as
+			 * the live wallpaper source. The texture keeps the canvas resolution, so
+			 * the caller should size its stage to the scene aspect ratio first.
+			 */
+			async function setWallpaperCanvas(sourceCanvas) {
+				const request = ++textureRequest;
+				try {
+					stopLiveWallpaper();
+					if (!sourceCanvas || !sourceCanvas.width || !sourceCanvas.height) {
+						throw new Error("canvas wallpaper has no pixels yet");
+					}
+					const live = {
+						kind: "canvas",
+						element: sourceCanvas,
+						ready: Promise.resolve(true),
+						onFrame: null,
+						stopFrames() {},
+						dispose() {}
+					};
+					if (!startLiveSource(live)) throw new Error("canvas wallpaper has no frame");
+					if (request !== textureRequest) return false;
+					return true;
+				} catch (error) {
+					textureError = String(error?.message ?? error);
+					console.warn("[liquid-glass] canvas wallpaper failed", error);
+					return false;
+				}
+			}
+
+			/** Detach a live canvas/video source without replacing the current texture. */
+			function clearWallpaperSource() {
+				textureRequest++;
+				stopLiveWallpaper();
+			}
+
 			async function setWallpaper(url, kind = "image") {
 				const request = ++textureRequest;
 				try {
@@ -603,36 +796,9 @@
 							if (request !== textureRequest) return;
 							throw new Error("live wallpaper failed to decode");
 						}
-						const canvas = document.createElement("canvas");
-						const liveFrame = liveWallpaperFrame(live, canvas);
-						if (!liveFrame) {
+						if (!startLiveSource(live)) {
 							live.dispose();
 							throw new Error("live wallpaper has no frame");
-						}
-						// A video may open on a black frame; that is a transient
-						// state, not a failed capture, so it must not refuse the
-						// wallpaper. Only skip its ink vote until it has content.
-						const liveSample = measureInk(liveFrame);
-						if (!isBlackSwap(liveSample)) onInk?.(liveSample);
-						const liveHandle = gl.createTexture();
-						gl.bindTexture(gl.TEXTURE_2D, liveHandle);
-						gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-						gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, liveFrame);
-						gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-						gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-						gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-						gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-						if (params.blur <= 0.5 && texture && snapshotTexture(texture.handle, texture.width, texture.height)) {
-							blendStart = performance.now();
-						}
-						if (texture) gl.deleteTexture(texture.handle);
-						texture = { handle: liveHandle, width: liveFrame.width, height: liveFrame.height };
-						textureError = "";
-						renderBlur();
-						startLiveWallpaper(live, canvas);
-						if (running) {
-							lastRenderAt = 0;
-							schedule(true);
 						}
 						return true;
 					}
@@ -693,20 +859,25 @@
 					if (texture) gl.deleteTexture(texture.handle);
 					texture = { handle, width: sourceWidth, height: sourceHeight };
 					textureError = "";
+					reveal();
 					renderBlur();
 					if (running) {
 						lastRenderAt = 0;
 						schedule(true);
 					}
+					return true;
 				} catch (error) {
 					textureError = String(error?.message ?? error);
 					console.warn("[liquid-glass] wallpaper texture failed", error);
+					return false;
 				}
 			}
 
 			return {
 				canvas,
 				setWallpaper,
+				setWallpaperCanvas,
+				clearWallpaperSource,
 				setParams(next) {
 					if (typeof next.sat === "number") params.sat = next.sat;
 					if (typeof next.dim === "number") params.dim = next.dim;
@@ -735,6 +906,32 @@
 				setAutoScale(value) {
 					perf.autoScale = Boolean(value);
 					if (!perf.autoScale) setScale(0);
+				},
+				setUpscale(next) {
+					if (!next || typeof next !== "object") return;
+					const modes = ["off", "bilinear", "bicubic", "lanczos", "fsr1", "taau", "checker", "neural"];
+					const wantsMode = typeof next.mode === "string" && modes.includes(next.mode);
+					const wantsMsaa = Number.isFinite(next.msaa) && [1, 2, 4].includes(Number(next.msaa));
+					let nextMode = wantsMode ? next.mode : upscale.mode;
+					let nextMsaa = wantsMsaa ? Number(next.msaa) : upscale.msaa;
+					// Last line of defence for stale callers or older persisted
+					// settings: an explicit upscaler choice wins and forces AA to 1x.
+					if (nextMode !== "off" && nextMsaa > 1) {
+						if (wantsMode) nextMsaa = 1;
+						else if (wantsMsaa) nextMode = "off";
+						else nextMsaa = 1;
+					}
+					upscale.mode = nextMode;
+					upscale.msaa = nextMsaa;
+					if (Number.isFinite(next.scale)) upscale.scale = Math.max(0.25, Math.min(1, Number(next.scale)));
+					if (upscaler) {
+						upscaler.setOptions({ mode: upscale.mode });
+						if (upscale.mode !== "taau") upscaler.resetHistory();
+					}
+					if (upscale.mode === "off" && upscale.msaa === 1) sceneTarget = freeTarget(sceneTarget);
+					resize();
+					lastRenderAt = 0;
+					schedule(true);
 				},
 				setPaused(reason, paused) {
 					const key = String(reason || "manual");
@@ -812,7 +1009,18 @@
 						ms: Math.round((perf.ms || 0) * 10) / 10,
 						frameGap: Math.round((perf.frameGap || 0) * 10) / 10,
 						texErr: textureError || null,
-						canvases: document.querySelectorAll("canvas").length
+						upscale: { mode: upscale.mode, scale: upscale.scale, msaa: upscale.msaa, history: upscaler ? upscaler.stats().history : false },
+						canvases: document.querySelectorAll("canvas").length,
+						// Renderer-process JS heap, in MB. The rest of the renderer's
+						// footprint is DOM, decoded images and GPU buffers; separating
+						// the two stops a wallpaper plugin being blamed for the chat.
+						mem: performance.memory
+							? {
+									used: Math.round(performance.memory.usedJSHeapSize / 1048576),
+									total: Math.round(performance.memory.totalJSHeapSize / 1048576),
+									limit: Math.round(performance.memory.jsHeapSizeLimit / 1048576)
+								}
+							: null
 					};
 				},
 				start,
@@ -829,6 +1037,8 @@
 					if (blurTargetB) {
 						blurTargetB = freeTarget(blurTargetB);
 					}
+					sceneTarget = freeTarget(sceneTarget);
+					if (upscaler) upscaler.dispose();
 					if (prevBlur) {
 						gl.deleteTexture(prevBlur.tex);
 						prevBlur = null;

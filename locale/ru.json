@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Theme Engine",
+    "description": "Один плагин, три фоновых модуля: встроенный Liquid Glass, Wallpaper Engine и совместимость с elysia395; Dynamic Island работает независимо.",
+    "detail": "docs/DETAIL.md"
+  }
+}

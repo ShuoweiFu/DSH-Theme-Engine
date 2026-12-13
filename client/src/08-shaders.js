@@ -3,6 +3,7 @@
 		const FRAGMENT_SHADER = String.raw`
 precision highp float;
 uniform vec2 uRes;
+uniform vec2 uJitter;
 uniform vec2 uScreen;
 uniform vec2 uWin;
 uniform float uScale;
@@ -22,8 +23,13 @@ uniform float uFit;
 uniform vec2 uPan;
 uniform vec2 uFlip;
 
+// Sin-free hash (Dave Hoskins' hash12). The old sin() version ran four times per
+// noise tap and thirty-two times per pixel with both warp octaves; on an Iris Xe
+// the transcendental units, not the texture path, were the frame-time wall.
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
 }
 
 float noise(vec2 p) {
@@ -52,7 +58,7 @@ void main() {
 	// picture behind the window matches the wallpaper around it instead of
 	// being stretched over the window rectangle. Everything is computed in CSS
 	// pixels so dynamic resolution scaling cannot shift the picture.
-	vec2 fragCss = frag / uScale;
+	vec2 fragCss = (frag + uJitter) / uScale;
 	vec2 screenUv = (uWin + fragCss) / uScreen;
 	vec2 screenDev = uScreen * uDpr;
 	// Wallpaper Engine's alignment property: 0 cover, 1 contain, 2 stretch,

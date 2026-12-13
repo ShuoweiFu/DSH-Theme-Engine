@@ -19,7 +19,7 @@
 [![dsh.so risk](https://cdn.dsh.so/badge/dsh-theme-engine.svg)](https://www.dsh.so/artifact/dsh-theme-engine/?ref=badge)
 [![dsh.so install · dsh 0.2.3-alpha.2](https://cdn.dsh.so/badge/install/dsh-theme-engine@0.2.3-alpha.2.svg)](https://www.dsh.so/artifact/dsh-theme-engine/?ref=badge-install)
 
-Version **v.26.12.05.212800** · Apache-2.0 · DSH Desktop on Windows only
+Version **v.26.12.13.103541** · Apache-2.0 · DSH Desktop on Windows only
 
 </div>
 
@@ -61,7 +61,7 @@ It is not a chat plugin: **it registers no agent tools, injects no prompt text, 
 | --- | --- |
 | 🪟 **Real desktop background** | A 1:1 screen-space mapping of the desktop; browsers, editors and players sitting under DSH are composited in, so the glass shows their real occluded pixels |
 | 🧊 **Liquid glass** | 13-tap Poisson Gaussian blur, domain warp, pointer ripple, chromatic dispersion, caustics and a sweeping highlight; WebGL / WebGPU backends |
-| 🖼 **Wallpaper centre** | Scans the local Steam / Wallpaper Engine library; videos stream directly, web wallpapers render in a sandbox, scene wallpapers say unsupported |
+| 🖼 **Wallpaper centre** | Scans the local Steam / Wallpaper Engine library; videos stream directly, web wallpapers render in a sandbox, scenes are played by WE and the glass follows the live desktop |
 | 🎛 **Wallpaper property sheet** | Alignment, position, flip, speed, volume, mute and preset import/export, matching Wallpaper Engine semantics |
 | 🎨 **Five colour modes + adaptive ink** | Auto / light / dark / custom / intelligent; black or white text picked automatically, targeting WCAG 7:1 |
 | 🎵 **Sound and motion** | Local playlists or system-audio analysis; the surface rises and the highlight breathes on bass |
@@ -120,10 +120,19 @@ The settings page has five tabs. The first three are **mutually exclusive backgr
 | **Liquid glass** | Background module | Built-in desktop capture + liquid-glass shader | Always |
 | **Wallpaper engine** | Background module | Reads the Wallpaper Engine / Steam library, or picks a local file | Always; a reduced shape when WE is missing |
 | **elysia395 compatible** | Background module | Compatibility with [elysia395/dsh-wallpaper-engine](https://github.com/elysia395/dsh-wallpaper-engine) | Only when that plugin is detected |
-| **Dynamic Island** | Overlay | Independent switch; never replaces the active background | Always; under construction |
+| **Dynamic Island** | Overlay | Independent switch; session state, approvals / questions, usage, resources, material and focus timing | Always |
 | **Plugin manager** | Tool | Version, updates, diagnostic log, wallpaper status, reset | Always |
 
-Switching between the first three points the background source at that module's engine: wallpaper engine → WE source, liquid glass → real desktop. The Island and Plugin manager tabs are view-only state and **never rewrite your active background source**.
+Switching between the first three points the background source at that module's engine: wallpaper engine → WE source, liquid glass → real desktop. The Island is an independent projection layered over Harness and Plugin manager is view-only state; neither **rewrites your active background source**.
+
+### Coexisting with dsh-claude-style
+
+[dsh-claude-style](https://github.com/Nwflower/dsh-claude-style) is a Claude Code Desktop skin for DSH. Neither plugin modifies the other: the skin stamps `data-dsh-claude-style` on `<body>` and we only read it. When the skin is present, the engine is enabled, and one of our wallpaper layers is actually painting (the shader canvas has shown its first frame, or a web wallpaper's iframe is mounted), the adapter sets the wallpaper protocol mark `data-we-wallpaper` on `<body>`.
+
+- With the mark present the skin hands the shell's fills to the wallpaper and hides its own background-opacity row; removing the mark restores everything.
+- The mark comes off as soon as the skin leaves, the engine is disabled, the canvas has not painted yet or is parked by a mode rule (web / elysia mode), or no wallpaper layer exists — so it never misleads another wallpaper plugin reading the same protocol.
+- The skin paints its mask on `body::after`; under the same mark we stand our own sheen down (`html[data-lg-claude-style="on"] body::after { display: none }`) so two pseudo-elements never fight over that layer.
+- The adapter is client-only (`client/src/22-claude-style.js`), independent of the skin's version, and writes nothing into the skin.
 
 ## Where the background comes from
 
@@ -283,7 +292,7 @@ The UI is a thumbnail grid plus search and type filters (all / video / scene / w
 | --- | --- |
 | **Video** | Read the media file named by `project.json` and stream it into the glass over HTTP Range; WE does not replay it |
 | **Web** | The host mirrors one workshop folder; the client renders it in a `sandbox="allow-scripts allow-pointer-lock"` iframe **without `allow-same-origin`**, with WE's audio / property runtime API injected |
-| **Scene** | `scene.pkg` can only be decoded by WE itself; there is no readable frame, so the plugin **says unsupported** instead of silently pinning a still that pretends to be the wallpaper |
+| **Scene** | `scene.pkg` can only be decoded by WE itself; clicking asks WE to switch via `-control openWallpaper`, then the glass samples the live desktop instead of silently pinning a still that pretends to be the wallpaper |
 | **Other / app** | With a preview, it explains it can only show the preview; without one, it says it cannot be applied |
 
 > If Wallpaper Engine is already playing a scene wallpaper, **real-desktop mode** still brings it into the glass through live desktop capture. Clicking a scene card in the centre is what produces "cannot be read directly". The two are consistent: one reads WE's desktop output, the other asks the plugin to fetch a frame itself.
@@ -485,7 +494,7 @@ When a web wallpaper calls `wallpaperRegisterAudioListener`, the plugin starts a
 | **Liquid glass** | Appearance (sync wallpaper, blur, saturation, tint, frost, dim, flow) + five colour modes + render & status (GPU, smart preset, backend, FPS, dynamic resolution, occlusion compositing, ink) + live facts (mode, FPS, resolution, frames, ms, gap, version) |
 | **Wallpaper engine** | Status line, glass switch, collapsible glass appearance, search / type filters / refresh, WE grid, property sheet, web-wallpaper properties, local file, presets, sound panel |
 | **elysia395 compatible** | Detection result, plugin name, profile path, restart hint; takeover and migration are still in progress |
-| **Dynamic Island** | Independent switch + work-in-progress note; position, size and animation are not implemented yet |
+| **Dynamic Island** | Independent switch; material (auto / liquid / frost; opacity, blur, saturation, brightness, highlight and grain); focus timing (enable, passive-stay threshold, auto-repeat, strict mode); host connection state and panel entry |
 | **Plugin manager** | Version, GitHub / npm links, diagnostic export and copy, three-channel update check, wallpaper status and refresh, reset |
 
 - The sidebar's "Theme Engine" row uses DSH's native `sidebar.panellist` → `main` slot mechanism: clicking it switches the right-hand work area rather than squeezing a form into the sidebar.
@@ -543,6 +552,12 @@ All routes live on DSH's webServer under `/liquid-glass`. They serve the client 
 | GET | `/audio/spectrum` | Start `lg-audio.exe` if needed and return a 128-bin snapshot |
 | GET | `/audio/stream` | SSE stream of spectrum frames |
 | GET | `/audio/stop` | Stop `lg-audio.exe` |
+| GET | `/island/state?wait=1&since=` | Island state snapshot; with `wait=1` holds for up to 10 s and returns on the next change |
+| GET | `/island/health?trace=1` | Meta-health: heartbeat lag, pending approvals / questions, degraded reasons; `trace=1` adds the recent reducer trace |
+| GET | `/island/capabilities` | Native sub-capability list and loaded-plugin health projection |
+| GET / POST / DELETE | `/island/config` | Read / merge / reset `~/.dsh/dsh-island-config.json`; writes need `x-island-token` |
+| POST | `/island/jump` | Ask the presentation host to focus a session; writes need `x-island-token` |
+| POST | `/island/jump/ack` | Presentation host acknowledges a consumed jump request |
 
 > [!CAUTION]
 > The wallpaper routes listen on a local address but have **no extra authentication**. Anyone on the same machine who can reach the port can also fetch wallpapers, file-browser results or the audio spectrum. Only enable it in a trusted environment, and never expose DSH's webServer to a LAN.
@@ -566,7 +581,10 @@ settings
 ├─ wp                     // fit / panX / panY / flipX / flipY / rate / volume / muted
 ├─ wpPresets              // up to 24
 ├─ wpProps                // per-web-wallpaper properties
-└─ audio                  // enabled / list / rate / volume / reactive
+├─ audio                  // enabled / list / rate / volume / reactive
+├─ island                 // Island master switch
+├─ islandMaterial         // mode(auto|liquid|frost) / opacity / blur / saturation / brightness / highlight / grain
+└─ islandFocus            // enabled / idleMinutes / autoRepeatMinutes / strict
 ```
 
 - Top-level keys are always the render truth for "active module + active colour mode"; switching writes the top level back to the old bucket first, then loads the target bucket.
@@ -579,10 +597,13 @@ settings
 - Occluded UWP / DRM / minimised windows may be empty surfaces: skipped rather than pasted black, but still listed in `apps`.
 - Borderless capture needs Windows 11 / 10 20348+; older systems get the yellow capture border back, and the background keeps refreshing.
 - Minimised windows stop the render loop — Chromium behaviour, and a power-saving one.
-- Scene wallpapers (`scene.pkg`) have no readable frame: the plugin neither switches nor previews them, only shows a hint; web wallpapers render in a local sandboxed iframe, not through WE.
+- Scene wallpapers (`scene.pkg`) have no readable frame: the plugin never decodes them itself, but clicking one asks WE to switch and then samples the live desktop; web wallpapers render in a local sandboxed iframe, not through WE.
 - Speed and volume apply to `<video>` wallpapers and animations; scene wallpapers are tuned inside WE.
 - Non-Windows platforms get no occlusion compositing — static wallpaper files only; the official package is marked `win32`.
 - The elysia395 branch is a placeholder: it appears when detected, and settings takeover/migration is still in progress.
+- The Dynamic Island currently ships a **web presentation host**: macOS menu bar, Windows always-on-top panel and mobile clients can reuse the same host state API, but no native command is provided yet.
+- Approval and question decisions are written back through DSH's existing pending objects; the Island does not register a second waterfall, so the main window and the Island always observe the same pending state.
+- The system probe reliably reports CPU, memory, load and process footprint; GPU utilisation and temperature need platform APIs and currently render as unavailable. Cost estimation is off by default and only emits money once `pricing` is configured.
 - The Dynamic Island currently has only a master switch; parameters and animation are still under construction.
 - The WebGPU backend does not yet implement `flow = 0` render-on-demand suspension; use WebGL on power-sensitive machines.
 - The composited picture updates only when it changes; a still desktop encodes nothing, while the client still compares the `digest` at a low rate.

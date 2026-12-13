@@ -50,7 +50,7 @@ function audioContext() {
 	if (audioBus.ctx) return audioBus.ctx;
 	const Ctor = window.AudioContext || window.webkitAudioContext;
 	if (!Ctor) {
-		audioSetError("当前环境不支持 Web Audio");
+		audioSetError(uiT("audioErrNoWebAudio"));
 		return null;
 	}
 	try {
@@ -68,7 +68,7 @@ function audioElement() {
 	el.preload = "auto";
 	el.addEventListener("ended", () => audioNext());
 	el.addEventListener("error", () => {
-		if (audioBus.enabled) audioSetError("音频加载失败");
+		if (audioBus.enabled) audioSetError(uiT("audioFailed"));
 	});
 	audioBus.el = el;
 	return el;
@@ -121,7 +121,7 @@ function audioApply() {
 	const playing = el.play();
 	if (playing && typeof playing.catch === "function") {
 		playing.catch(() => {
-			audioSetError("浏览器拦截了自动播放，点「试听」开始播放");
+			audioSetError(uiT("audioBlocked"));
 		});
 	}
 }
@@ -159,7 +159,7 @@ function audioNext() {
 function audioStartSystem() {
 	const media = navigator.mediaDevices;
 	if (!media?.getDisplayMedia) {
-		audioSetError("当前环境不支持系统音频采集");
+		audioSetError(uiT("audioErrSystemUnsupported"));
 		return Promise.resolve(false);
 	}
 	return media
@@ -168,7 +168,7 @@ function audioStartSystem() {
 			const audioTracks = stream.getAudioTracks();
 			if (audioTracks.length === 0) {
 				for (const track of stream.getTracks()) track.stop();
-				audioSetError("没有捕获到音频轨道，请勾选「分享系统音频」");
+				audioSetError(uiT("audioErrNoTrack"));
 				return false;
 			}
 			for (const track of stream.getVideoTracks()) track.stop();
@@ -191,7 +191,7 @@ function audioStartSystem() {
 			return true;
 		})
 		.catch((error) => {
-			audioSetError(error?.name === "NotAllowedError" ? "已取消系统音频授权" : String(error?.message ?? error));
+			audioSetError(error?.name === "NotAllowedError" ? uiT("audioSystemDenied") : String(error?.message ?? error));
 			return false;
 		});
 }

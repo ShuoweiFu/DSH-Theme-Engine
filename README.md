@@ -19,7 +19,7 @@
 [![dsh.so risk](https://cdn.dsh.so/badge/dsh-theme-engine.svg)](https://www.dsh.so/artifact/dsh-theme-engine/?ref=badge)
 [![dsh.so install · dsh 0.2.3-alpha.2](https://cdn.dsh.so/badge/install/dsh-theme-engine@0.2.3-alpha.2.svg)](https://www.dsh.so/artifact/dsh-theme-engine/?ref=badge-install)
 
-当前版本 **v.26.12.05.212800** · Apache-2.0 · 只跑在 Windows 上的 DSH 桌面版
+当前版本 **v.26.12.13.103541** · Apache-2.0 · 只跑在 Windows 上的 DSH 桌面版
 
 </div>
 
@@ -61,7 +61,7 @@ DSH Theme Engine 把 **DeepSeek Harness 不透明的方形界面**变成一块�
 | --- | --- |
 | 🪟 **真实桌面背景** | 按屏幕坐标 1:1 映射桌面；DSH 下面压着的浏览器、编辑器、播放器会被合成进来，玻璃里透出的是它们被遮住的真实像素 |
 | 🧊 **液态玻璃** | 13-tap 泊松高斯模糊、域扭曲、指针涟漪、色散、焦散与扫光；WebGL / WebGPU 双后端 |
-| 🖼 **壁纸引擎中枢** | 扫描本机 Steam / Wallpaper Engine 库；视频直接流式播放，网页壁纸在沙箱里渲染，场景壁纸明确提示不支持 |
+| 🖼 **壁纸引擎中枢** | 扫描本机 Steam / Wallpaper Engine 库；视频直接流式播放，网页壁纸在沙箱里渲染，场景壁纸交给 WE 本体播放、玻璃跟随实时桌面 |
 | 🎛 **壁纸属性面板** | 对齐、位置、翻转、倍速、音量、静音、预设导入导出，语义与 Wallpaper Engine 对齐 |
 | 🎨 **五种颜色模式 + 自适应文字** | 跟随主题 / 浅色 / 深色 / 自定义颜色 / 智能取色；自动在黑白文字之间切换，目标 WCAG 7:1 |
 | 🎵 **声音与律动** | 本地播放列表或系统音频分析；低音落下时液面起伏、高光呼吸 |
@@ -120,10 +120,19 @@ plugin_manager install_bundle target="<npm pack 生成的 .tgz>"
 | **液态玻璃背景** | 背景模块 | 内置桌面捕获 + 液态玻璃着色器 | 一直有 |
 | **壁纸引擎** | 背景模块 | 读取 Wallpaper Engine / Steam 库，或选本地文件 | 一直有；没装 WE 时是简化形态 |
 | **elysia395 壁纸引擎兼容** | 背景模块 | 兼容 [elysia395/dsh-wallpaper-engine](https://github.com/elysia395/dsh-wallpaper-engine) | 检测到该插件才出现 |
-| **灵动岛** | 叠加层 | 独立开关，不替换当前背景 | 一直有；功能施工中 |
+| **灵动岛** | 叠加层 | 独立开关；会话状态、审批 / 提问、用量、资源、材质与专注计时 | 一直有 |
 | **插件管理** | 工具 | 版本、更新、诊断日志、壁纸状态、恢复默认 | 一直有 |
 
-切换前三个标签时，插件会自动把背景来源指向对应模块：壁纸引擎 → Wallpaper Engine 源，液态玻璃 → 真实桌面。灵动岛与插件管理是纯视图状态，**不会改写你当前的背景来源**。
+切换前三个标签时，插件会自动把背景来源指向对应模块：壁纸引擎 → Wallpaper Engine 源，液态玻璃 → 真实桌面。灵动岛是叠加在 Harness 之上的独立投影层，插件管理是纯视图状态，两者都**不会改写你当前的背景来源**。
+
+### 与 dsh-claude-style 共存
+
+[dsh-claude-style](https://github.com/Nwflower/dsh-claude-style) 是 DSH 的 Claude Code 桌面风格皮肤。两者共存时**谁也不修改谁**：皮肤在 `<body>` 上打自己的 `data-dsh-claude-style` 标记，我们只读它；当皮肤在场、主题引擎已启用、并且我们确实有一层壁纸在画（着色器画布已出首帧，或网页壁纸的 iframe 在场）时，适配层才给 `<body>` 加上壁纸协议标记 `data-we-wallpaper`。
+
+- 皮肤看到该标记后把外壳底色让给壁纸、隐藏它自己的背景不透明度设置；标记撤掉后完全恢复。
+- 皮肤离场、引擎关闭、画布尚未出帧或被模式规则暂停（网页 / elysia 模式）、壁纸层不存在时，标记立即摘掉，不会误导其他读取同一协议的壁纸插件。
+- 皮肤的遮罩画在 `body::after`；同一标记下我们把自己的 sheen 让位（`html[data-lg-claude-style="on"] body::after { display: none }`），避免两个伪元素抢同一层。
+- 适配层是纯客户端的 `client/src/22-claude-style.js`，不依赖皮肤版本，也不向皮肤写入任何内容。
 
 ## 背景从哪里来
 
@@ -283,10 +292,10 @@ WebGL 与 WebGPU 两条上传路径都带这道闸。
 | --- | --- |
 | **视频** | 直接读 `project.json` 指向的媒体文件，通过 HTTP Range 流式送进玻璃，不经过 WE 重播 |
 | **网页** | 宿主只镜像一个 workshop 文件夹，客户端在 `sandbox="allow-scripts allow-pointer-lock"`、**不带 `allow-same-origin`** 的 iframe 里本地渲染，并注入 WE 的音频 / 属性运行时 API |
-| **场景** | `scene.pkg` 只有 WE 本体能解，插件没有可读帧；**明确提示不支持**，不会偷偷截一张静态图假装是壁纸 |
+| **场景** | 插件内置的 WebWallGL 精简引擎直接解析 `scene.pkg`（或散装场景目录）并实时渲染，画布作为玻璃的活纹理；不支持的图层会跳过并在界面/控制台提示，只有整个场景加载失败才回退到实时桌面 |
 | **其他 / 应用** | 有预览图时说明“只能以预览图形式显示”，没有则提示无法应用 |
 
-> 如果你已经在 Wallpaper Engine 里播放场景壁纸，**真实桌面模式**仍会通过实时桌面捕获把它带进玻璃；中枢里直接点击场景卡片时，插件才会明确提示“不能直接读取”。两者不矛盾：一个走 WE 的桌面输出，一个走插件自己的取帧。
+> 场景由内置 WebWallGL 引擎在 WebGL2 中实时渲染：宿主按包内条目流式读取 `scene.pkg`，客户端解码 TEX/DXT/LZ4/JPEG、翻译 WE 的 HLSL 风格着色器，并把画布送进玻璃的活纹理路径。它是**精简子集**，不是上游 WebWallGL 的完整实现：支持常见图像层、文本、粒子、常用材质与效果链；puppet/骨骼模型、完整 SceneScript 生命周期和全部效果语义不保证。场景脚本在页面环境里运行、不是安全沙箱，可在场景详情里关闭；不支持的图层/着色器会跳过并给出提示，只有整个场景加载失败才回退到实时桌面，不会留下一块空白玻璃。
 
 > 网页壁纸的沙箱是 opaque origin：它不能碰本页 DOM、Cookie、localStorage、磁盘，也不能把页面导航走；它能看到的所有资源都来自宿主对一个 workshop 文件夹的只读镜像。宿主还会给它一个内存版 `localStorage` 垫片，并把页面内的报错转发回来，方便诊断。
 
@@ -487,7 +496,7 @@ PowerShell 合成脚本（较慢，但总在）
 | **液态玻璃背景** | 外观组（同步壁纸、模糊、饱和、着色、霜面、压暗、流动）+ 五种颜色模式 + 渲染与状态（显卡、智能预设、后端、帧率、动态分辨率、遮挡合成、文字颜色）+ 实时指标（模式、FPS、分辨率、累计帧、ms、gap、版本） |
 | **壁纸引擎** | 状态行、玻璃开关、玻璃外观折叠区、搜索 / 类型筛选 / 刷新、WE 库网格、属性面板、网页壁纸自有属性、本地文件、预设、声音面板 |
 | **elysia395 兼容** | 检测结果、插件名、profile 路径、重启提示；接管与迁移仍在完善 |
-| **灵动岛** | 独立开关 + 施工中说明；位置、尺寸、动画等参数尚未实现 |
+| **灵动岛** | 独立开关；材质（自动 / 液态 / 磨砂，透明度、模糊、饱和、亮度、高光、颗粒六参数）；专注计时（启用、被动停留阈值、自动再来、严格模式）；宿主连接状态与面板入口 |
 | **插件管理** | 版本、GitHub / npm 直达、诊断日志导出与复制、三渠道更新检查、壁纸状态与刷新、恢复默认 |
 
 - 左侧边栏的“主题引擎”走 DSH 原生的 `sidebar.panellist` → `main` 槽机制，点它切换右侧主工作区，不向内联侧边栏塞表单。
@@ -545,6 +554,12 @@ PowerShell 合成脚本（较慢，但总在）
 | GET | `/audio/spectrum` | 启动（如未运行）并返回 128 bins 快照 |
 | GET | `/audio/stream` | SSE 推送频谱帧 |
 | GET | `/audio/stop` | 停止 `lg-audio.exe` |
+| GET | `/island/state?wait=1&since=` | 灵动岛状态快照；`wait=1` 时挂起最多 10 s，有变更立即返回 |
+| GET | `/island/health?trace=1` | 元监控：心跳延迟、待审批 / 提问数、降级原因；`trace=1` 附带最近归约轨迹 |
+| GET | `/island/capabilities` | 原生子能力清单与已加载插件的健康度投影 |
+| GET / POST / DELETE | `/island/config` | 读取 / 合并 / 重置 `~/.dsh/dsh-island-config.json`；写入需 `x-island-token` |
+| POST | `/island/jump` | 请求把某个会话调到前台；写入需 `x-island-token` |
+| POST | `/island/jump/ack` | 呈现端确认已消费跳转请求 |
 
 > [!CAUTION]
 > 壁纸接口监听本机地址，但**没有额外鉴权**。同一台机器上能访问该端口的人也能取到壁纸、文件浏览结果或音频频谱。只在可信环境启用；不要把 DSH 的 webServer 暴露到局域网。
@@ -568,7 +583,10 @@ settings
 ├─ wp                     // fit / panX / panY / flipX / flipY / rate / volume / muted
 ├─ wpPresets              // 最多 24 条
 ├─ wpProps                // 每个网页壁纸自己的属性
-└─ audio                  // enabled / list / rate / volume / reactive
+├─ audio                  // enabled / list / rate / volume / reactive
+├─ island                 // 灵动岛总开关
+├─ islandMaterial         // mode(auto|liquid|frost) / opacity / blur / saturation / brightness / highlight / grain
+└─ islandFocus            // enabled / idleMinutes / autoRepeatMinutes / strict
 ```
 
 - 顶层字段始终是“当前模块 + 当前颜色模式”的渲染真相；切换模块或模式时先把顶层回写旧桶，再把目标桶装载回顶层。
@@ -581,11 +599,14 @@ settings
 - 被遮挡的 UWP / DRM / 最小化窗口可能是空表面：跳过不贴黑，但 `apps` 里仍会列出。
 - 无边框捕获要 Windows 11 / 10 20348+；更老系统上系统黄框会回来，背景照常刷新。
 - 窗口最小化时 Chromium 会停渲染循环，这是浏览器行为，也顺带省电。
-- 场景壁纸（`scene.pkg`）没有可读帧，插件不切换、不预览，只给提示；网页壁纸由本地沙箱 iframe 渲染，不经过 WE 本体。
-- 倍速 / 音量只作用于 `<video>` 类壁纸与动态图；场景壁纸的播放参数得进 WE 调。
+- 场景壁纸由内置 WebWallGL 精简引擎直接解码渲染，不依赖 WE 本体；模型/骨骼、完整 SceneScript 语义、相机路径/透视投影、Bloom/HDR 与部分私有效果不支持。不支持的图层会跳过并在界面提示，只有加载失败才回退到实时桌面。网页壁纸仍由本地沙箱 iframe 渲染。
+- 场景脚本默认开启但只应在信任的场景里使用：它在页面 realm 里执行，不是安全边界。可在场景详情里关闭。
+- 倍速 / 音量只作用于 `<video>` 类壁纸与动态图；场景没有音频播放通道，只消费宿主 128 段回环频谱驱动着色器。
 - 非 Windows 平台没有遮挡合成，只能同步静态壁纸文件；官方包在 `package.json` 里标记为 `win32`。
 - elysia395 分支目前是占位：检测到就出现，接管与迁移还在做。
-- 灵动岛目前只有总开关，参数与动画仍在施工中。
+- 灵动岛目前是 **Web 呈现端**：macOS 菜单栏、Windows 置顶浮层与手机端仍可复用同一套宿主状态接口，但尚未提供原生命令。
+- 审批与提问的裁决沿 DSH 主窗口的挂起对象回写，灵动岛不会注册第二个 waterfall；主窗口与灵动岛始终看到同一份待处理状态。
+- 系统探针只稳定提供 CPU、内存、负载与进程占用；GPU 使用率与温度需要平台专用接口，当前显示为不可用。费用估算默认关闭，只有配置了 `pricing` 才输出金额。
 - WebGPU 后端尚未接入 `flow = 0` 的按需挂起；对省电敏感的机器建议使用 WebGL。
 - 合成结果只在画面变化时更新；桌面完全静止时引擎不编码，客户端仍会低频比对 `digest`。
 - 面板内部若有硬编码的不透明色，仍可能挡住背景；这需要 DSH 把该处改成主题 token。
@@ -719,7 +740,7 @@ Windows runner 上执行：
 
 ## 生态与许可
 
-- **Wallpaper Engine**（Steam AppID `431960`）：库扫描、项目类型判断、属性语义都照它来；视频流式读取，网页本地沙箱渲染，场景明确不支持。
+- **Wallpaper Engine**（Steam AppID `431960`）：库扫描、项目类型判断、属性语义都照它来；视频流式读取，网页本地沙箱渲染，场景由内置 WebWallGL 精简引擎渲染。
 - **[elysia395/dsh-wallpaper-engine](https://github.com/elysia395/dsh-wallpaper-engine)**：第三种背景模块的兼容目标。装了两个可以共存，但同一时间只有一个在供背景。
 - **DeepSeek Harness**：宿主插件机制、`webServer`、`theme.overrideTokens()`、`sidebar.panellist` / `main` 槽、locale 服务。
 

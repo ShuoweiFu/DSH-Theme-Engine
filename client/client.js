@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.05.212803";
+		const CLIENT_BUILD = "v.26.12.13.103545";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -44,6 +44,13 @@
 			source: "desktop",
 			wePath: "",
 			weId: "",
+			// Scene wallpapers can be rendered live by the bundled WebWallGL
+			// engine instead of asking native Wallpaper Engine to draw them.
+			weEngine: false,
+			// SceneScript runs in the page realm: it is a compatibility feature,
+			// not a security boundary. Off means scenes render but their scripts
+			// are never instantiated.
+			weScripts: true,
 			filePath: "",
 			// Web wallpapers: the host mirrors one workshop folder at a time, so the
 			// folder is the thing we store; the URL is rebuilt every session.
@@ -55,11 +62,32 @@
 			autoInvert: true,
 			audio: { enabled: false, list: [], rate: 1, volume: 0.6, reactive: true },
 			renderMode: "webgl",
+			// Post-process resolution/AA. `off` keeps the legacy direct path.
+			upscale: "off",
+			upscaleScale: 0.65,
+			msaa: 1,
 			behind: true,
 			ink: "auto",
 			preset: "auto",
 			module: "glass",
 			island: false,
+			islandFocus: { enabled: true, idleMinutes: 15, autoRepeatMinutes: 2, strict: false },
+			// City for the island clock strip. IP geolocation lands on the network
+			// egress (Jiaxing) instead of the user's city, so this starts on the
+			// user's actual city and can be changed in the island settings.
+			islandWeatherCity: "杭州",
+			// Island-only optical material. It deliberately does not read the
+			// background module's blur/veil/tint: the island may run with any
+			// wallpaper module (or none), and its glass is tuned on its own.
+			islandMaterial: {
+				mode: "auto",
+				opacity: 0.66,
+				blur: 30,
+				saturation: 1.34,
+				brightness: 1.02,
+				highlight: 0.5,
+				grain: 0.18
+			},
 			weGlass: true,
 			// Wallpaper property sheet: per-wallpaper playback and framing, the same
 			// knobs Wallpaper Engine exposes in its own properties panel.
@@ -167,6 +195,3236 @@
 			HW.tier = classifyGpu(`${HW.vendor} ${HW.renderer}`);
 			return HW;
 		}
+		const de = {
+			section: "Theme Engine",
+			title: "Theme Engine",
+			look: "Darstellung",
+			renderGroup: "Rendering & Status",
+			intro: "Ein Plugin, drei Hintergrundmodule: eingebautes Liquid Glass, Wallpaper Engine und elysia395-Kompatibilität. Es läuft immer nur eines; Dynamic Island ist unabhängig.",
+			enable: "Theme Engine aktivieren",
+			weTabInstalled: "Installiert",
+			weTabDiscover: "Entdecken",
+			weTabWorkshop: "Workshop",
+			weTabDisabled: "In dieser Version werden nur installierte Wallpaper angezeigt",
+			weFilterResults: "Gefiltert",
+			weProps: "Eigenschaften",
+			wePropColor: "Farbschema",
+			wePropColorAuto: "Wallpaper folgen",
+			wePropVolume: "Lautstärke",
+			wePropSpeed: "Wiedergabetempo",
+			wePropAlign: "Ausrichtung",
+			wePropOffset: "Position",
+			wePropFlip: "Spiegeln",
+			wePropFilter: "Bildfilter",
+			wePropColorOptions: "Farboptionen anzeigen",
+			wePresets: "Deine Presets",
+			wePresetLoad: "Laden",
+			wePresetSave: "Speichern",
+			wePresetSaved: "Preset lokal gespeichert.",
+			wePresetLoaded: "Lokales Preset geladen.",
+			weApplyAll: "Auf alle Wallpaper anwenden",
+			weShare: "JSON teilen",
+			weShareDone: "JSON zum Teilen erstellt (UI-Demo).",
+			weSelectHint: "Wähle links ein Wallpaper, rechts erscheinen seine Eigenschaften.",
+			wePlaylist: "Wiedergabeliste",
+			wePlaylistHint: "Die Wiedergabeliste verwaltet Wallpaper Engine.",
+			weRead: "Lesen",
+			weReadHint: "Das Lesen übernimmt Wallpaper Engine.",
+			weSave: "Speichern",
+			weConfig: "Konfiguration",
+			weConfigHint: "Weitere Einstellungen in Wallpaper Engine öffnen.",
+			weAdd: "Wallpaper hinzufügen",
+			weEditor: "Wallpaper-Editor öffnen",
+			weConfirm: "Bestätigen",
+			weCancel: "Abbrechen",
+			weAlignCover: "Ausfüllen",
+			weAlignContain: "Einpassen",
+			weAlignStretch: "Strecken",
+			weAlignCenter: "Zentrieren",
+			weFilterNone: "Keiner",
+			weFilterMono: "Schwarzweiß",
+			weFilterWarm: "Warm",
+			moduleTitle: "Hintergrundmodul",
+			moduleHint: "Liquid Glass, Wallpaper Engine und elysia395-Kompatibilität schließen sich aus: nur eines aktiv. Dynamic Island ist unabhängig und läuft mit jedem Modul.",
+			moduleGlass: "Liquid-Glass-Hintergrund",
+			moduleGlassHint: "Eingebauter Renderer: Live-Desktop-Aufnahme + 13-Tap-Gauß-Glas",
+			moduleWallpaper: "Wallpaper Engine",
+			moduleWallpaperHint: "Liest die Wallpaper-Engine-Bibliothek und spielt sie live ab",
+			moduleElysia: "elysia395-Engine-Kompatibilität",
+			moduleElysiaHint: "Bettet sein eigenes Einstellungsfenster ein; Änderungen hier sind Änderungen dort.",
+			elysiaPanelLoading: "elysia395-Einstellungen werden geladen…",
+			elysiaPanelMissing: "Kein von elysia395 registriertes Einstellungsfenster gefunden. Prüfe, ob das Plugin aktiv ist, und aktualisiere dann.",
+			elysiaPanelError: "Panel konnte nicht gelesen werden: ",
+			elysiaProfile: "Profil:",
+			elysiaRestart: "Das Plugin ist installiert; seine Wallpaper-Ebene lädt erst nach einem DSH-Neustart. Sind beide an, zeichnet jedes seine eigene Ebene.",
+			elysiaMissing: "Kein Wallpaper-Engine-Plugin in den Profil-Abhängigkeiten oder in node_modules gefunden.",
+			elysiaSettings: "Einstellungen",
+			elysiaReadonly: "Hier werden nur die aktuellen elysia395-Einstellungen angezeigt, nichts wird zurückgeschrieben. Ändern im eigenen Einstellungsfenster.",
+			elysiaConfig: "Konfigurationsdatei",
+			elysiaWallpaper: "Aktuelles Wallpaper",
+			elysiaItems: "Optionen",
+			elysiaUpdated: "Zuletzt geändert",
+			elysiaRefresh: "Aktualisieren",
+			elysiaOn: "An",
+			elysiaOff: "Aus",
+			elysiaNoConfig: "Das Plugin ist installiert, hat aber noch keine lesbare Konfigurationsdatei; sie erscheint, sobald es einmal Einstellungen gespeichert hat.",
+			elysiaReadError: "Konfigurationsdatei konnte nicht gelesen werden: ",
+			elysiaLegacy: "Dies ist das alte Konfigurationsformat; die Werte werden in der aktuellen Struktur angezeigt.",
+			elysiaGroupLook: "Bild",
+			elysiaGroupPlayback: "Wiedergabe",
+			elysiaGroupGlass: "Glas & Theme",
+			elysiaGroupLibrary: "Bibliothek",
+			elysiaGroupOther: "Sonstiges",
+			moduleIsland: "Dynamic Island",
+			moduleIslandHint: "Unabhängiges Modul, läuft neben jedem anderen Modul",
+			wallpaperGlassHint: "Unschärfe, Sättigung, Tönung, Froststärke, Abdunkeln und Flow gehören zur Glasebene. Wallpaper Engine und Liquid Glass teilen dieselbe Ebene und werden unter „Liquid-Glass-Hintergrund“ eingestellt.",
+			wallpaperGlassJump: "Glas-Optik anpassen",
+			appearanceSharedHint: "Die Optik wird pro Modul gespeichert: hier wird nur die Kopie des aktuellen Moduls geändert, ein Modulwechsel übernimmt nichts vom anderen.",
+			moduleWeGlass: "Liquid Glass aktivieren",
+			moduleWeGlassHint: "Aus: Das Wallpaper wird ohne Liquid-Glass-Ebene im Original gezeigt.",
+			moduleIslandNote: "Die Island ist eine Projektionsebene über dem Harness; der Host liefert Status und Approval-Bridge, diese Ebene stellt nur dar und reagiert.",
+			islandTitle: "Dynamic Island",
+			islandIdle: "Bereit",
+			islandIdleHint: "Alle Sitzungen inaktiv",
+			islandRunning: "Läuft",
+			islandAwaiting: "Ausstehend",
+			islandCurrent: "Aktuell",
+			islandUnread: "Ungelesen",
+			islandSubagents: "Subagenten",
+			islandSessions: "Sitzungen",
+			islandRuntime: "Laufzeit",
+			islandCards: "Kartenlayout",
+			islandCardsAll: "Alle",
+			islandCardsScroll: "Scrollen",
+			islandCardsGroup: "Gruppiert",
+			islandDeckUsed: "Verbraucht",
+			islandDeckLeft: "Übrig",
+			islandDeckInput: "Eingabe",
+			islandDeckOutput: "Ausgabe",
+			islandDeckCacheMiss: "Cache-Fehler",
+			islandDeckPrev: "Vorheriger Schritt",
+			islandDeckNow: "Dieser Schritt",
+			islandDeckNoApproval: "Keine Freigabe in dieser Runde",
+			islandDeckScroll: "Scrollen zum Wechseln",
+			islandPeak: "Spitzenzeit",
+			islandOffPeak: "Nebenzeit",
+			islandApiBalance: "API-Guthaben",
+			islandApiBalanceHint: "Keine Guthabenquelle konfiguriert; zeigt —",
+			islandDiffTitle: "Änderungsdetails",
+			islandDiffAdded: "Hinzugefügt",
+			islandDiffRemoved: "Entfernt",
+			islandDiffEmpty: "Keine Änderungen sichtbar",
+			islandDeckTotal: "Gesamt",
+			islandCalendar: "Kalender",
+			islandCalendarToday: "Heute",
+			islandWeather: "Wetter",
+			islandWeatherForecast: "7-Tage-Vorhersage",
+			islandWeatherLoading: "Wetter wird geladen…",
+			islandWeatherEmpty: "Keine Wetterdaten",
+			islandFeels: "Gefühlt",
+			islandHumidity: "Luftfeuchte",
+			islandWind: "Wind",
+			islandWeatherCalendar: "Wetter und Kalender",
+			islandWeatherCity: "Stadt",
+			islandWeatherCityHint: "Stadt für das Wetter; leer lassen für Netzwerkstandort",
+
+			islandToolRead: "Lesen",
+			islandToolEdit: "Bearbeiten",
+			islandToolWrite: "Schreiben",
+			islandToolRun: "Ausführen",
+			islandToolSearch: "Suchen",
+			islandToolBrowse: "Browsen",
+			islandToolDelegate: "Delegieren",
+			islandToolOther: "Aktion",
+			islandTurn: "Runde",
+			islandStatusIdle: "Inaktiv",
+			islandStatusThinking: "Denkt nach",
+			islandStatusToolRunning: "Tool läuft",
+			islandStatusApproval: "Wartet auf Freigabe",
+			islandStatusInput: "Wartet auf Antwort",
+			islandStatusCompleted: "Abgeschlossen",
+			islandStatusFailed: "Fehlgeschlagen",
+			islandStatusCancelled: "Abgebrochen",
+			islandApprovalTitle: "Freigabe nötig",
+			islandApprovalOperation: "Vorgang",
+			islandApprovalNoDetail: "Das Hauptfenster hat keine Argumentdetails geliefert; lies den Grund oben.",
+			islandApprovalTruncated: "Inhalt gekürzt",
+			islandApprovalCommand: "Befehl",
+			islandApprovalPath: "Datei",
+			islandApprovalUrl: "URL",
+			islandApprovalQuery: "Suche",
+			islandApprovalCode: "Code",
+			islandApprovalArguments: "Argumente",
+			islandOpenSession: "Sitzung öffnen",
+			islandApprove: "Einmal erlauben",
+			islandReject: "Ablehnen",
+			islandQuestionTitle: "Deine Antwort wird benötigt",
+			islandSubmitAnswer: "Antwort senden",
+			islandNoAnswer: "Option wählen oder Antwort eingeben",
+			islandCustomAnswer: "Eigene Antwort…",
+			islandAwaitingMain: "Bitte im Hauptfenster erledigen",
+			islandActionAbove: "Offene Aktionen stehen oben",
+			islandUsage: "Nutzung",
+			islandToday: "Heute",
+			island7d: "7 Tage",
+			island30d: "30 Tage",
+			islandCacheHit: "Cache-Treffer",
+			islandTools: "Tools",
+			islandCost: "Geschätzte Kosten",
+			islandCostUnknown: "Keine Preistabelle",
+			islandContext: "Kontext",
+			islandUsageNote: "Kosten erscheinen erst mit Preistabelle; Token stammen aus den Nutzungsdaten des Hosts und werden nach lokalem Tag getrennt.",
+			islandSystem: "Systemressourcen",
+			islandDisabled: "Deaktiviert",
+			islandUnavailable: "Nicht verfügbar",
+			islandCPU: "CPU",
+			islandMemory: "RAM",
+			islandProcess: "Prozess",
+			islandGPU: "GPU",
+			islandTemp: "Temp.",
+			islandCapabilities: "Fähigkeiten & Plugins",
+			islandRefresh: "Aktualisieren",
+			islandNative: "Native Sub-Plugins",
+			islandPlugins: "Geladene Plugins",
+			islandNoPlugins: "Keine Plugin-Liste verfügbar",
+			islandCapNote: "Andere Projektionen sollten ihre Einträge daraus bauen und nie Plugin-UI hardcodieren.",
+			islandFocus: "Fokus-Timer",
+			islandFocusHint: "Zählt nur passive Zeit, solange das Fenster sichtbar und fokussiert ist; Tippen und Generieren pausieren nicht.",
+			islandFocusEnabled: "Fokus-Erinnerung aktivieren",
+			islandFocusEnabledHint: "Erinnert dich ans Verlassen des Bildschirms, wenn die Schwelle erreicht ist; der Rest der Island bleibt auch ausgeschaltet nutzbar.",
+			islandFocusIdle: "Passive Schwelle",
+			islandFocusIdleHint: "Nach welcher durchgehenden Verweildauer erinnert wird.",
+			islandFocusRepeat: "Automatisch wiederholen",
+			islandFocusRepeatHint: "Startet nach einer unbehandelten Erinnerung automatisch eine neue Runde; 0 deaktiviert das.",
+			islandFocusRepeatOff: "Aus",
+			islandFocusStrict: "Strenger Modus",
+			islandFocusStrictHint: "Bei Erreichen wird der Bildschirm abgedeckt; nur „Runde überspringen“ und „Strengen Modus beenden“ stehen zur Wahl.",
+			islandFocusMinutes: "{n} Min.",
+			islandFocusReminder: "Zeit für eine Pause",
+			islandFocusReminderBody: "Du bist seit {n} Minuten passiv in diesem Sitzungsfenster.",
+			islandFocusContinue: "Runde fortsetzen",
+			islandFocusSkip: "Überspringen",
+			islandFocusSkipWarn: "Diese Zeit zählt trotzdem als verbraucht. Trotzdem überspringen?",
+			islandFocusConfirmSkip: "Überspringen bestätigen",
+			islandFocusCancel: "Abbrechen",
+			islandFocusRestart: "Timer neu starten",
+			islandFocusRemaining: "Verbleibend",
+			islandFocusRounds: "Erinnerungen",
+			islandFocusStrictOn: "Strenger Modus ist an",
+			islandFocusStrictTitle: "Zeit, vom Bildschirm wegzugehen",
+			islandFocusStrictBody: "Du bist seit {n} Minuten durchgehend passiv hier. Komm zurück, wenn die offenen Sitzungen erledigt sind.",
+			islandFocusSkipStrict: "Runde überspringen (5 Min. neu)",
+			islandFocusExitStrict: "Strengen Modus beenden",
+			islandFocusStrictFoot: "Im strengen Modus gibt es keine automatische Wiederholung; nur Überspringen oder Beenden.",
+			islandMaterial: "Material der Dynamic Island",
+			islandMaterialHint: "Die Dynamic Island hat eigene Glaseinstellungen unabhängig vom Hintergrundmodul: Flüssig nutzt das Liquid-Glass-Wallpaper, Frost ist die eingebaute Mattglasscheibe. Ein Wallpaper-Wechsel überschreibt diese Werte nicht.",
+			islandMaterialMode: "Materialmodus",
+			islandMaterialModeHint: "Automatisch folgt dem aktiven Hintergrundmodul; Flüssig oder Frost lassen sich auch fest einstellen.",
+			islandMaterialAuto: "Automatisch (Hintergrund folgen)",
+			islandMaterialLiquid: "Flüssiges Glas",
+			islandMaterialFrost: "Eingebauter Frost",
+			islandMaterialOpacity: "Glasdichte",
+			islandMaterialBlur: "Hintergrundunschärfe",
+			islandMaterialSaturation: "Hintergrundsättigung",
+			islandMaterialBrightness: "Hintergrundhelligkeit",
+			islandMaterialHighlight: "Glanzstärke",
+			islandMaterialGrain: "Frostkörnung",
+			islandHost: "Host",
+			islandConfigNote: "Konfiguration: ~/.dsh/dsh-island-config.json",
+			islandOffline: "Verbindung getrennt",
+			islandConnecting: "Verbinden…",
+			islandCollapse: "Einklappen",
+			islandNoSessions: "Keine aktive Sitzung",
+			islandCompleted: "Abgeschlossen",
+			modulePlugin: "Plugin-Verwaltung",
+			modulePluginHint: "Version, Updates und Laufzeitstatus dieses Plugins.",
+			pluginHint: "Modulwahl, Update-Prüfung und Wallpaper-Status sind hier gebündelt.",
+			moduleLocked: "Installiere die elysia395-Wallpaper-Engine, dann erscheint hier die Kompatibilitätsoption.",
+			wallpaper: "Desktop-Wallpaper synchronisieren",
+			wallpaperHint: "Erfasst den aktuellen Desktop (inkl. Wallpaper-Engine-Wallpaper); liegt eine andere App hinter diesem Fenster, wird ihr verdeckter Teil mit einbezogen.",
+			blur: "Hintergrund-Unschärfe",
+			saturation: "Hintergrund-Sättigung",
+			tint: "Glas-Tönung",
+			veil: "Froststärke",
+			veilHint: "Niedriger wirkt klarer (fast nacktes Glas), höher stärker gefrostet; bei zu wenig Textkontrast auf hellem Wallpaper etwas erhöhen.",
+			dim: "Wallpaper abdunkeln",
+			flow: "Flow-Effekt",
+			flowHint: "Stärke von Brechung, Dispersion und wandernden Glanzlichtern.",
+			sourceLabel: "Hintergrundquelle",
+			sourceHint: "„Echter Desktop“ bildet den Desktop 1:1 in Bildschirmkoordinaten ab (inkl. Symbole); „Nur Wallpaper“ nimmt das Wallpaper ohne Symbole.",
+			sourceDesktop: "Echter Desktop (mit Symbolen)",
+			sourceWallpaper: "Nur Wallpaper (ohne Symbole)",
+			refreshNow: "Jetzt aktualisieren",
+			reset: "Zurücksetzen",
+			status: "Wallpaper-Status",
+			ready: "Synchronisiert",
+			missing: "Kein Wallpaper gefunden",
+			error: "Lesen fehlgeschlagen",
+			off: "Deaktiviert",
+			unknown: "—",
+			version: "Version",
+			moveHint: "Bewege den Zeiger über das Fenster, um die Glanzlichter im Glas zu sehen.",
+			perf: "Leistungsschutz",
+			fps: "Max. FPS",
+			fpsHint: "Auf iGPUs sind 30 die sichere Wahl; „Unbegrenzt“ nur auf Desktop-dGPUs.",
+			autoScale: "Dynamische Auflösung",
+			renderMode: "Renderer",
+			renderModeHint: "WebGL ist am kompatibelsten; WebGPU braucht GPU-/Browser-Support. Beide machen die Gauß-Unschärfe im Shader.",
+			upscaler: "Resolution upscaler",
+			upscalerHint: "Render at a lower internal resolution, then upscale spatially or temporally. FSR1 uses 12-tap EASU + RCAS; 65% is the safe 4K choice. Exclusive with SSAA.",
+			upscaleOff: "Off (native)",
+			upscaleBilinear: "Bilinear",
+			upscaleBicubic: "Bicubic",
+			upscaleLanczos: "Lanczos",
+			upscaleFsr1: "FSR1 (EASU 12-tap + RCAS)",
+			upscaleTaau: "TAA-style (temporal)",
+			upscaleChecker: "Checkerboard blend",
+			upscaleNeural: "Neural-style sharpen",
+			upscaleScale: "Internal resolution",
+			upscaleScaleHint: "50% is cheapest, 100% is sharpest; active only with an upscaler.",
+			msaa: "Anti-aliasing (SSAA)",
+			msaaHint: "WebGL1 has no hardware MSAA; this uses SSAA: render at 2x2/4x4, then box-resolve. Exclusive with upscaling; 4x4 is capped by the 16MP budget.",
+			msaaOff: "Off",
+			msaa2: "2x2 SSAA",
+			msaa4: "4x4 SSAA (16MP cap)",
+			msaa4Warn: "Under the 16MP budget, 1080p 4x4 resolves at about 2.8x (2x2 branch); 4K at about 1.4x (single tap). iGPUs may still stall.",
+			upscaleGroup: "Upscaling & anti-aliasing",
+			upscaleGroupHint: "A built-in post pipeline: render low, upscale spatially or temporally. FSR1 (12-tap EASU + RCAS), TAA-style, checkerboard blending and an edge-sharpen fallback. Upscaling and SSAA are mutually exclusive.",
+			upscaleBadge: "Theme pipeline",
+			upscaleSceneNative: "This is a WE scene wallpaper: the scene is already rasterized on its own stage, capped at a 1600×900 pixel budget. Theme composition stays at native output and adds no second upscale or SSAA pass; the controls above apply again for image or video wallpapers.",
+
+
+			renderWebgl: "WebGL (empfohlen)",
+			renderWebgpu: "WebGPU (experimentell)",
+			webgpuUnavailable: "WebGPU ist hier nicht verfügbar; automatisch zurück auf WebGL gewechselt.",
+			autoScaleHint: "Senkt bei hohen Frame-Zeiten die Shader-Auflösung und stellt sie wieder her, sobald es flüssig läuft.",
+			unlimited: "Unbegrenzt",
+			staticMode: "Grafikfehler: statischer halbtransparenter Fallback aktiv. Nach dem Abkühlen „Erneut versuchen“ drücken, um Liquid Glass zurückzuholen.",
+			autoDisabled: "Zwei GPU-Fehler in Folge: Liquid Glass wurde automatisch deaktiviert. Erst nach dem Abkühlen wieder manuell einschalten.",
+			retry: "Erneut versuchen",
+			noticeClose: "Verstanden",
+			renderer: "Render-Modus",
+			running: "In Bewegung",
+			idleState: "Bei Bedarf",
+			pausedState: "Pausiert",
+			frozen: "Eingefroren (statisch)",
+			scale: "Renderauflösung",
+			frames: "Frames gesamt",
+			hardware: "GPU",
+			hardwareHint: "Wird beim Start unbemerkt gelesen (WEBGL_debug_renderer_info), nur um das Leistungsprofil zu wählen; verlässt niemals das Gerät.",
+			preset: "Intelligentes Profil",
+			presetHint: "Wählt anhand der GPU ein Leistungsprofil; Umschalten ändert nur FPS, Renderer und Auflösungsgrenze, nicht Wallpaper oder Optik.",
+			presetAuto: "Auto (folgt GPU)",
+			presetIgpu: "iGPU (sicher)",
+			presetBalanced: "dGPU (ausgewogen)",
+			presetBeast: "High-End (entfesselt)",
+			tier_igpu: "iGPU",
+			tier_balanced: "Einstiegs-GPU",
+			tier_beast: "High-End-GPU",
+			tier_unknown: "Unbekannte GPU",
+			igpuNotice: "iGPU erkannt. Leistungsschutz aktiviert: 30 FPS, dynamische Auflösung.",
+			balancedNotice: "Dedizierte GPU erkannt. Ausgewogener Modus aktiv: 60 FPS mit dynamischer Auflösung.",
+			beastNotice: "High-End-GPU erkannt. Entfesselter Modus aktiv: WebGPU mit hoher FPS-Grenze.",
+			presetClamped: "Dieses Profil überschreitet den sicheren Bereich deiner GPU und wurde auf die Schutz-Konfiguration zurückgesetzt.",
+			fpsWarn: "Über 40 FPS wird eine iGPU nur heißer, nicht flüssiger.",
+			behind: "Verdeckte Fenster einbeziehen",
+			behindHint: "An: Apps hinter dem Fenster werden mit in den Hintergrund aufgenommen und scheinen durchs Glas (+0,3–0,8 s pro Aufnahme); aus: nur der Desktop.",
+			ink: "Textfarbe",
+			inkHint: "Wählt Schwarz oder Weiß anhand der Hintergrundhelligkeit; eine manuelle Wahl bleibt respektiert und wird nie überschrieben.",
+			inkHintWeb: "Aus der Wallpaper-Vorschau entnommen (Seitenpixel sind nicht lesbar)",
+			inkAuto: "Auto (nach Hintergrundhelligkeit)",
+			inkDark: "Dunkler Text",
+			inkLight: "Heller Text",
+			updateGroup: "Updates & Downloads",
+			updateHint: "Fragt npm, GitHub und git nach der neuesten Version; „Download“ öffnet die jeweilige Seite.",
+			checkUpdate: "Nach Updates suchen",
+			diagGroup: "Diagnoseprotokoll",
+			diagHint: "Beim Test auf einem anderen Rechner: einmal exportieren, eine Logdatei mit Versionen, Hardware, Wallpaper-Status und Seiten-Snapshot erzeugen und zurückschicken.",
+			exportLog: "Protokoll exportieren",
+			exporting: "Wird exportiert…",
+			copyLog: "Protokoll kopieren",
+			logSaved: "Gespeichert unter",
+			logCopied: "In die Zwischenablage kopiert.",
+			logHostOnly: "Der Seiten-Snapshot konnte nicht mitgesendet werden; das Protokoll enthält nur die Host-Hälfte.",
+			logHostMissing: "Die Export-Route ist noch nicht geladen (Desktop-App neu starten), daher wurde stattdessen der Seiten-Snapshot heruntergeladen:",
+			checking: "Wird geprüft…",
+			updateCurrent: "Aktuelle Version",
+			updateUpToDate: "Aktuell",
+			updateAvailable: "Update verfügbar",
+			updateFailed: "Prüfung fehlgeschlagen",
+			updateNotPublished: "Noch nicht veröffentlicht",
+			updateTimeout: "Netzwerk-Timeout",
+			updateUnreachable: "Nicht erreichbar",
+			download: "Herunterladen",
+			updateInstallHint: "Auf anderem Rechner installieren: Plugin-Manager → Installieren → dsh-theme-engine.",
+			sourceWe: "Wallpaper-Engine-Projekt",
+			sourceFile: "Lokale Datei",
+			wePick: "Wallpaper",
+			weGroup: "Wallpaper-Zentrale (Wallpaper Engine)",
+			weHint: "Liest die lokale Steam-/Wallpaper-Engine-Bibliothek: Videowallpaper können direkt als Glashintergrund dienen; Szenen- und Web-Wallpaper werden von WE abgespielt und kommen über die Live-Desktop-Aufnahme ins Glas.",
+			weNoEngine: "Wallpaper Engine ist nicht installiert: Eigenschaften und lokale Dateien unten funktionieren trotzdem, die Bibliothek erscheint nicht.",
+			weHintAlign: "Ausrichtung, Position, Spiegeln und Wiedergabetempo betreffen nur die Glasebene; die Einstellungen von Wallpaper Engine bleiben unberührt.",
+			weAlignPixel: "Pixel (1:1)",
+			wePropMute: "Stumm",
+			wePropMuteHint: "Wallpaper starten stumm; Lautstärke erhöhen und Stumm ausschalten, um sie zu hören.",
+			wePropAudio: "Systemaudio",
+			wePropAudioHint: "Audioreaktive Wallpaper brauchen den System-Mix. Aktivieren sendet 128 Spektralbänder in die Seite; wird die Aufnahme abgelehnt, nutzt die Seite ihren eingebauten Sweep.",
+			weAudioStart: "Aktivieren",
+			weAudioStop: "Stoppen",
+			weAudioLive: "Verbunden",
+			weAudioDenied: "Abgelehnt",
+			weAudioAsking: "Anfrage läuft",
+			weAudioIdle: "Inaktiv",
+			weAudioStale: "DSH neu starten",
+			wePropReset: "Eigenschaften zurücksetzen",
+			weOwnProps: "Wallpaper-Parameter",
+			weOwnHint: "Diese Steuerelemente stammen aus der project.json des Wallpapers und entsprechen dem „Eigenschaften“-Panel von Wallpaper Engine; Änderungen werden live übertragen.",
+			weOwnScheme: "Farbschema",
+			wePanelShow: "Eigenes Einstellungsfenster des Wallpapers anzeigen",
+			wePanelShowHint: "Standardmäßig eingeklappt. Die Schublade des Wallpapers liegt über dem Chat; nur öffnen, wenn du seine Parameter brauchst.",
+			wePresetName: "Preset-Name",
+			wePresetDelete: "Löschen",
+			wePresetEmpty: "Noch keine Presets: Eigenschaften einstellen, benennen und speichern.",
+			weShareHint: "Hier liegt das Preset-JSON: zum Weitergeben kopieren oder fremdes JSON einfügen und importieren.",
+			weImport: "Importieren",
+			weJsonBad: "Dieses JSON ließ sich nicht lesen; prüfen und erneut versuchen.",
+			weStorePage: "Wallpaper Engine (Steam-Shop)",
+			weMissing: "Wallpaper Engine nicht gefunden",
+			weRunning: "Wallpaper Engine läuft",
+			weNotRunning: "Wallpaper Engine läuft nicht",
+			weCurrent: "Aktuell:",
+			weRefresh: "Bibliothek aktualisieren",
+			weLoading: "Wird gelesen…",
+			weStore: "Watt-Beschleuniger (Microsoft Store)",
+			weSearch: "Wallpaper suchen…",
+			weFilter_all: "Alle",
+			weFilter_video: "Video",
+			weFilter_scene: "Szene",
+			weFilter_web: "Web",
+			weType_video: "Video",
+			weType_scene: "Szene",
+			weType_web: "Web",
+			weType_other: "Sonstiges",
+			weType_app: "App",
+			weGold: "Wallpaper-Engine-Gold-Badge",
+			weEmpty: "Kein Wallpaper passt zum aktuellen Filter.",
+			weApplied: "Als Glas-Hintergrund übernommen.",
+			weApply: "Als Glas-Hintergrund nutzen",
+			weInUse: "In Verwendung",
+			weScenePlay: "Mit WebWallGL abspielen",
+			weSwitching: "Wird gewechselt…",
+			weSwitched: "Wallpaper Engine hat gewechselt; das Glas folgt dem Live-Desktop.",
+			weSwitchFailed: "Wechsel fehlgeschlagen: ",
+			weOpenInWe: "In WE wechseln",
+			weScenePlayHint: "Szenen spielt Wallpaper Engine; hier wird WE zum Wechseln angewiesen, das Glas folgt dem Live-Desktop statt eines Standbilds.",
+			weSceneEngineHint: "Wird live von der integrierten WebWallGL-Engine gerendert (Teilmenge: Bilder, Text, Partikel, gängige Shader und Effekte; Modelle, Puppets und vollständige SceneScript-Semantik werden nicht unterstützt).",
+			wePreviewOnly: "Szenen- und Web-Wallpaper haben kein lesbares Bild; hier erscheint die Vorschau – am Desktop wird nichts geändert.",
+			wePreviewNone: "Dieser Eintrag hat weder Vorschaubild noch direkt lesbare Videodatei.",
+			weSceneUnsupported: "Die Szene konnte von der integrierten Engine nicht geladen werden; statische Vorschau wird angezeigt (kein Rückfall auf Desktop-Aufnahme).",
+			weScenePartial: "Wiedergabe mit der Lite-Engine; einige Ebenen oder Effekte werden nicht unterstützt. Details in der Konsole.",
+			weSceneScripts: "Szenenskripte erlauben",
+			weSceneScriptsHint: "Skripte laufen im Seitenkontext, nicht in einer Sicherheits-Sandbox. Nur für vertrauenswürdige Szenen aktivieren.",
+			weSceneFlag: "WE-SZENE",
+			weWebOpening: "Web-Wallpaper-Sandbox wird vorbereitet…",
+			weWebApplied: "Das Web-Wallpaper läuft in einer Sandbox; der Glaseffekt liegt darüber.",
+			weWebFailed: "Web-Wallpaper ließ sich nicht öffnen: keine nutzbare index.html. Zurückgesetzt.",
+			weGlassGroup: "Glas-Optik",
+			modesGroup: "Darstellungsmodi",
+			modesIndependentHint: "Jeder Modus speichert eigene Werte: Änderungen im hellen Modus wirken nie auf den dunklen.",
+			modeResetColor: "Farbe zurücksetzen",
+			modeSampledColor: "Aktuelle Hauptfarbe",
+			modeResample: "Farbe neu ermitteln",
+			modesHint: "Lässt die Glasfarbe dem Wallpaper folgen oder setzt sie manuell; betrifft nur die Glasflächen, nicht das DSH-Theme.",
+			mode_auto: "Theme folgen",
+			mode_light: "Hell",
+			mode_dark: "Dunkel",
+			mode_custom: "Eigene Farbe",
+			mode_intelligent: "Intelligente Farbwahl",
+			modeHint_auto: "Glas folgt dem hellen/dunklen DSH-Theme (aktuelles Verhalten).",
+			modeHint_light: "Immer helles Glas.",
+			modeHint_dark: "Immer dunkles Glas.",
+			modeHint_custom: "Erzeugt die Glas-Palette aus der Farbe darunter.",
+			modeHint_intelligent: "Erzeugt die Glas-Palette aus der Hauptfarbe des aktuellen Wallpapers.",
+			modeCustomColor: "Glasfarbe",
+			modeAutoInvert: "Immer dunkles Glas",
+			modeAutoInvertHint: "Behält dunkles Glas auch auf hellem Wallpaper: dunkle Flächen, heller Text; der Frost wird nur so weit verstärkt, wie es für lesbaren Text nötig ist, statt weiße Karten zu malen. Aus folgt dem DSH-Theme.",
+			browserRoots: "Laufwerke",
+			browserUp: "Übergeordnet",
+			browserEmpty: "Keine nutzbare Mediendatei hier.",
+			audioGroup: "Klang",
+			audioHint: "Gibt dem Glas eine Stimme: Wallpaper Engine kann eigenes Audio abspielen, oder hier eine lokale Playlist hinzufügen und das Liquid auf den Beat reagieren lassen.",
+			audioEnable: "Lokales Audio abspielen",
+			audioPlaylist: "Wiedergabeliste",
+			audioPlaylistHint: "Unterstützt mp3 / flac / wav / ogg / m4a / aac / opus; der Reihe nach in Schleife.",
+			audioAdd: "Audio hinzufügen",
+			audioEmpty: "Noch keine Audiodatei.",
+			audioRate: "Wiedergabetempo",
+			audioVolume: "Lautstärke",
+			audioReactive: "Audioreaktiv",
+			audioReactiveHint: "Schickt Audioenergie an den Shader, damit die Flüssigkeit im Takt pulsiert (Bass deutlicher).",
+			audioSystem: "Systemaudio",
+			audioSystemHint: "Nimmt auf, was der Rechner abspielt, für den Reaktiv-Effekt (Browser-Freigabe nötig); wird nicht doppelt abgespielt.",
+			audioSystemOn: "Systemaudio aktivieren",
+			audioSystemOff: "Systemaudio deaktivieren",
+			audioTest: "Anhören",
+			audioBlocked: "Der Browser hat Autoplay blockiert; auf „Anhören“ tippen, um zu starten.",
+			audioSystemDenied: "Freigabe für Systemaudio abgebrochen.",
+			audioFailed: "Audio konnte nicht geladen werden.",
+			elysiaLabel_scrim: "Abdunkelung",
+			elysiaLabel_border: "Rahmen",
+			elysiaLabel_blur: "Glas-Unschärfe",
+			elysiaLabel_wallpaperBlur: "Wallpaper-Unschärfe",
+			elysiaLabel_backgroundBrightness: "Helligkeit",
+			elysiaLabel_backgroundContrast: "Kontrast",
+			elysiaLabel_backgroundSaturate: "Sättigung",
+			elysiaLabel_wallpaperOpacity: "Wallpaper-Deckkraft",
+			elysiaLabel_objectFit: "Einpassung",
+			elysiaLabel_flip: "Spiegeln",
+			elysiaLabel_contentRatingFilter: "Altersfreigabe",
+			elysiaLabel_typeFilter: "Typfilter",
+			elysiaLabel_playbackRate: "Wiedergabetempo",
+			elysiaLabel_videoVolume: "Lautstärke",
+			elysiaLabel_videoAudioEnabled: "Video-Ton",
+			elysiaLabel_fpsCap: "FPS-Grenze",
+			elysiaLabel_sceneLive: "Live-Szene",
+			elysiaLabel_sceneLiveFps: "Szenen-FPS",
+			elysiaLabel_liveBootDelay: "Startverzögerung",
+			elysiaLabel_audioSource: "Audioquelle",
+			elysiaLabel_adapterTarget: "Adapter-Ziel",
+			elysiaLabel_mediaIntegration: "Medienintegration",
+			elysiaLabel_mediaLyricsOnline: "Online-Liedtexte",
+			elysiaLabel_pauseOnHidden: "Pause bei versteckt",
+			elysiaLabel_pauseOnBlur: "Pause bei Fokusverlust",
+			elysiaLabel_pauseOnBattery: "Pause im Akkubetrieb",
+			elysiaLabel_glassAlpha: "Glas-Deckkraft",
+			elysiaLabel_glassColor: "Glasfarbe",
+			elysiaLabel_accent: "Akzentfarbe",
+			elysiaLabel_themeFollow: "Theme folgen",
+			elysiaLabel_glassWindow: "Fensterglas",
+			elysiaLabel_edgeCompat: "Kantenkompatibilität",
+			elysiaLabel_sidebarGlass: "Seitenleisten-Glas",
+			elysiaLabel_sidebarBlur: "Seitenleisten-Unschärfe",
+			elysiaLabel_sidebarAlpha: "Seitenleisten-Deckkraft",
+			elysiaLabel_sidebarContentAlpha: "Inhalts-Deckkraft der Seitenleiste",
+			elysiaLabel_leftSidebarGlass: "Glas der linken Leiste",
+			elysiaLabel_sidebarColor: "Seitenleisten-Farbe",
+			elysiaLabel_sidebarContentColor: "Inhaltsfarbe der Seitenleiste",
+			elysiaLabel_caretColor: "Cursorfarbe",
+			elysiaLabel_rotationEnabled: "Automatisch wechseln",
+			elysiaLabel_rotationGroupId: "Wechselgruppe",
+			elysiaLabel_rotationGroups: "Wechselgruppen",
+			elysiaLabel_hiddenIds: "Versteckte Wallpaper",
+			elysiaLabel_userProps: "Benutzereigenschaften",
+			elysiaLabel_pickerLayout: "Auswahl-Layout",
+			elysiaLabel_switchTransition: "Übergang beim Wechsel",
+			elysiaLabel_switchTransitionDir: "Übergangsrichtung",
+			elysiaLabel_switchTransitionSpeed: "Übergangstempo",
+			elysiaLabel_rotationSeeded: "Wechsel-Seed",
+			elysiaLabel_sceneLiveFailures: "Szenen-Fehler",
+			elysiaLabel_fontCustom: "Eigene Schrift",
+			elysiaLabel_ropeShown: "Seil sichtbar",
+			elysiaLabel_ropeForm: "Seilform",
+			elysiaLabel_ropeScale: "Seilgröße",
+			elysiaLabel_noticeSeen: "Hinweis gelesen",
+			crashTitle: "Theme Engine: Oberfläche konnte nicht gerendert werden",
+			crashHint: "Bitte den Fehlertext oben an den Maintainer schicken, ich behebe es anhand des Stacktraces.",
+			weNoWallpaper: "Stelle in den Systemeinstellungen ein Desktop-Wallpaper ein und aktualisiere dann hier.",
+			audioErrNoWebAudio: "Web Audio wird in dieser Umgebung nicht unterstützt.",
+			audioErrSystemUnsupported: "Systemaudio-Aufnahme wird in dieser Umgebung nicht unterstützt.",
+			audioErrNoTrack: "Keine Audiospur erfasst. Bitte „Systemaudio teilen“ auswählen."
+
+		};
+		const es = {
+			section: "Motor de temas",
+			title: "Motor de temas",
+			look: "Aspecto",
+			renderGroup: "Renderizado y estado",
+			intro: "Un solo complemento, tres módulos de fondo: Liquid Glass integrado, Wallpaper Engine y compatibilidad con elysia395. Se excluyen entre sí; la isla dinámica puede activarse por separado.",
+			enable: "Activar el Motor de temas",
+			weTabInstalled: "Instalados",
+			weTabDiscover: "Descubrir",
+			weTabWorkshop: "Taller",
+			weTabDisabled: "Esta versión solo muestra los fondos instalados",
+			weFilterResults: "Resultados filtrados",
+			weProps: "Propiedades",
+			wePropColor: "Color del tema",
+			wePropColorAuto: "Seguir el fondo",
+			wePropVolume: "Volumen",
+			wePropSpeed: "Velocidad de reproducción",
+			wePropAlign: "Alineación",
+			wePropOffset: "Posición",
+			wePropFlip: "Voltear",
+			wePropFilter: "Filtro de imagen",
+			wePropColorOptions: "Mostrar opciones de color",
+			wePresets: "Tus preajustes",
+			wePresetLoad: "Cargar",
+			wePresetSave: "Guardar",
+			wePresetSaved: "Preajuste guardado en este equipo.",
+			wePresetLoaded: "Preajuste local cargado.",
+			weApplyAll: "Aplicar a todos los fondos",
+			weShare: "Compartir JSON",
+			weShareDone: "JSON para compartir generado (demostración de la interfaz).",
+			weSelectHint: "Elige un fondo a la izquierda y verás sus propiedades a la derecha.",
+			wePlaylist: "Lista de reproducción",
+			wePlaylistHint: "La lista de reproducción la gestiona Wallpaper Engine.",
+			weRead: "Leer",
+			weReadHint: "La lectura la gestiona Wallpaper Engine.",
+			weSave: "Guardar",
+			weConfig: "Configuración",
+			weConfigHint: "Para más ajustes, abre Wallpaper Engine.",
+			weAdd: "Añadir fondo",
+			weEditor: "Abrir el editor de fondos",
+			weConfirm: "Confirmar",
+			weCancel: "Cancelar",
+			weAlignCover: "Cubrir",
+			weAlignContain: "Contener",
+			weAlignStretch: "Estirar",
+			weAlignCenter: "Centrar",
+			weFilterNone: "Ninguno",
+			weFilterMono: "Blanco y negro",
+			weFilterWarm: "Cálido",
+			moduleTitle: "Módulos de fondo",
+			moduleHint: "El fondo de cristal líquido, el motor de fondos y la compatibilidad con elysia395 se excluyen: activa solo uno. La isla dinámica es independiente y puede convivir con cualquier módulo.",
+			moduleGlass: "Fondo de cristal líquido",
+			moduleGlassHint: "Renderizado integrado: captura del escritorio en vivo + cristal líquido gaussiano de 13 pasos",
+			moduleWallpaper: "Motor de fondos",
+			moduleWallpaperHint: "Lee la biblioteca de fondos de Wallpaper Engine y la reproduce en vivo",
+			moduleElysia: "Compatibilidad con el motor de fondos elysia395",
+			moduleElysiaHint: "Incrusta su propio panel de ajustes; lo que cambies aquí cambia su configuración.",
+			elysiaPanelLoading: "Leyendo el panel de ajustes de elysia395…",
+			elysiaPanelMissing: "No se encontró ningún panel de ajustes registrado por elysia395. Comprueba que el complemento esté activado y pulsa Actualizar.",
+			elysiaPanelError: "No se pudo leer el panel: ",
+			elysiaProfile: "Perfil: ",
+			elysiaRestart: "El complemento está instalado, pero su capa de fondos solo se carga al reiniciar DSH; si activas ambos, cada uno dibuja su propia capa.",
+			elysiaMissing: "No se encontró el complemento del motor de fondos en las dependencias del perfil ni en node_modules.",
+			elysiaSettings: "Valores de ajustes",
+			elysiaReadonly: "Aquí solo se muestran los ajustes actuales de elysia395, sin escribir nada; para cambiarlos, abre su propio panel de ajustes.",
+			elysiaConfig: "Archivo de configuración",
+			elysiaWallpaper: "Fondo actual",
+			elysiaItems: "Ajustes",
+			elysiaUpdated: "Última modificación",
+			elysiaRefresh: "Actualizar",
+			elysiaOn: "Activado",
+			elysiaOff: "Desactivado",
+			elysiaNoConfig: "El complemento está instalado, pero todavía no hay un archivo de configuración legible; aparecerá aquí cuando guarde los ajustes una vez.",
+			elysiaReadError: "No se pudo leer el archivo de configuración: ",
+			elysiaLegacy: "Este es el formato de configuración antiguo; se muestra con la estructura actual.",
+			elysiaGroupLook: "Imagen",
+			elysiaGroupPlayback: "Reproducción",
+			elysiaGroupGlass: "Cristal y tema",
+			elysiaGroupLibrary: "Biblioteca de fondos",
+			elysiaGroupOther: "Otros",
+			moduleIsland: "Isla dinámica",
+			moduleIslandHint: "Módulo independiente que puede convivir con los demás",
+			wallpaperGlassHint: "El desenfoque del fondo, la saturación, el tinte del cristal, la densidad de la escarcha, el oscurecido y el flujo líquido son parámetros de la capa de cristal; el motor de fondos y el cristal líquido comparten esa capa, así que se ajustan en «Fondo de cristal líquido».",
+			wallpaperGlassJump: "Ir a ajustar el aspecto del cristal",
+			appearanceSharedHint: "Los parámetros de aspecto se guardan por módulo: aquí ajustas el del módulo actual (cristal líquido o motor de fondos); cambiar de módulo no afecta al otro.",
+			moduleWeGlass: "Activar el cristal líquido",
+			moduleWeGlassHint: "Si lo desactivas, el motor de fondos muestra el fondo original sin el efecto de cristal líquido.",
+			moduleIslandNote: "La isla dinámica es una capa de proyección sobre Harness; el host gestiona el estado y el puente de aprobaciones, y aquí solo se presenta e interactúa.",
+			islandTitle: "Isla dinámica",
+			islandIdle: "En espera",
+			islandIdleHint: "Todas las sesiones inactivas",
+			islandRunning: "En ejecución",
+			islandAwaiting: "Pendiente",
+			islandCurrent: "Actual",
+			islandUnread: "Sin leer",
+			islandSubagents: "Subagentes",
+			islandSessions: "Sesiones",
+			islandRuntime: "Estado de ejecución",
+			islandCards: "Diseño de tarjetas",
+			islandCardsAll: "Todo",
+			islandCardsScroll: "Desplazar",
+			islandCardsGroup: "Agrupado",
+			islandDeckUsed: "Usado",
+			islandDeckLeft: "Restante",
+			islandDeckInput: "Entrada",
+			islandDeckOutput: "Salida",
+			islandDeckCacheMiss: "Fallo de caché",
+			islandDeckPrev: "Paso anterior",
+			islandDeckNow: "Este paso",
+			islandDeckNoApproval: "Sin aprobación en este turno",
+			islandDeckScroll: "Desliza para cambiar",
+			islandPeak: "Hora punta",
+			islandOffPeak: "Fuera de punta",
+			islandApiBalance: "Saldo de API",
+			islandApiBalanceHint: "Sin fuente de saldo; muestra —",
+			islandDiffTitle: "Detalles del cambio",
+			islandDiffAdded: "Añadido",
+			islandDiffRemoved: "Eliminado",
+			islandDiffEmpty: "No hay cambios que mostrar",
+			islandDeckTotal: "Total",
+			islandCalendar: "Calendario",
+			islandCalendarToday: "Hoy",
+			islandWeather: "Tiempo",
+			islandWeatherForecast: "Previsión de 7 días",
+			islandWeatherLoading: "Cargando el tiempo…",
+			islandWeatherEmpty: "Sin datos del tiempo",
+			islandFeels: "Sensación",
+			islandHumidity: "Humedad",
+			islandWind: "Viento",
+			islandWeatherCalendar: "Tiempo y calendario",
+			islandWeatherCity: "Ciudad",
+			islandWeatherCityHint: "Ciudad para el tiempo; vacío usa la ubicación de red",
+
+			islandToolRead: "Leer",
+			islandToolEdit: "Editar",
+			islandToolWrite: "Escribir",
+			islandToolRun: "Ejecutar",
+			islandToolSearch: "Buscar",
+			islandToolBrowse: "Navegar",
+			islandToolDelegate: "Delegar",
+			islandToolOther: "Acción",
+			islandTurn: "Turno",
+			islandStatusIdle: "Inactivo",
+			islandStatusThinking: "Pensando",
+			islandStatusToolRunning: "Ejecutando herramienta",
+			islandStatusApproval: "Esperando aprobación",
+			islandStatusInput: "Esperando respuesta",
+			islandStatusCompleted: "Completado",
+			islandStatusFailed: "Fallido",
+			islandStatusCancelled: "Cancelado",
+			islandApprovalTitle: "Requiere aprobación",
+			islandApprovalOperation: "Operación",
+			islandApprovalNoDetail: "La ventana principal no proporcionó detalles de los argumentos; lee el motivo arriba.",
+			islandApprovalTruncated: "Contenido truncado",
+			islandApprovalCommand: "Comando",
+			islandApprovalPath: "Archivo",
+			islandApprovalUrl: "URL",
+			islandApprovalQuery: "Consulta",
+			islandApprovalCode: "Código",
+			islandApprovalArguments: "Argumentos",
+			islandOpenSession: "Abrir sesión",
+			islandApprove: "Permitir una vez",
+			islandReject: "Rechazar",
+			islandQuestionTitle: "Necesita tu respuesta",
+			islandSubmitAnswer: "Enviar respuesta",
+			islandNoAnswer: "Elige o escribe una respuesta",
+			islandCustomAnswer: "Respuesta personalizada…",
+			islandAwaitingMain: "Resuélvelo en la ventana principal",
+			islandActionAbove: "La acción pendiente está arriba",
+			islandUsage: "Uso",
+			islandToday: "Hoy",
+			island7d: "Últimos 7 días",
+			island30d: "Últimos 30 días",
+			islandCacheHit: "Aciertos de caché",
+			islandTools: "Herramientas",
+			islandCost: "Coste estimado",
+			islandCostUnknown: "Sin tabla de precios",
+			islandContext: "Contexto",
+			islandUsageNote: "El coste solo aparece tras configurar una tabla de precios; los tokens vienen de los registros de uso del host y se reparten por día local.",
+			islandSystem: "Recursos del sistema",
+			islandDisabled: "Desactivado",
+			islandUnavailable: "No disponible",
+			islandCPU: "CPU",
+			islandMemory: "Memoria",
+			islandProcess: "Procesos",
+			islandGPU: "GPU",
+			islandTemp: "Temperatura",
+			islandCapabilities: "Capacidades y complementos",
+			islandRefresh: "Actualizar",
+			islandNative: "Subcomplementos nativos",
+			islandPlugins: "Complementos cargados",
+			islandNoPlugins: "No hay ningún manifiesto de complementos disponible",
+			islandCapNote: "Otras proyecciones deberían crear sus entradas a partir de estos datos, sin fijar la interfaz de los complementos en el código.",
+			islandFocus: "Temporizador de concentración",
+			islandFocusHint: "Solo cuenta el tiempo pasivo con la ventana visible y enfocada; escribir o la generación del modelo no lo pausan.",
+			islandFocusEnabled: "Activar el recordatorio de concentración",
+			islandFocusEnabledHint: "Cuando se cumple el tiempo te avisa para que dejes la pantalla; si lo desactivas, el resto de la isla dinámica sigue funcionando.",
+			islandFocusIdle: "Umbral de tiempo pasivo",
+			islandFocusIdleHint: "Cuánto tiempo seguido hay que permanecer para recibir el aviso.",
+			islandFocusRepeat: "Repetición automática",
+			islandFocusRepeatHint: "Si nadie responde al aviso, reinicia un ciclo automáticamente; 0 lo desactiva.",
+			islandFocusRepeatOff: "Desactivada",
+			islandFocusStrict: "Modo estricto",
+			islandFocusStrictHint: "Al cumplirse el tiempo cubre toda la pantalla y solo deja saltar el ciclo o salir del modo estricto.",
+			islandFocusMinutes: "{n} min",
+			islandFocusReminder: "Es hora de descansar",
+			islandFocusReminderBody: "Llevas {n} minutos de permanencia pasiva en esta ventana de sesión.",
+			islandFocusContinue: "Seguir este ciclo",
+			islandFocusSkip: "Saltar",
+			islandFocusSkipWarn: "Este tiempo seguirá contando como uso; ¿seguro que quieres saltarlo?",
+			islandFocusConfirmSkip: "Confirmar y saltar",
+			islandFocusCancel: "Cancelar",
+			islandFocusRestart: "Reiniciar el tiempo",
+			islandFocusRemaining: "Restante",
+			islandFocusRounds: "Número de avisos",
+			islandFocusStrictOn: "Modo estricto activado",
+			islandFocusStrictTitle: "Es hora de dejar la pantalla",
+			islandFocusStrictBody: "Llevas {n} minutos seguidos de permanencia pasiva. Termina la sesión que tengas entre manos y vuelve.",
+			islandFocusSkipStrict: "Saltar este ciclo (reinicia 5 min)",
+			islandFocusExitStrict: "Salir del modo estricto",
+			islandFocusStrictFoot: "En el modo estricto no hay repetición automática; solo puedes saltar el ciclo o salir de él.",
+			islandMaterial: "Material de la isla",
+			islandMaterialHint: "La isla tiene sus propios parámetros de cristal, independientes del módulo de fondo: líquido muestrea el fondo de cristal líquido, escarcha es el panel mate integrado, y cambiar de fondo no altera estos valores.",
+			islandMaterialMode: "Modo de material",
+			islandMaterialModeHint: "Automático sigue el módulo de fondo activo; también puedes fijar líquido o escarcha.",
+			islandMaterialAuto: "Automático (seguir fondo)",
+			islandMaterialLiquid: "Cristal líquido",
+			islandMaterialFrost: "Escarcha integrada",
+			islandMaterialOpacity: "Densidad del cristal",
+			islandMaterialBlur: "Desenfoque del fondo",
+			islandMaterialSaturation: "Saturación del fondo",
+			islandMaterialBrightness: "Brillo del fondo",
+			islandMaterialHighlight: "Intensidad del reflejo",
+			islandMaterialGrain: "Grano de escarcha",
+			islandHost: "Host",
+			islandConfigNote: "Configuración: ~/.dsh/dsh-island-config.json",
+			islandOffline: "Conexión interrumpida",
+			islandConnecting: "Conectando",
+			islandCollapse: "Contraer",
+			islandNoSessions: "No hay sesiones activas",
+			islandCompleted: "Completado",
+			modulePlugin: "Gestión de complementos",
+			modulePluginHint: "Versión, actualización y estado de ejecución de este complemento.",
+			pluginHint: "Aquí se reúnen la selección de módulos, la búsqueda de actualizaciones y el estado de los fondos.",
+			moduleLocked: "Al instalar el motor de fondos elysia395, aparecerá aquí la opción de compatibilidad.",
+			wallpaper: "Sincronizar el fondo de escritorio",
+			wallpaperHint: "Captura el escritorio actual (incluidos los fondos animados de Wallpaper Engine); si hay otra aplicación detrás de la ventana, también se compone la parte que queda oculta.",
+			blur: "Desenfoque del fondo",
+			saturation: "Saturación del fondo",
+			tint: "Tinte del cristal",
+			veil: "Densidad de la escarcha",
+			veilHint: "Cuanto más bajo, más transparente (casi cristal desnudo); cuanto más alto, más esmerilado. Súbelo un poco cuando el texto no se lea bien sobre un fondo claro.",
+			dim: "Oscurecer el fondo",
+			flow: "Flujo líquido",
+			flowHint: "Intensidad del flujo de refracción, dispersión y brillos del fondo.",
+			sourceLabel: "Origen del fondo",
+			sourceHint: "«Escritorio real» asigna el escritorio 1:1 en coordenadas de pantalla (con iconos); «Solo el fondo» toma la imagen del fondo sin iconos.",
+			sourceDesktop: "Escritorio real (con iconos)",
+			sourceWallpaper: "Solo el fondo (sin iconos)",
+			refreshNow: "Actualizar ahora",
+			reset: "Restablecer",
+			status: "Estado del fondo",
+			ready: "Sincronizado",
+			missing: "Fondo no encontrado",
+			error: "Error de lectura",
+			off: "Desactivado",
+			unknown: "—",
+			version: "Versión",
+			moveHint: "Mueve el ratón por el escritorio para ver cómo los brillos del cristal lo siguen.",
+			perf: "Protección de rendimiento",
+			fps: "FPS máximos",
+			fpsHint: "Se recomiendan 30 con gráficos integrados; usa «Sin límite» solo en un equipo de sobremesa con GPU dedicada.",
+			autoScale: "Bajar la resolución automáticamente",
+			renderMode: "Motor de renderizado",
+			renderModeHint: "WebGL ofrece la mejor compatibilidad; WebGPU requiere soporte de la GPU y del navegador. Ambos modos hacen el desenfoque gaussiano con shaders.",
+			upscaler: "Resolution upscaler",
+			upscalerHint: "Render at a lower internal resolution, then upscale spatially or temporally. FSR1 uses 12-tap EASU + RCAS; 65% is the safe 4K choice. Exclusive with SSAA.",
+			upscaleOff: "Off (native)",
+			upscaleBilinear: "Bilinear",
+			upscaleBicubic: "Bicubic",
+			upscaleLanczos: "Lanczos",
+			upscaleFsr1: "FSR1 (EASU 12-tap + RCAS)",
+			upscaleTaau: "TAA-style (temporal)",
+			upscaleChecker: "Checkerboard blend",
+			upscaleNeural: "Neural-style sharpen",
+			upscaleScale: "Internal resolution",
+			upscaleScaleHint: "50% is cheapest, 100% is sharpest; active only with an upscaler.",
+			msaa: "Anti-aliasing (SSAA)",
+			msaaHint: "WebGL1 has no hardware MSAA; this uses SSAA: render at 2x2/4x4, then box-resolve. Exclusive with upscaling; 4x4 is capped by the 16MP budget.",
+			msaaOff: "Off",
+			msaa2: "2x2 SSAA",
+			msaa4: "4x4 SSAA (16MP cap)",
+			msaa4Warn: "Under the 16MP budget, 1080p 4x4 resolves at about 2.8x (2x2 branch); 4K at about 1.4x (single tap). iGPUs may still stall.",
+			upscaleGroup: "Upscaling & anti-aliasing",
+			upscaleGroupHint: "A built-in post pipeline: render low, upscale spatially or temporally. FSR1 (12-tap EASU + RCAS), TAA-style, checkerboard blending and an edge-sharpen fallback. Upscaling and SSAA are mutually exclusive.",
+			upscaleBadge: "Theme pipeline",
+			upscaleSceneNative: "This is a WE scene wallpaper: the scene is already rasterized on its own stage, capped at a 1600×900 pixel budget. Theme composition stays at native output and adds no second upscale or SSAA pass; the controls above apply again for image or video wallpapers.",
+
+
+			renderWebgl: "WebGL (recomendado)",
+			renderWebgpu: "WebGPU (experimental)",
+			webgpuUnavailable: "Este entorno no admite WebGPU; se ha vuelto a WebGL automáticamente.",
+			autoScaleHint: "Cuando el tiempo por fotograma se dispara, baja la resolución del shader para mantener la fluidez y la restaura cuando se estabiliza.",
+			unlimited: "Sin límite",
+			staticMode: "Fallo de renderizado en la GPU: se ha pasado a una máscara semitransparente estática como respaldo. Cuando se enfríe, pulsa «Reintentar» para recuperar el cristal líquido.",
+			autoDisabled: "Dos fallos de GPU seguidos: el cristal líquido se ha desactivado solo. Actívalo de nuevo a mano cuando el equipo se haya enfriado.",
+			retry: "Reintentar",
+			noticeClose: "Entendido",
+			renderer: "Modo de renderizado",
+			running: "Fluyendo",
+			idleState: "Renderizado bajo demanda",
+			pausedState: "En pausa",
+			frozen: "Congelado (estático)",
+			scale: "Resolución de renderizado",
+			frames: "Fotogramas totales",
+			hardware: "GPU",
+			hardwareHint: "Se lee en silencio al arrancar (WEBGL_debug_renderer_info); solo sirve para elegir el perfil de rendimiento y no se envía a ningún sitio.",
+			preset: "Preajuste inteligente",
+			presetHint: "Elige el perfil de rendimiento según la GPU; cambiarlo solo afecta a los FPS, el motor y el límite de resolución, nunca al fondo ni a los ajustes visuales.",
+			presetAuto: "Automático (según la GPU)",
+			presetIgpu: "Perfil integrado",
+			presetBalanced: "Perfil equilibrado",
+			presetBeast: "Perfil extremo",
+			tier_igpu: "Gráficos integrados",
+			tier_balanced: "GPU dedicada básica",
+			tier_beast: "GPU dedicada de gama alta",
+			tier_unknown: "GPU desconocida",
+			igpuNotice: "Se detectaron gráficos integrados y se activó la protección de rendimiento: 30 FPS y resolución automática.",
+			balancedNotice: "Se detectó una GPU dedicada y se activó el modo equilibrado: 60 FPS + resolución automática.",
+			beastNotice: "Se detectó una GPU de alto rendimiento y se activó el modo extremo: WebGPU + FPS altos.",
+			presetClamped: "Ese perfil supera el rango seguro de la GPU, así que se ha vuelto a la configuración de protección.",
+			fpsWarn: "Con gráficos integrados, pasar de 40 FPS solo calienta más; no se nota más fluido.",
+			behind: "Componer las ventanas ocultas",
+			behindHint: "Si está activo, las aplicaciones que quedan detrás de la ventana también se capturan en el fondo y se ven a través del cristal (+0,3–0,8 s por captura); si lo desactivas, solo queda el escritorio.",
+			ink: "Color del texto",
+			inkHint: "Cambia entre texto negro y blanco según el brillo del fondo; si lo eliges a mano, se respeta y no se sobrescribe",
+			inkHintWeb: "Muestreado de la miniatura del fondo (no se pueden leer los píxeles de una página web)",
+			inkAuto: "Automático (según el brillo del fondo)",
+			inkDark: "Texto oscuro",
+			inkLight: "Texto claro",
+			updateGroup: "Actualizaciones y descargas",
+			updateHint: "Consulta la última versión en npm, GitHub y git; «Descargar» abre la página de ese canal.",
+			checkUpdate: "Buscar actualizaciones",
+			diagGroup: "Registro de diagnóstico",
+			diagHint: "Si lo pruebas en otro equipo, pulsa Exportar para generar un archivo de registro con las versiones, el hardware, el estado del fondo y una instantánea de la página; solo tienes que enviarlo.",
+			exportLog: "Exportar registro",
+			exporting: "Exportando…",
+			copyLog: "Copiar registro",
+			logSaved: "Guardado en",
+			logCopied: "Copiado al portapapeles.",
+			logHostOnly: "La instantánea de la página no pudo adjuntarse a la solicitud; el registro solo incluye la parte del host.",
+			logHostMissing: "La ruta de exportación aún no está cargada (disponible tras reiniciar la aplicación de escritorio), así que se descargó la instantánea de la página:",
+			checking: "Comprobando…",
+			updateCurrent: "Versión actual",
+			updateUpToDate: "Actualizado",
+			updateAvailable: "Hay una versión nueva",
+			updateFailed: "La comprobación falló",
+			updateNotPublished: "Aún sin publicar",
+			updateTimeout: "Tiempo de espera agotado",
+			updateUnreachable: "Inaccesible",
+			download: "Descargar",
+			updateInstallHint: "Para instalarlo en otro equipo: gestor de complementos → instalar → dsh-theme-engine.",
+			sourceWe: "Proyecto de Wallpaper Engine",
+			sourceFile: "Archivo local",
+			wePick: "Selección de fondo",
+			weGroup: "Centro de fondos (Wallpaper Engine)",
+			weHint: "Lee la biblioteca de fondos de Steam y Wallpaper Engine del equipo: los fondos de vídeo pueden convertirse directamente en el fondo de cristal; los de escena o web los reproduce Wallpaper Engine y llegan al cristal mediante la captura del escritorio en vivo.",
+			weNoEngine: "Wallpaper Engine no está instalado: el panel de propiedades y los archivos locales de abajo siguen funcionando, pero la biblioteca de fondos no aparecerá.",
+			weHintAlign: "La alineación, la posición, el volteo y la velocidad de reproducción solo afectan a la capa del fondo de cristal; los ajustes de Wallpaper Engine no cambian.",
+			weAlignPixel: "Píxeles (1:1)",
+			wePropMute: "Silenciar",
+			wePropMuteHint: "Los fondos empiezan silenciados; tras subir el volumen hay que quitar el silencio a mano para que suene.",
+			wePropAudio: "Audio del sistema",
+			wePropAudioHint: "Los fondos que reaccionan al audio necesitan leer el sonido del sistema para moverse. Al activarlo se envían 128 bandas de espectro a la página; si se deniega, la página vuelve a su espectro sintético interno.",
+			weAudioStart: "Activar",
+			weAudioStop: "Detener",
+			weAudioLive: "Conectado",
+			weAudioDenied: "Denegado",
+			weAudioAsking: "Solicitando",
+			weAudioIdle: "Desactivado",
+			weAudioStale: "Requiere reiniciar DSH",
+			wePropReset: "Restablecer las propiedades",
+			weOwnProps: "Parámetros del fondo",
+			weOwnHint: "Estos controles los define el project.json del propio fondo, igual que el panel «Propiedades» de Wallpaper Engine; los cambios se aplican al momento.",
+			weOwnScheme: "Color del tema",
+			wePanelShow: "Mostrar el panel de ajustes del propio fondo",
+			wePanelShowHint: "Oculto por defecto. El cajón de ajustes que dibuja el propio fondo se superpone al chat; ábrelo solo cuando necesites tocar sus parámetros.",
+			wePresetName: "Nombre del preajuste",
+			wePresetDelete: "Eliminar",
+			wePresetEmpty: "Todavía no hay preajustes: ajusta las propiedades, ponles un nombre y guárdalos.",
+			weShareHint: "Este es el JSON del preajuste: puedes copiarlo para otra persona o pegar el suyo y pulsar Importar.",
+			weImport: "Importar",
+			weJsonBad: "No se pudo leer este JSON; revísalo e inténtalo de nuevo.",
+			weStorePage: "Wallpaper Engine (tienda de Steam)",
+			weMissing: "No se detecta Wallpaper Engine",
+			weRunning: "Wallpaper Engine está en ejecución",
+			weNotRunning: "Wallpaper Engine no está en ejecución",
+			weCurrent: "Actual: ",
+			weRefresh: "Actualizar la biblioteca de fondos",
+			weLoading: "Cargando…",
+			weStore: "Acelerador Watt (Microsoft Store)",
+			weSearch: "Buscar fondos…",
+			weFilter_all: "Todo",
+			weFilter_video: "Vídeo",
+			weFilter_scene: "Escena",
+			weFilter_web: "Web",
+			weType_video: "Vídeo",
+			weType_scene: "Escena",
+			weType_web: "Web",
+			weType_other: "Otro",
+			weType_app: "Aplicación",
+			weGold: "Insignia de Wallpaper Engine",
+			weEmpty: "Ningún fondo coincide con el filtro actual.",
+			weApplied: "Aplicado como fondo de cristal.",
+			weApply: "Usar como fondo de cristal",
+			weInUse: "En uso",
+			weScenePlay: "Reproducir con WebWallGL",
+			weSwitching: "Cambiando…",
+			weSwitched: "Wallpaper Engine ya ha cambiado el fondo; el cristal sigue al escritorio en vivo.",
+			weSwitchFailed: "No se pudo cambiar: ",
+			weOpenInWe: "Cambiar en WE",
+			weScenePlayHint: "La escena la reproduce Wallpaper Engine; aquí se le pide que cambie el fondo y el cristal sigue al escritorio en vivo en lugar de disimularlo con una imagen fija.",
+			weSceneEngineHint: "Renderizado en vivo por el motor WebWallGL integrado (subconjunto: imágenes, texto, partículas, shaders y efectos habituales; modelos, esqueletos y semántica completa de SceneScript no compatibles).",
+			wePreviewOnly: "Los fondos de escena o web no tienen una imagen legible, así que aquí se muestra su vista previa; el fondo de tu escritorio no se toca.",
+			wePreviewNone: "Este elemento no trae vista previa ni un archivo de vídeo que se pueda leer.",
+			weSceneUnsupported: "El motor integrado no pudo cargar la escena; se muestra una vista previa estática (sin volver a la captura del escritorio).",
+			weScenePartial: "Reproduciendo con el motor lite; algunas capas o efectos no son compatibles. Consulta la consola.",
+			weSceneScripts: "Permitir scripts de escena",
+			weSceneScriptsHint: "Los scripts se ejecutan en la página, no en un entorno aislado de seguridad. Actívalo solo con escenas de confianza.",
+			weSceneFlag: "Escena de WE",
+			weWebOpening: "Preparando el entorno aislado del fondo web…",
+			weWebApplied: "El fondo web se reproduce en un entorno aislado y el cristal se dibuja encima.",
+			weWebFailed: "No se pudo abrir el fondo web: este elemento no tiene un index.html utilizable; se ha vuelto atrás.",
+			weGlassGroup: "Aspecto del cristal",
+			modesGroup: "Modos de aspecto",
+			modesIndependentHint: "Cada modo guarda sus propios valores: ajustar el modo claro nunca cambia el oscuro.",
+			modeResetColor: "Restablecer el color",
+			modeSampledColor: "Color muestreado",
+			modeResample: "Volver a muestrear",
+			modesHint: "Haz que el color del cristal siga al fondo o fíjalo a mano; solo cambia el color base de los paneles de cristal, no los ajustes de tema de DSH.",
+			mode_auto: "Seguir el tema",
+			mode_light: "Claro",
+			mode_dark: "Oscuro",
+			mode_custom: "Color personalizado",
+			mode_intelligent: "Muestreo inteligente",
+			modeHint_auto: "El color base del cristal sigue el tema claro u oscuro de DSH (comportamiento actual).",
+			modeHint_light: "Usa siempre cristal claro.",
+			modeHint_dark: "Usa siempre cristal oscuro.",
+			modeHint_custom: "Genera toda la paleta del cristal a partir del color de abajo.",
+			modeHint_intelligent: "Genera el color base del cristal a partir del color dominante del fondo actual.",
+			modeCustomColor: "Color base del cristal",
+			modeAutoInvert: "Usar siempre cristal oscuro",
+			modeAutoInvertHint: "El cristal sigue oscuro aunque el fondo sea muy claro: fondo oscuro, texto claro y tarjetas oscuras. La escarcha solo se espesa si el texto no se lee, nunca para blanquear las tarjetas. Si lo desactivas, sigue el tema de DSH.",
+			browserRoots: "Unidades",
+			browserUp: "Subir un nivel",
+			browserEmpty: "Aquí no hay archivos multimedia utilizables.",
+			audioGroup: "Sonido",
+			audioHint: "Ponle voz al cristal: puede sonar el audio propio de Wallpaper Engine (lo reproduce él) o la lista de música local que añadas aquí, y el cristal late al ritmo.",
+			audioEnable: "Reproducir audio local",
+			audioPlaylist: "Lista de reproducción",
+			audioPlaylistHint: "Compatible con mp3 / flac / wav / ogg / m4a / aac / opus; se reproducen en orden y en bucle.",
+			audioAdd: "Añadir audio",
+			audioEmpty: "Todavía no hay archivos de audio.",
+			audioRate: "Velocidad de reproducción",
+			audioVolume: "Volumen",
+			audioReactive: "Reacción al audio",
+			audioReactiveHint: "Pasa la energía del audio al shader para que el líquido ondee al ritmo (los graves se notan más).",
+			audioSystem: "Audio del sistema",
+			audioSystemHint: "Captura el sonido que está reproduciendo el equipo para la reacción (requiere permiso del navegador); nunca se reproduce dos veces.",
+			audioSystemOn: "Activar el audio del sistema",
+			audioSystemOff: "Desactivar el audio del sistema",
+			audioTest: "Escuchar",
+			audioBlocked: "El navegador bloqueó la reproducción automática; pulsa «Escuchar» para empezar.",
+			audioSystemDenied: "Se canceló el permiso de audio del sistema.",
+			audioFailed: "No se pudo cargar el audio.",
+			elysiaLabel_scrim: "Sombreado",
+			elysiaLabel_border: "Borde",
+			elysiaLabel_blur: "Desenfoque del cristal",
+			elysiaLabel_wallpaperBlur: "Desenfoque del fondo",
+			elysiaLabel_backgroundBrightness: "Brillo",
+			elysiaLabel_backgroundContrast: "Contraste",
+			elysiaLabel_backgroundSaturate: "Saturación",
+			elysiaLabel_wallpaperOpacity: "Opacidad del fondo",
+			elysiaLabel_objectFit: "Ajuste del objeto",
+			elysiaLabel_flip: "Voltear",
+			elysiaLabel_contentRatingFilter: "Clasificación por edad",
+			elysiaLabel_typeFilter: "Filtro por tipo",
+			elysiaLabel_playbackRate: "Velocidad de reproducción",
+			elysiaLabel_videoVolume: "Volumen",
+			elysiaLabel_videoAudioEnabled: "Audio del vídeo",
+			elysiaLabel_fpsCap: "Límite de FPS",
+			elysiaLabel_sceneLive: "Escena en vivo",
+			elysiaLabel_sceneLiveFps: "FPS de la escena",
+			elysiaLabel_liveBootDelay: "Retardo de inicio",
+			elysiaLabel_audioSource: "Origen de audio",
+			elysiaLabel_adapterTarget: "Destino del adaptador",
+			elysiaLabel_mediaIntegration: "Integración multimedia",
+			elysiaLabel_mediaLyricsOnline: "Letras en línea",
+			elysiaLabel_pauseOnHidden: "Pausar al ocultarse",
+			elysiaLabel_pauseOnBlur: "Pausar al perder el foco",
+			elysiaLabel_pauseOnBattery: "Pausar con batería",
+			elysiaLabel_glassAlpha: "Opacidad del cristal",
+			elysiaLabel_glassColor: "Color del cristal",
+			elysiaLabel_accent: "Color de acento",
+			elysiaLabel_themeFollow: "Seguir el tema",
+			elysiaLabel_glassWindow: "Cristal de la ventana",
+			elysiaLabel_edgeCompat: "Compatibilidad de bordes",
+			elysiaLabel_sidebarGlass: "Cristal de la barra lateral",
+			elysiaLabel_sidebarBlur: "Desenfoque de la barra lateral",
+			elysiaLabel_sidebarAlpha: "Opacidad de la barra lateral",
+			elysiaLabel_sidebarContentAlpha: "Opacidad del contenido de la barra lateral",
+			elysiaLabel_leftSidebarGlass: "Cristal de la barra izquierda",
+			elysiaLabel_sidebarColor: "Color de la barra lateral",
+			elysiaLabel_sidebarContentColor: "Color del contenido de la barra lateral",
+			elysiaLabel_caretColor: "Color del cursor",
+			elysiaLabel_rotationEnabled: "Rotación automática",
+			elysiaLabel_rotationGroupId: "Grupo de rotación",
+			elysiaLabel_rotationGroups: "Grupos de rotación",
+			elysiaLabel_hiddenIds: "Fondos ocultos",
+			elysiaLabel_userProps: "Propiedades de usuario",
+			elysiaLabel_pickerLayout: "Diseño del selector",
+			elysiaLabel_switchTransition: "Transición al cambiar",
+			elysiaLabel_switchTransitionDir: "Dirección de la transición",
+			elysiaLabel_switchTransitionSpeed: "Velocidad de la transición",
+			elysiaLabel_rotationSeeded: "Semilla de rotación",
+			elysiaLabel_sceneLiveFailures: "Fallos de escena",
+			elysiaLabel_fontCustom: "Fuente personalizada",
+			elysiaLabel_ropeShown: "Mostrar cuerda",
+			elysiaLabel_ropeForm: "Forma de la cuerda",
+			elysiaLabel_ropeScale: "Tamaño de la cuerda",
+			elysiaLabel_noticeSeen: "Aviso visto",
+			crashTitle: "Motor de temas: error de renderizado de la interfaz",
+			crashHint: "Envía el texto del error de arriba al responsable del proyecto; lo corregiré a partir de la traza de la pila.",
+			weNoWallpaper: "Configura un fondo de escritorio en los ajustes del sistema y vuelve aquí para actualizar.",
+			audioErrNoWebAudio: "Este entorno no admite Web Audio.",
+			audioErrSystemUnsupported: "Este entorno no admite la captura de audio del sistema.",
+			audioErrNoTrack: "No se capturó ninguna pista de audio; marca «Compartir audio del sistema»."
+		};
+		const fr = {
+			section: "Moteur de thème",
+			title: "Moteur de thème",
+			look: "Apparence",
+			renderGroup: "Rendu et état",
+			intro: "Un seul plugin, trois modules d'arrière-plan : Liquid Glass intégré, Wallpaper Engine et compatibilité elysia395. Un seul actif à la fois ; la Dynamic Island est indépendante.",
+			enable: "Activer le Moteur de thème",
+			weTabInstalled: "Installés",
+			weTabDiscover: "Découvrir",
+			weTabWorkshop: "Atelier",
+			weTabDisabled: "Cette version n'affiche que les fonds d'écran installés",
+			weFilterResults: "Résultats filtrés",
+			weProps: "Propriétés",
+			wePropColor: "Couleur du thème",
+			wePropColorAuto: "Suivre le fond d'écran",
+			wePropVolume: "Volume",
+			wePropSpeed: "Vitesse de lecture",
+			wePropAlign: "Alignement",
+			wePropOffset: "Position",
+			wePropFlip: "Miroir",
+			wePropFilter: "Filtre d'image",
+			wePropColorOptions: "Afficher les options de couleur",
+			wePresets: "Vos préréglages",
+			wePresetLoad: "Charger",
+			wePresetSave: "Enregistrer",
+			wePresetSaved: "Préréglage enregistré sur cet appareil.",
+			wePresetLoaded: "Préréglage local chargé.",
+			weApplyAll: "Appliquer à tous les fonds d'écran",
+			weShare: "Partager le JSON",
+			weShareDone: "JSON de partage généré (démonstration d'interface).",
+			weSelectHint: "Choisissez un fond d'écran à gauche pour voir ses propriétés à droite.",
+			wePlaylist: "Liste de lecture",
+			wePlaylistHint: "La liste de lecture est gérée par Wallpaper Engine.",
+			weRead: "Lire",
+			weReadHint: "La lecture est gérée par Wallpaper Engine.",
+			weSave: "Enregistrer",
+			weConfig: "Config",
+			weConfigHint: "Pour plus d'options, ouvrez Wallpaper Engine.",
+			weAdd: "Ajouter un fond d'écran",
+			weEditor: "Ouvrir l'éditeur de fonds d'écran",
+			weConfirm: "Confirmer",
+			weCancel: "Annuler",
+			weAlignCover: "Couvrir",
+			weAlignContain: "Contenir",
+			weAlignStretch: "Étirer",
+			weAlignCenter: "Centrer",
+			weFilterNone: "Aucun",
+			weFilterMono: "Monochrome",
+			weFilterWarm: "Chaud",
+			moduleTitle: "Module d'arrière-plan",
+			moduleHint: "Liquid Glass, Wallpaper Engine et compatibilité elysia395 s'excluent : un seul actif à la fois. La Dynamic Island est indépendante et peut accompagner n'importe quel module.",
+			moduleGlass: "Arrière-plan Liquid Glass",
+			moduleGlassHint: "Rendu intégré : capture du bureau en direct + verre liquide gaussien à 13 taps",
+			moduleWallpaper: "Wallpaper Engine",
+			moduleWallpaperHint: "Lit la bibliothèque Wallpaper Engine et la joue en direct",
+			moduleElysia: "Compatibilité elysia395",
+			moduleElysiaHint: "Son panneau de réglages est intégré ; modifier ici revient à modifier sa configuration.",
+			elysiaPanelLoading: "Chargement du panneau de réglages d'elysia395…",
+			elysiaPanelMissing: "Aucun panneau de réglages elysia395 n'est enregistré. Vérifiez que le plugin est activé, puis actualisez.",
+			elysiaPanelError: "Impossible de lire le panneau : ",
+			elysiaProfile: "Profil : ",
+			elysiaRestart: "Le plugin est installé ; sa couche de fond d'écran ne se charge qu'après un redémarrage de DSH. Activés ensemble, les deux superposent leur couche.",
+			elysiaMissing: "Aucun plugin de moteur de fond d'écran dans les dépendances du profil ni dans node_modules.",
+			elysiaSettings: "Valeurs",
+			elysiaReadonly: "Seuls les réglages actuels d'elysia395 sont affichés, sans écriture. Pour les modifier, ouvrez son propre panneau de réglages.",
+			elysiaConfig: "Fichier de configuration",
+			elysiaWallpaper: "Fond d'écran actuel",
+			elysiaItems: "Réglages",
+			elysiaUpdated: "Dernière modification",
+			elysiaRefresh: "Actualiser",
+			elysiaOn: "Activé",
+			elysiaOff: "Désactivé",
+			elysiaNoConfig: "Le plugin est installé, mais aucun fichier de configuration n'est lisible pour l'instant. Il apparaîtra après un premier enregistrement des réglages.",
+			elysiaReadError: "Impossible de lire le fichier de configuration : ",
+			elysiaLegacy: "Ancien format de configuration ; les valeurs sont affichées selon la structure actuelle.",
+			elysiaGroupLook: "Image",
+			elysiaGroupPlayback: "Lecture",
+			elysiaGroupGlass: "Verre et thème",
+			elysiaGroupLibrary: "Bibliothèque",
+			elysiaGroupOther: "Autre",
+			moduleIsland: "Dynamic Island",
+			moduleIslandHint: "Module indépendant, compatible avec les autres modules",
+			wallpaperGlassHint: "Flou, saturation, teinte, givre, assombrissement et flux liquide appartiennent à la couche de verre. Wallpaper Engine et Liquid Glass partagent cette couche : réglez-la dans « Arrière-plan Liquid Glass ».",
+			wallpaperGlassJump: "Régler l'apparence du verre",
+			appearanceSharedHint: "L'apparence est enregistrée par module : ces réglages modifient la copie du module actif (Liquid Glass ou Wallpaper Engine). Changer de module ne reprend pas l'apparence de l'autre.",
+			moduleWeGlass: "Activer Liquid Glass",
+			moduleWeGlassHint: "Désactivé, Wallpaper Engine affiche le fond brut, sans effet Liquid Glass.",
+			moduleIslandNote: "La Dynamic Island est une couche de projection au-dessus de DeepSeek Harness ; l'hôte gère l'état et le pont d'approbation, cette couche ne fait qu'afficher et interagir.",
+			islandTitle: "Dynamic Island",
+			islandIdle: "Inactif",
+			islandIdleHint: "Toutes les sessions sont inactives",
+			islandRunning: "En cours",
+			islandAwaiting: "En attente",
+			islandCurrent: "Actuelle",
+			islandUnread: "Non lu",
+			islandSubagents: "Sous-agents",
+			islandSessions: "Sessions",
+			islandRuntime: "État d'exécution",
+			islandCards: "Disposition des cartes",
+			islandCardsAll: "Tout",
+			islandCardsScroll: "Défilement",
+			islandCardsGroup: "Groupé",
+			islandDeckUsed: "Utilisé",
+			islandDeckLeft: "Restant",
+			islandDeckInput: "Entrée",
+			islandDeckOutput: "Sortie",
+			islandDeckCacheMiss: "Échec du cache",
+			islandDeckPrev: "Étape précédente",
+			islandDeckNow: "Cette étape",
+			islandDeckNoApproval: "Aucune approbation ce tour",
+			islandDeckScroll: "Faites défiler pour changer",
+			islandPeak: "Heure pleine",
+			islandOffPeak: "Heure creuse",
+			islandApiBalance: "Solde API",
+			islandApiBalanceHint: "Aucune source de solde configurée ; affiche —",
+			islandDiffTitle: "Détails du changement",
+			islandDiffAdded: "Ajouté",
+			islandDiffRemoved: "Supprimé",
+			islandDiffEmpty: "Aucun changement à afficher",
+			islandDeckTotal: "Total",
+			islandCalendar: "Calendrier",
+			islandCalendarToday: "Aujourd'hui",
+			islandWeather: "Météo",
+			islandWeatherForecast: "Prévisions à 7 jours",
+			islandWeatherLoading: "Chargement de la météo…",
+			islandWeatherEmpty: "Aucune donnée météo",
+			islandFeels: "Ressenti",
+			islandHumidity: "Humidité",
+			islandWind: "Vent",
+			islandWeatherCalendar: "Météo et calendrier",
+			islandWeatherCity: "Ville",
+			islandWeatherCityHint: "Ville pour la météo ; vide = position réseau",
+
+			islandToolRead: "Lire",
+			islandToolEdit: "Modifier",
+			islandToolWrite: "Écrire",
+			islandToolRun: "Exécuter",
+			islandToolSearch: "Rechercher",
+			islandToolBrowse: "Naviguer",
+			islandToolDelegate: "Déléguer",
+			islandToolOther: "Action",
+			islandTurn: "Tour",
+			islandStatusIdle: "Inactif",
+			islandStatusThinking: "Réflexion",
+			islandStatusToolRunning: "Outil en cours",
+			islandStatusApproval: "Approbation requise",
+			islandStatusInput: "Réponse attendue",
+			islandStatusCompleted: "Terminé",
+			islandStatusFailed: "Échec",
+			islandStatusCancelled: "Annulé",
+			islandApprovalTitle: "Approbation nécessaire",
+			islandApprovalOperation: "Opération",
+			islandApprovalNoDetail: "La fenêtre principale n'a pas fourni le détail des arguments ; lisez la raison ci-dessus.",
+			islandApprovalTruncated: "Contenu tronqué",
+			islandApprovalCommand: "Commande",
+			islandApprovalPath: "Fichier",
+			islandApprovalUrl: "URL",
+			islandApprovalQuery: "Recherche",
+			islandApprovalCode: "Code",
+			islandApprovalArguments: "Arguments",
+			islandOpenSession: "Ouvrir la session",
+			islandApprove: "Autoriser une fois",
+			islandReject: "Refuser",
+			islandQuestionTitle: "Votre réponse est attendue",
+			islandSubmitAnswer: "Envoyer la réponse",
+			islandNoAnswer: "Choisissez une option ou saisissez une réponse",
+			islandCustomAnswer: "Réponse personnalisée…",
+			islandAwaitingMain: "À traiter dans la fenêtre principale",
+			islandActionAbove: "Actions en attente ci-dessus",
+			islandUsage: "Utilisation",
+			islandToday: "Aujourd'hui",
+			island7d: "7 derniers jours",
+			island30d: "30 derniers jours",
+			islandCacheHit: "Taux de cache",
+			islandTools: "Outils",
+			islandCost: "Coût estimé",
+			islandCostUnknown: "Tarif non configuré",
+			islandContext: "Contexte",
+			islandUsageNote: "Le coût apparaît après configuration d'une grille tarifaire ; les tokens proviennent des relevés de l'hôte, découpés par jour local.",
+			islandSystem: "Ressources système",
+			islandDisabled: "Désactivé",
+			islandUnavailable: "Indisponible",
+			islandCPU: "CPU",
+			islandMemory: "Mémoire",
+			islandProcess: "Processus",
+			islandGPU: "GPU",
+			islandTemp: "Temp.",
+			islandCapabilities: "Capacités et plugins",
+			islandRefresh: "Actualiser",
+			islandNative: "Sous-plugins natifs",
+			islandPlugins: "Plugins chargés",
+			islandNoPlugins: "Aucun inventaire de plugins disponible",
+			islandCapNote: "Les autres projections doivent générer leurs entrées à partir de ces données, sans coder l'interface des plugins en dur.",
+			islandFocus: "Minuteur de concentration",
+			islandFocusHint: "Ne compte que le temps passif lorsque la fenêtre est visible et active ; la saisie et la génération ne le mettent pas en pause.",
+			islandFocusEnabled: "Activer les rappels de concentration",
+			islandFocusEnabledHint: "Vous rappelle de quitter l'écran au seuil atteint ; le reste de la Dynamic Island fonctionne même si désactivé.",
+			islandFocusIdle: "Seuil de présence passive",
+			islandFocusIdleHint: "Délai de présence continue avant le rappel.",
+			islandFocusRepeat: "Répétition auto",
+			islandFocusRepeatHint: "Relance un cycle si le rappel reste sans réponse ; 0 le désactive.",
+			islandFocusRepeatOff: "Désactivé",
+			islandFocusStrict: "Mode strict",
+			islandFocusStrictHint: "Au seuil, masque tout l'écran et ne laisse que « Passer ce cycle » et « Quitter le mode strict ».",
+			islandFocusMinutes: "{n} min",
+			islandFocusReminder: "C'est l'heure de la pause",
+			islandFocusReminderBody: "Vous êtes resté passif {n} minutes dans cette fenêtre de session.",
+			islandFocusContinue: "Continuer ce cycle",
+			islandFocusSkip: "Passer",
+			islandFocusSkipWarn: "Ce temps reste compté comme consommé. Passer quand même ?",
+			islandFocusConfirmSkip: "Confirmer et passer",
+			islandFocusCancel: "Annuler",
+			islandFocusRestart: "Relancer le minuteur",
+			islandFocusRemaining: "Restant",
+			islandFocusRounds: "Rappels",
+			islandFocusStrictOn: "Mode strict activé",
+			islandFocusStrictTitle: "Éloignez-vous de l'écran",
+			islandFocusStrictBody: "Vous êtes resté passif {n} minutes d'affilée. Revenez une fois les sessions en cours traitées.",
+			islandFocusSkipStrict: "Passer ce cycle (relance dans 5 min)",
+			islandFocusExitStrict: "Quitter le mode strict",
+			islandFocusStrictFoot: "Pas de répétition auto en mode strict : seulement passer ce cycle ou quitter le mode strict.",
+			islandMaterial: "Matériau de l'île",
+			islandMaterialHint: "L'île possède ses propres réglages de verre, indépendants du module d'arrière-plan : liquide échantillonne le fond en verre liquide, givre est la vitre dépolicie intégrée, et changer de fond ne modifie pas ces valeurs.",
+			islandMaterialMode: "Mode de matériau",
+			islandMaterialModeHint: "Auto suit le module d'arrière-plan actif ; vous pouvez aussi fixer liquide ou givre.",
+			islandMaterialAuto: "Auto (suivre l'arrière-plan)",
+			islandMaterialLiquid: "Verre liquide",
+			islandMaterialFrost: "Givre intégré",
+			islandMaterialOpacity: "Densité du verre",
+			islandMaterialBlur: "Flou d'arrière-plan",
+			islandMaterialSaturation: "Saturation d'arrière-plan",
+			islandMaterialBrightness: "Luminosité d'arrière-plan",
+			islandMaterialHighlight: "Intensité du reflet",
+			islandMaterialGrain: "Grain de givre",
+			islandHost: "Hôte",
+			islandConfigNote: "Config : ~/.dsh/dsh-island-config.json",
+			islandOffline: "Déconnecté",
+			islandConnecting: "Connexion",
+			islandCollapse: "Réduire",
+			islandNoSessions: "Aucune session active",
+			islandCompleted: "Terminé",
+			modulePlugin: "Gestion des plugins",
+			modulePluginHint: "Version, mises à jour et état d'exécution de ce plugin.",
+			pluginHint: "Choix du module, recherche de mises à jour et état du fond d'écran réunis ici.",
+			moduleLocked: "Installez le moteur de fond d'écran elysia395 pour débloquer l'option de compatibilité.",
+			wallpaper: "Synchroniser le fond d'écran",
+			wallpaperHint: "Capture le bureau en direct (y compris les fonds animés Wallpaper Engine) ; si une autre application est derrière la fenêtre, sa partie masquée est aussi composée.",
+			blur: "Flou d'arrière-plan",
+			saturation: "Saturation de l'arrière-plan",
+			tint: "Teinte du verre",
+			veil: "Densité du givre",
+			veilHint: "Plus bas = plus transparent (verre nu), plus haut = plus dépoli ; augmentez-la si le texte manque de contraste sur un fond clair.",
+			dim: "Assombrissement du fond",
+			flow: "Flux liquide",
+			flowHint: "Intensité du flux de réfraction, de dispersion et de reflets du fond d'écran.",
+			sourceLabel: "Source d'arrière-plan",
+			sourceHint: "« Bureau réel » mappe le bureau 1:1 en coordonnées écran (icônes comprises) ; « Fond seul » ne prend que l'image du fond, sans icônes.",
+			sourceDesktop: "Bureau réel (avec icônes)",
+			sourceWallpaper: "Fond seul (sans icônes)",
+			refreshNow: "Actualiser maintenant",
+			reset: "Réinitialiser",
+			status: "État du fond d'écran",
+			ready: "Synchronisé",
+			missing: "Aucun fond d'écran",
+			error: "Lecture impossible",
+			off: "Désactivé",
+			unknown: "—",
+			version: "Version",
+			moveHint: "Déplacez le pointeur pour voir les reflets du verre suivre.",
+			perf: "Protection des performances",
+			fps: "FPS max",
+			fpsHint: "30 est recommandé sur GPU intégré ; « Illimité » seulement sur PC fixe à GPU dédié.",
+			autoScale: "Résolution adaptative",
+			renderMode: "Moteur de rendu",
+			renderModeHint: "WebGL est le plus compatible ; WebGPU exige le support du GPU et du navigateur. Les deux font le flou gaussien dans le shader.",
+			upscaler: "Resolution upscaler",
+			upscalerHint: "Render at a lower internal resolution, then upscale spatially or temporally. FSR1 uses 12-tap EASU + RCAS; 65% is the safe 4K choice. Exclusive with SSAA.",
+			upscaleOff: "Off (native)",
+			upscaleBilinear: "Bilinear",
+			upscaleBicubic: "Bicubic",
+			upscaleLanczos: "Lanczos",
+			upscaleFsr1: "FSR1 (EASU 12-tap + RCAS)",
+			upscaleTaau: "TAA-style (temporal)",
+			upscaleChecker: "Checkerboard blend",
+			upscaleNeural: "Neural-style sharpen",
+			upscaleScale: "Internal resolution",
+			upscaleScaleHint: "50% is cheapest, 100% is sharpest; active only with an upscaler.",
+			msaa: "Anti-aliasing (SSAA)",
+			msaaHint: "WebGL1 has no hardware MSAA; this uses SSAA: render at 2x2/4x4, then box-resolve. Exclusive with upscaling; 4x4 is capped by the 16MP budget.",
+			msaaOff: "Off",
+			msaa2: "2x2 SSAA",
+			msaa4: "4x4 SSAA (16MP cap)",
+			msaa4Warn: "Under the 16MP budget, 1080p 4x4 resolves at about 2.8x (2x2 branch); 4K at about 1.4x (single tap). iGPUs may still stall.",
+			upscaleGroup: "Upscaling & anti-aliasing",
+			upscaleGroupHint: "A built-in post pipeline: render low, upscale spatially or temporally. FSR1 (12-tap EASU + RCAS), TAA-style, checkerboard blending and an edge-sharpen fallback. Upscaling and SSAA are mutually exclusive.",
+			upscaleBadge: "Theme pipeline",
+			upscaleSceneNative: "This is a WE scene wallpaper: the scene is already rasterized on its own stage, capped at a 1600×900 pixel budget. Theme composition stays at native output and adds no second upscale or SSAA pass; the controls above apply again for image or video wallpapers.",
+
+
+			renderWebgl: "WebGL (recommandé)",
+			renderWebgpu: "WebGPU (expérimental)",
+			webgpuUnavailable: "WebGPU indisponible ici ; retour automatique à WebGL.",
+			autoScaleHint: "Réduit la résolution du shader quand le temps par image grimpe, puis la restaure une fois fluide.",
+			unlimited: "Illimité",
+			staticMode: "Panne de rendu GPU : repli sur un voile translucide statique. Après refroidissement, cliquez sur « Réessayer » pour retrouver Liquid Glass.",
+			autoDisabled: "Deux pannes GPU d'affilée : Liquid Glass a été désactivé. Réactivez-le une fois la machine refroidie.",
+			retry: "Réessayer",
+			noticeClose: "Compris",
+			renderer: "Mode de rendu",
+			running: "En flux",
+			idleState: "À la demande",
+			pausedState: "En pause",
+			frozen: "Figé (statique)",
+			scale: "Résolution de rendu",
+			frames: "Images rendues",
+			hardware: "GPU",
+			hardwareHint: "Lu silencieusement au démarrage (WEBGL_debug_renderer_info), uniquement pour choisir le profil de performance ; jamais transmis.",
+			preset: "Préréglage intelligent",
+			presetHint: "Choisit un profil selon le GPU ; le changement ne modifie que la fréquence d'images, le moteur et la limite de résolution, pas votre fond ni votre apparence.",
+			presetAuto: "Auto (selon le GPU)",
+			presetIgpu: "GPU intégré (sûr)",
+			presetBalanced: "GPU dédié (équilibré)",
+			presetBeast: "Haut de gamme (libre)",
+			tier_igpu: "GPU intégré",
+			tier_balanced: "GPU dédié d'entrée de gamme",
+			tier_beast: "GPU dédié haut de gamme",
+			tier_unknown: "GPU inconnu",
+			igpuNotice: "GPU intégré détecté. Protection des performances activée : 30 fps, résolution adaptative.",
+			balancedNotice: "GPU dédié détecté. Mode équilibré activé : 60 fps avec résolution adaptative.",
+			beastNotice: "GPU haut de gamme détecté. Mode libre activé : WebGPU et plafond de FPS élevé.",
+			presetClamped: "Ce profil dépasse la plage sûre du GPU ; retour à la configuration de protection.",
+			fpsWarn: "Au-delà de 40 fps, un GPU intégré chauffe sans devenir plus fluide.",
+			behind: "Composer les fenêtres masquées",
+			behindHint: "Activé, les applications derrière la fenêtre entrent dans la capture et transparaissent dans le verre (+0.3–0.8 s par capture) ; désactivé, seul le bureau reste.",
+			ink: "Couleur du texte",
+			inkHint: "Choisit automatiquement un texte noir ou blanc selon la luminosité ; un choix manuel est respecté et jamais écrasé",
+			inkHintWeb: "Échantillonné depuis la vignette du fond (les pixels de la page sont illisibles)",
+			inkAuto: "Auto (selon la luminosité)",
+			inkDark: "Texte foncé",
+			inkLight: "Texte clair",
+			updateGroup: "Mises à jour et téléchargements",
+			updateHint: "Interroge npm, GitHub et git pour la dernière version ; « Télécharger » ouvre la page du canal.",
+			checkUpdate: "Rechercher des mises à jour",
+			diagGroup: "Journal de diagnostic",
+			diagHint: "Test sur un autre PC ? Exportez un journal avec les versions, le matériel, l'état du fond d'écran et un instantané de la page, puis renvoyez-le.",
+			exportLog: "Exporter le journal",
+			exporting: "Exportation…",
+			copyLog: "Copier le journal",
+			logSaved: "Enregistré dans",
+			logCopied: "Copié dans le presse-papiers.",
+			logHostOnly: "L'instantané de page n'a pas pu être joint ; le journal ne contient que les infos de l'hôte.",
+			logHostMissing: "L'export n'est pas encore chargé (disponible après redémarrage de l'appli) ; l'instantané de page a été téléchargé :",
+			checking: "Vérification…",
+			updateCurrent: "Version actuelle",
+			updateUpToDate: "À jour",
+			updateAvailable: "Mise à jour disponible",
+			updateFailed: "Échec de la vérification",
+			updateNotPublished: "Pas encore publié",
+			updateTimeout: "Délai réseau dépassé",
+			updateUnreachable: "Injoignable",
+			download: "Télécharger",
+			updateInstallHint: "Installation sur un autre PC : gestionnaire de plugins → installer → dsh-theme-engine.",
+			sourceWe: "Projet Wallpaper Engine",
+			sourceFile: "Fichier local",
+			wePick: "Fonds d'écran",
+			weGroup: "Centre des fonds d'écran (Wallpaper Engine)",
+			weHint: "Lit la bibliothèque Steam / Wallpaper Engine locale : un fond vidéo peut servir directement de fond au verre ; les scènes et fonds web sont joués par WE puis captés via le bureau en direct.",
+			weNoEngine: "Wallpaper Engine n'est pas installé : le panneau de propriétés et les fichiers locaux restent utilisables, mais la bibliothèque n'apparaîtra pas.",
+			weHintAlign: "Alignement, position, miroir et vitesse de lecture ne s'appliquent qu'à la couche de verre, sans toucher aux réglages de Wallpaper Engine.",
+			weAlignPixel: "Pixel (1:1)",
+			wePropMute: "Muet",
+			wePropMuteHint: "Les fonds sont muets par défaut ; augmentez le volume puis désactivez le mode muet pour les entendre.",
+			wePropAudio: "Audio système",
+			wePropAudioHint: "Les fonds réactifs au son ont besoin de l'audio système. Une fois activé, 128 bandes de spectre sont envoyées à la page ; en cas de refus, elle revient à son balayage interne.",
+			weAudioStart: "Activer",
+			weAudioStop: "Arrêter",
+			weAudioLive: "Connecté",
+			weAudioDenied: "Refusé",
+			weAudioAsking: "Demande…",
+			weAudioIdle: "Désactivé",
+			weAudioStale: "Redémarrer DSH",
+			wePropReset: "Réinitialiser les propriétés",
+			weOwnProps: "Paramètres du fond",
+			weOwnHint: "Ces contrôles viennent du project.json du fond, comme le panneau « Propriétés » de Wallpaper Engine ; les changements s'appliquent en direct.",
+			weOwnScheme: "Couleur du thème",
+			wePanelShow: "Afficher le panneau de réglages du fond",
+			wePanelShowHint: "Masqué par défaut : le tiroir dessiné par le fond recouvre la conversation. Ouvrez-le pour ajuster ses paramètres.",
+			wePresetName: "Nom du préréglage",
+			wePresetDelete: "Supprimer",
+			wePresetEmpty: "Aucun préréglage : réglez les propriétés, nommez-les et enregistrez.",
+			weShareHint: "Voici le JSON du préréglage : copiez-le pour le partager, ou collez celui d'un autre puis importez.",
+			weImport: "Importer",
+			weJsonBad: "Ce JSON est illisible ; vérifiez-le et réessayez.",
+			weStorePage: "Wallpaper Engine (boutique Steam)",
+			weMissing: "Wallpaper Engine non détecté",
+			weRunning: "Wallpaper Engine en cours d'exécution",
+			weNotRunning: "Wallpaper Engine n'est pas lancé",
+			weCurrent: "Actuel :",
+			weRefresh: "Actualiser la bibliothèque",
+			weLoading: "Chargement…",
+			weStore: "Accélérateur Watt (Microsoft Store)",
+			weSearch: "Rechercher un fond d'écran…",
+			weFilter_all: "Tous",
+			weFilter_video: "Vidéo",
+			weFilter_scene: "Scène",
+			weFilter_web: "Web",
+			weType_video: "Vidéo",
+			weType_scene: "Scène",
+			weType_web: "Web",
+			weType_other: "Autre",
+			weType_app: "Application",
+			weGold: "Badge doré Wallpaper Engine",
+			weEmpty: "Aucun fond d'écran ne correspond au filtre.",
+			weApplied: "Appliqué comme fond du verre.",
+			weApply: "Utiliser comme fond du verre",
+			weInUse: "Utilisé",
+			weScenePlay: "Lire avec WebWallGL",
+			weSwitching: "Changement…",
+			weSwitched: "Wallpaper Engine a changé de fond ; le verre suit le bureau en direct.",
+			weSwitchFailed: "Échec du changement : ",
+			weOpenInWe: "Changer dans WE",
+			weScenePlayHint: "La scène est jouée par Wallpaper Engine : cette action demande le changement à WE ; le verre suit alors le bureau en direct au lieu d'une image fixe.",
+			weSceneEngineHint: "Rendu en direct par le moteur WebWallGL intégré (sous-ensemble : images, texte, particules, shaders et effets courants ; modèles, squelettes et sémantique SceneScript complète non pris en charge).",
+			wePreviewOnly: "Les fonds scène et web n'ont pas d'image lisible : leur aperçu est affiché et votre fond de bureau n'est pas modifié.",
+			wePreviewNone: "Cet élément n'a ni aperçu ni fichier vidéo lisible.",
+			weSceneUnsupported: "La scène n'a pas pu être chargée par le moteur intégré ; aperçu statique affiché (pas de retour à la capture du bureau).",
+			weScenePartial: "Lecture avec le moteur léger ; certaines couches ou effets ne sont pas pris en charge. Voir la console.",
+			weSceneScripts: "Autoriser les scripts de scène",
+			weSceneScriptsHint: "Les scripts s'exécutent dans la page, sans bac à sable de sécurité. À activer uniquement pour des scènes de confiance.",
+			weSceneFlag: "SCÈNE WE",
+			weWebOpening: "Préparation du bac à sable du fond web…",
+			weWebApplied: "Le fond web s'exécute dans un bac à sable ; le verre s'affiche par-dessus.",
+			weWebFailed: "Impossible d'ouvrir ce fond web : aucun index.html utilisable. Retour arrière effectué.",
+			weGlassGroup: "Apparence du verre",
+			modesGroup: "Modes d'apparence",
+			modesIndependentHint: "Chaque mode garde ses propres valeurs : régler le clair ne change pas le sombre.",
+			modeResetColor: "Réinitialiser la couleur",
+			modeSampledColor: "Couleur dominante",
+			modeResample: "Rééchantillonner",
+			modesHint: "Laissez la couleur du verre suivre le fond ou fixez-la ; seules les surfaces de verre changent, pas le thème DSH.",
+			mode_auto: "Suivre le thème",
+			mode_light: "Clair",
+			mode_dark: "Sombre",
+			mode_custom: "Couleur personnalisée",
+			mode_intelligent: "Échantillonnage auto",
+			modeHint_auto: "Le verre suit le thème clair/sombre de DSH (comportement actuel).",
+			modeHint_light: "Toujours du verre clair.",
+			modeHint_dark: "Toujours du verre sombre.",
+			modeHint_custom: "Génère toute la palette du verre à partir de la couleur ci-dessous.",
+			modeHint_intelligent: "Génère la palette du verre à partir de la couleur dominante du fond actuel.",
+			modeCustomColor: "Couleur du verre",
+			modeAutoInvert: "Toujours du verre sombre",
+			modeAutoInvertHint: "Garde le verre sombre même sur un fond clair : fonds sombres, texte clair, cartes sombres. Le givre ne s'épaissit que pour la lisibilité, sans blanchir les cartes. Désactivé, le verre suit le thème DSH.",
+			browserRoots: "Disques",
+			browserUp: "Niveau supérieur",
+			browserEmpty: "Aucun fichier multimédia utilisable ici.",
+			audioGroup: "Son",
+			audioHint: "Donnez une voix au verre : utilisez l'audio de Wallpaper Engine (joué par lui), ou ajoutez ici une liste de lecture locale et laissez le liquide suivre le rythme.",
+			audioEnable: "Lire l'audio local",
+			audioPlaylist: "Liste de lecture",
+			audioPlaylistHint: "mp3 / flac / wav / ogg / m4a / aac / opus, lus dans l'ordre et en boucle.",
+			audioAdd: "Ajouter un fichier audio",
+			audioEmpty: "Aucun fichier audio pour l'instant.",
+			audioRate: "Vitesse de lecture",
+			audioVolume: "Volume",
+			audioReactive: "Réactif à l'audio",
+			audioReactiveHint: "Transmet l'énergie audio au shader : le liquide pulse au rythme (basses plus marquées).",
+			audioSystem: "Audio système",
+			audioSystemHint: "Capture le son joué par la machine pour l'effet (autorisation du navigateur requise) ; aucune double lecture.",
+			audioSystemOn: "Activer l'audio système",
+			audioSystemOff: "Désactiver l'audio système",
+			audioTest: "Écouter",
+			audioBlocked: "Le navigateur a bloqué la lecture automatique ; cliquez sur « Écouter » pour démarrer.",
+			audioSystemDenied: "Autorisation de l'audio système annulée.",
+			audioFailed: "Échec du chargement de l'audio.",
+			elysiaLabel_scrim: "Voile",
+			elysiaLabel_border: "Bordure",
+			elysiaLabel_blur: "Flou du verre",
+			elysiaLabel_wallpaperBlur: "Flou du fond",
+			elysiaLabel_backgroundBrightness: "Luminosité",
+			elysiaLabel_backgroundContrast: "Contraste",
+			elysiaLabel_backgroundSaturate: "Saturation",
+			elysiaLabel_wallpaperOpacity: "Opacité du fond",
+			elysiaLabel_objectFit: "Ajustement",
+			elysiaLabel_flip: "Miroir",
+			elysiaLabel_contentRatingFilter: "Classification du contenu",
+			elysiaLabel_typeFilter: "Filtre par type",
+			elysiaLabel_playbackRate: "Vitesse de lecture",
+			elysiaLabel_videoVolume: "Volume",
+			elysiaLabel_videoAudioEnabled: "Audio vidéo",
+			elysiaLabel_fpsCap: "Limite de FPS",
+			elysiaLabel_sceneLive: "Scène animée",
+			elysiaLabel_sceneLiveFps: "FPS de la scène",
+			elysiaLabel_liveBootDelay: "Délai au démarrage",
+			elysiaLabel_audioSource: "Source audio",
+			elysiaLabel_adapterTarget: "Cible d'adaptation",
+			elysiaLabel_mediaIntegration: "Intégration média",
+			elysiaLabel_mediaLyricsOnline: "Paroles en ligne",
+			elysiaLabel_pauseOnHidden: "Pause si masqué",
+			elysiaLabel_pauseOnBlur: "Pause sans focus",
+			elysiaLabel_pauseOnBattery: "Pause sur batterie",
+			elysiaLabel_glassAlpha: "Opacité du verre",
+			elysiaLabel_glassColor: "Couleur du verre",
+			elysiaLabel_accent: "Couleur d'accent",
+			elysiaLabel_themeFollow: "Suivre le thème",
+			elysiaLabel_glassWindow: "Verre des fenêtres",
+			elysiaLabel_edgeCompat: "Compatibilité des bords",
+			elysiaLabel_sidebarGlass: "Verre de la barre latérale",
+			elysiaLabel_sidebarBlur: "Flou de la barre latérale",
+			elysiaLabel_sidebarAlpha: "Opacité de la barre latérale",
+			elysiaLabel_sidebarContentAlpha: "Opacité du contenu de la barre latérale",
+			elysiaLabel_leftSidebarGlass: "Verre de la barre latérale gauche",
+			elysiaLabel_sidebarColor: "Couleur de la barre latérale",
+			elysiaLabel_sidebarContentColor: "Couleur du contenu de la barre latérale",
+			elysiaLabel_caretColor: "Couleur du curseur",
+			elysiaLabel_rotationEnabled: "Rotation automatique",
+			elysiaLabel_rotationGroupId: "Groupe de rotation",
+			elysiaLabel_rotationGroups: "Groupes de rotation",
+			elysiaLabel_hiddenIds: "Fonds masqués",
+			elysiaLabel_userProps: "Propriétés utilisateur",
+			elysiaLabel_pickerLayout: "Disposition du sélecteur",
+			elysiaLabel_switchTransition: "Transition de changement",
+			elysiaLabel_switchTransitionDir: "Sens de la transition",
+			elysiaLabel_switchTransitionSpeed: "Vitesse de transition",
+			elysiaLabel_rotationSeeded: "Graine de rotation",
+			elysiaLabel_sceneLiveFailures: "Échecs de scène",
+			elysiaLabel_fontCustom: "Police personnalisée",
+			elysiaLabel_ropeShown: "Corde affichée",
+			elysiaLabel_ropeForm: "Forme de la corde",
+			elysiaLabel_ropeScale: "Taille de la corde",
+			elysiaLabel_noticeSeen: "Avis lu",
+			crashTitle: "Moteur de thème : erreur de rendu de l'interface",
+			crashHint: "Envoyez le texte d'erreur ci-dessus au mainteneur ; je corrigerai d'après la pile d'appels.",
+			weNoWallpaper: "Définissez un fond d'écran dans les paramètres système, puis revenez actualiser ici.",
+			audioErrNoWebAudio: "Web Audio n'est pas pris en charge dans cet environnement.",
+			audioErrSystemUnsupported: "La capture de l'audio système n'est pas prise en charge ici.",
+			audioErrNoTrack: "Aucune piste audio capturée. Cochez « Partager l'audio système ».",
+		};
+		const ja = {
+			section: "テーマエンジン",
+			title: "テーマエンジン",
+			look: "外観",
+			renderGroup: "描画と状態",
+			intro: "1つのプラグインで3つの背景モジュールを利用できます：内蔵 Liquid Glass、Wallpaper Engine、elysia395 互換。3つは同時に使えませんが、ダイナミックアイランドは独立して有効にできます。",
+			enable: "テーマエンジンを有効化",
+			weTabInstalled: "インストール済み",
+			weTabDiscover: "見つける",
+			weTabWorkshop: "ワークショップ",
+			weTabDisabled: "このバージョンではインストール済みの壁紙のみ表示されます",
+			weFilterResults: "絞り込み結果",
+			weProps: "プロパティ",
+			wePropColor: "テーマカラー",
+			wePropColorAuto: "壁紙に追従",
+			wePropVolume: "音量",
+			wePropSpeed: "再生速度",
+			wePropAlign: "配置",
+			wePropOffset: "位置",
+			wePropFlip: "反転",
+			wePropFilter: "画像フィルター",
+			wePropColorOptions: "カラーオプションを表示",
+			wePresets: "マイプリセット",
+			wePresetLoad: "読み込む",
+			wePresetSave: "保存",
+			wePresetSaved: "プリセットをローカルに保存しました。",
+			wePresetLoaded: "ローカルのプリセットを読み込みました。",
+			weApplyAll: "すべての壁紙に適用",
+			weShare: "JSON を共有",
+			weShareDone: "共有用 JSON を生成しました（UI デモ）。",
+			weSelectHint: "左側で壁紙を選ぶと、右側にそのプロパティが表示されます。",
+			wePlaylist: "プレイリスト",
+			wePlaylistHint: "プレイリストは Wallpaper Engine が管理します。",
+			weRead: "読み取り",
+			weReadHint: "読み取り機能は Wallpaper Engine が管理します。",
+			weSave: "保存",
+			weConfig: "設定",
+			weConfigHint: "詳細な設定は Wallpaper Engine を開いてください。",
+			weAdd: "壁紙を追加",
+			weEditor: "壁紙エディターを開く",
+			weConfirm: "確定",
+			weCancel: "キャンセル",
+			weAlignCover: "カバー",
+			weAlignContain: "収める",
+			weAlignStretch: "ストレッチ",
+			weAlignCenter: "中央",
+			weFilterNone: "なし",
+			weFilterMono: "モノクロ",
+			weFilterWarm: "暖色",
+			moduleTitle: "背景モジュール",
+			moduleHint: "Liquid Glass 背景、Wallpaper Engine、elysia395 互換は同時に使用できず、1つだけ有効にできます。ダイナミックアイランドは独立しており、どのモジュールとも同時に有効にできます。",
+			moduleGlass: "Liquid Glass 背景",
+			moduleGlassHint: "内蔵レンダラー：デスクトップのリアルタイムキャプチャ + 13-tap ガウスぼかしの Liquid Glass",
+			moduleWallpaper: "Wallpaper Engine",
+			moduleWallpaperHint: "Wallpaper Engine の壁紙ライブラリを読み込み、リアルタイムで再生します",
+			moduleElysia: "elysia395 壁紙エンジン互換",
+			moduleElysiaHint: "elysia395 自身の設定パネルを直接埋め込みます。ここでの変更は、そのまま elysia395 の設定変更になります。",
+			elysiaPanelLoading: "elysia395 の設定パネルを読み込み中…",
+			elysiaPanelMissing: "elysia395 が登録した設定パネルが見つかりません。プラグインが有効になっていることを確認してから「更新」を押してください。",
+			elysiaPanelError: "パネルの読み込みに失敗しました：",
+			elysiaProfile: "プロファイル：",
+			elysiaRestart: "プラグインはインストールされていますが、DSH を再起動するまで壁紙レイヤーは読み込まれません。両方を有効にすると、それぞれが1層ずつ描画します。",
+			elysiaMissing: "プロファイルの依存関係にも node_modules にも壁紙エンジンプラグインが見つかりません。",
+			elysiaSettings: "設定値",
+			elysiaReadonly: "ここには elysia395 の現在の設定が表示されるだけで、書き戻しは行いません。変更するには elysia395 自身の設定パネルを開いてください。",
+			elysiaConfig: "設定ファイル",
+			elysiaWallpaper: "現在の壁紙",
+			elysiaItems: "設定項目",
+			elysiaUpdated: "最終更新",
+			elysiaRefresh: "更新",
+			elysiaOn: "オン",
+			elysiaOff: "オフ",
+			elysiaNoConfig: "プラグインはインストールされていますが、読み込める設定ファイルがまだありません。一度設定を保存すると、ここに表示されます。",
+			elysiaReadError: "設定ファイルの読み込みに失敗しました：",
+			elysiaLegacy: "これは旧形式の設定です。現在の構造に合わせて表示しています。",
+			elysiaGroupLook: "画面",
+			elysiaGroupPlayback: "再生",
+			elysiaGroupGlass: "ガラスとテーマ",
+			elysiaGroupLibrary: "壁紙ライブラリ",
+			elysiaGroupOther: "その他",
+			moduleIsland: "ダイナミックアイランド",
+			moduleIslandHint: "独立したモジュールで、他のモジュールと同時に有効にできます",
+			wallpaperGlassHint: "背景のぼかし、彩度、ガラスの着色、フロスト濃度、壁紙の暗さ、リキッドフローはガラスレイヤーのパラメータです。Wallpaper Engine と Liquid Glass は同じガラスレイヤーを共有するため、「Liquid Glass 背景」でまとめて調整します。",
+			wallpaperGlassJump: "ガラスの外観を調整",
+			appearanceSharedHint: "外観パラメータはモジュールごとに保存されます。ここで調整するのは現在のモジュール（Liquid Glass または Wallpaper Engine）自身の外観で、モジュールを切り替えても互いに影響しません。",
+			moduleWeGlass: "Liquid Glass を有効化",
+			moduleWeGlassHint: "オフにすると Wallpaper Engine は元の壁紙だけを表示し、Liquid Glass 効果は重なりません。",
+			moduleIslandNote: "ダイナミックアイランドは Harness の上に重なる投影レイヤーです。状態と承認のブリッジはホストが担当し、ここでは表示と操作のみを行います。",
+			islandTitle: "ダイナミックアイランド",
+			islandIdle: "待機",
+			islandIdleHint: "すべてのセッションがアイドル",
+			islandRunning: "実行中",
+			islandAwaiting: "保留中",
+			islandCurrent: "現在",
+			islandUnread: "未読",
+			islandSubagents: "サブエージェント",
+			islandSessions: "セッション",
+			islandRuntime: "実行状態",
+			islandCards: "カードレイアウト",
+			islandCardsAll: "すべて",
+			islandCardsScroll: "スクロール",
+			islandCardsGroup: "分類",
+			islandDeckUsed: "使用済み",
+			islandDeckLeft: "残り",
+			islandDeckInput: "入力",
+			islandDeckOutput: "出力",
+			islandDeckCacheMiss: "キャッシュミス",
+			islandDeckPrev: "前のステップ",
+			islandDeckNow: "このステップ",
+			islandDeckNoApproval: "今回の承認は不要",
+			islandDeckScroll: "スクロールで切替",
+			islandPeak: "ピーク",
+			islandOffPeak: "オフピーク",
+			islandApiBalance: "API残高",
+			islandApiBalanceHint: "残高ソース未設定のため — 表示",
+			islandDiffTitle: "変更内容",
+			islandDiffAdded: "追加",
+			islandDiffRemoved: "削除",
+			islandDiffEmpty: "表示できる変更はありません",
+			islandDeckTotal: "合計",
+			islandCalendar: "カレンダー",
+			islandCalendarToday: "今日",
+			islandWeather: "天気",
+			islandWeatherForecast: "7日間予報",
+			islandWeatherLoading: "天気を取得中…",
+			islandWeatherEmpty: "天気データなし",
+			islandFeels: "体感",
+			islandHumidity: "湿度",
+			islandWind: "風速",
+			islandWeatherCalendar: "天気とカレンダー",
+			islandWeatherCity: "都市",
+			islandWeatherCityHint: "天気の都市。空欄ならネットワーク位置",
+
+			islandToolRead: "読取",
+			islandToolEdit: "編集",
+			islandToolWrite: "書込",
+			islandToolRun: "実行",
+			islandToolSearch: "検索",
+			islandToolBrowse: "閲覧",
+			islandToolDelegate: "委任",
+			islandToolOther: "操作",
+			islandTurn: "ターン",
+			islandStatusIdle: "アイドル",
+			islandStatusThinking: "思考中",
+			islandStatusToolRunning: "ツール実行中",
+			islandStatusApproval: "承認待ち",
+			islandStatusInput: "回答待ち",
+			islandStatusCompleted: "完了",
+			islandStatusFailed: "失敗",
+			islandStatusCancelled: "キャンセル済み",
+			islandApprovalTitle: "承認が必要",
+			islandApprovalOperation: "操作内容",
+			islandApprovalNoDetail: "メインウィンドウから引数の詳細が提供されていません。上記の理由を確認してください。",
+			islandApprovalTruncated: "内容が長いため省略されました",
+			islandApprovalCommand: "コマンド",
+			islandApprovalPath: "ファイル",
+			islandApprovalUrl: "URL",
+			islandApprovalQuery: "検索",
+			islandApprovalCode: "コード",
+			islandApprovalArguments: "引数",
+			islandOpenSession: "セッションを開く",
+			islandApprove: "1回だけ許可",
+			islandReject: "拒否",
+			islandQuestionTitle: "回答が必要です",
+			islandSubmitAnswer: "回答を送信",
+			islandNoAnswer: "選択するか回答を入力してください",
+			islandCustomAnswer: "カスタム回答…",
+			islandAwaitingMain: "メインウィンドウで処理してください",
+			islandActionAbove: "保留中の操作は上にあります",
+			islandUsage: "使用量",
+			islandToday: "今日",
+			island7d: "過去7日間",
+			island30d: "過去30日間",
+			islandCacheHit: "キャッシュヒット",
+			islandTools: "ツール",
+			islandCost: "概算コスト",
+			islandCostUnknown: "料金未設定",
+			islandContext: "コンテキスト",
+			islandUsageNote: "コストは料金表を設定すると表示されます。トークン数はホストの使用量記録に基づき、ローカル日付で区切られます。",
+			islandSystem: "システムリソース",
+			islandDisabled: "無効",
+			islandUnavailable: "利用不可",
+			islandCPU: "CPU",
+			islandMemory: "メモリ",
+			islandProcess: "プロセス",
+			islandGPU: "GPU",
+			islandTemp: "温度",
+			islandCapabilities: "機能とプラグイン",
+			islandRefresh: "更新",
+			islandNative: "ネイティブサブプラグイン",
+			islandPlugins: "読み込み済みプラグイン",
+			islandNoPlugins: "利用可能なプラグイン一覧がありません",
+			islandCapNote: "他の投影先はこのデータから動的にエントリを生成し、プラグイン UI をハードコードしないでください。",
+			islandFocus: "集中タイマー",
+			islandFocusHint: "ウィンドウが表示されフォーカスされている間の受動的な滞在時間のみを計測します。入力やモデル生成では一時停止しません。",
+			islandFocusEnabled: "集中リマインダーを有効化",
+			islandFocusEnabledHint: "しきい値に達したら画面から離れるよう促します。オフでもダイナミックアイランドの他の機能は使えます。",
+			islandFocusIdle: "受動滞在のしきい値",
+			islandFocusIdleHint: "連続してどのくらい滞在したら通知するか。",
+			islandFocusRepeat: "自動繰り返し",
+			islandFocusRepeatHint: "通知後に対処されない場合、自動で次のラウンドを開始します。0 はオフ。",
+			islandFocusRepeatOff: "オフ",
+			islandFocusStrict: "厳格モード",
+			islandFocusStrictHint: "しきい値に達すると画面全体を覆い、「このラウンドをスキップ」と「厳格モードを終了」だけを残します。",
+			islandFocusMinutes: "{n} 分",
+			islandFocusReminder: "休憩の時間です",
+			islandFocusReminderBody: "このセッションウィンドウに {n} 分間受動的に滞在しています。",
+			islandFocusContinue: "このラウンドを続行",
+			islandFocusSkip: "スキップ",
+			islandFocusSkipWarn: "この時間も消費としてカウントされます。スキップしますか？",
+			islandFocusConfirmSkip: "スキップする",
+			islandFocusCancel: "キャンセル",
+			islandFocusRestart: "タイマーをリセット",
+			islandFocusRemaining: "残り",
+			islandFocusRounds: "リマインダー回数",
+			islandFocusStrictOn: "厳格モードが有効です",
+			islandFocusStrictTitle: "画面から離れましょう",
+			islandFocusStrictBody: "{n} 分間連続して受動的に滞在しています。手元のセッションを片付けてから戻ってきてください。",
+			islandFocusSkipStrict: "このラウンドをスキップ（5分後に再開）",
+			islandFocusExitStrict: "厳格モードを終了",
+			islandFocusStrictFoot: "厳格モードでは自動繰り返しはありません。「このラウンドをスキップ」か「厳格モードを終了」のみです。",
+			islandMaterial: "アイランドの質感",
+			islandMaterialHint: "アイランドは背景モジュールとは独立したガラス設定を持ちます。リキッドは液体ガラスの壁紙を、フロストは内蔵のすりガラスを使い、壁紙を変えてもこの値は変わりません。",
+			islandMaterialMode: "素材モード",
+			islandMaterialModeHint: "自動は現在の背景モジュールに追従します。リキッド／フロストを固定することもできます。",
+			islandMaterialAuto: "自動（背景に追従）",
+			islandMaterialLiquid: "液体ガラス",
+			islandMaterialFrost: "内蔵フロスト",
+			islandMaterialOpacity: "ガラスの濃度",
+			islandMaterialBlur: "背景のぼかし",
+			islandMaterialSaturation: "背景の彩度",
+			islandMaterialBrightness: "背景の明るさ",
+			islandMaterialHighlight: "ハイライトの強さ",
+			islandMaterialGrain: "フロストの粒子",
+			islandHost: "ホスト",
+			islandConfigNote: "設定：~/.dsh/dsh-island-config.json",
+			islandOffline: "切断",
+			islandConnecting: "接続中",
+			islandCollapse: "折りたたむ",
+			islandNoSessions: "アクティブなセッションはありません",
+			islandCompleted: "完了",
+			modulePlugin: "プラグイン管理",
+			modulePluginHint: "このプラグインのバージョン、更新、実行状態を表示します。",
+			pluginHint: "モジュールの選択、更新の確認、壁紙の状態をここにまとめています。",
+			moduleLocked: "elysia395 壁紙エンジンをインストールすると、ここに互換オプションが表示されます。",
+			wallpaper: "デスクトップ壁紙を同期",
+			wallpaperHint: "現在のデスクトップをキャプチャします（Wallpaper Engine の動く壁紙を含む）。このウィンドウの背後に他のアプリがある場合、そのアプリの隠れている部分も合成されます。",
+			blur: "背景のぼかし",
+			saturation: "背景の彩度",
+			tint: "ガラスの着色",
+			veil: "フロスト濃度",
+			veilHint: "低いほど透明（ほぼ素のガラス）に、高いほどすりガラス状になります。明るい壁紙で文字が見えにくいときは少し上げてください。",
+			dim: "壁紙の暗さ",
+			flow: "リキッドフロー",
+			flowHint: "壁紙の屈折、分散、ハイライトの流れの強さ。",
+			sourceLabel: "背景ソース",
+			sourceHint: "「リアルデスクトップ」は画面座標でデスクトップを1:1にマッピングします（アイコンを含む）。「壁紙のみ」はアイコンなしの壁紙画像だけを使います。",
+			sourceDesktop: "リアルデスクトップ（アイコン含む）",
+			sourceWallpaper: "壁紙のみ（アイコンなし）",
+			refreshNow: "今すぐ更新",
+			reset: "既定に戻す",
+			status: "壁紙の状態",
+			ready: "同期済み",
+			missing: "壁紙が見つかりません",
+			error: "読み取り失敗",
+			off: "無効",
+			unknown: "—",
+			version: "バージョン",
+			moveHint: "ウィンドウ上でマウスを動かすと、ガラスのハイライトが追従します。",
+			perf: "パフォーマンス保護",
+			fps: "最大フレームレート",
+			fpsHint: "内蔵GPU では 30 fps を推奨。「無制限」は単体GPU のデスクトップ機でのみ使用してください。",
+			autoScale: "動的解像度",
+			renderMode: "描画エンジン",
+			renderModeHint: "WebGL は互換性が最も高く、WebGPU は GPU/ブラウザの対応が必要です。どちらのモードもガウスぼかしはシェーダーで処理します。",
+			upscaler: "Resolution upscaler",
+			upscalerHint: "Render at a lower internal resolution, then upscale spatially or temporally. FSR1 uses 12-tap EASU + RCAS; 65% is the safe 4K choice. Exclusive with SSAA.",
+			upscaleOff: "Off (native)",
+			upscaleBilinear: "Bilinear",
+			upscaleBicubic: "Bicubic",
+			upscaleLanczos: "Lanczos",
+			upscaleFsr1: "FSR1 (EASU 12-tap + RCAS)",
+			upscaleTaau: "TAA-style (temporal)",
+			upscaleChecker: "Checkerboard blend",
+			upscaleNeural: "Neural-style sharpen",
+			upscaleScale: "Internal resolution",
+			upscaleScaleHint: "50% is cheapest, 100% is sharpest; active only with an upscaler.",
+			msaa: "Anti-aliasing (SSAA)",
+			msaaHint: "WebGL1 has no hardware MSAA; this uses SSAA: render at 2x2/4x4, then box-resolve. Exclusive with upscaling; 4x4 is capped by the 16MP budget.",
+			msaaOff: "Off",
+			msaa2: "2x2 SSAA",
+			msaa4: "4x4 SSAA (16MP cap)",
+			msaa4Warn: "Under the 16MP budget, 1080p 4x4 resolves at about 2.8x (2x2 branch); 4K at about 1.4x (single tap). iGPUs may still stall.",
+			upscaleGroup: "Upscaling & anti-aliasing",
+			upscaleGroupHint: "A built-in post pipeline: render low, upscale spatially or temporally. FSR1 (12-tap EASU + RCAS), TAA-style, checkerboard blending and an edge-sharpen fallback. Upscaling and SSAA are mutually exclusive.",
+			upscaleBadge: "Theme pipeline",
+			upscaleSceneNative: "This is a WE scene wallpaper: the scene is already rasterized on its own stage, capped at a 1600×900 pixel budget. Theme composition stays at native output and adds no second upscale or SSAA pass; the controls above apply again for image or video wallpapers.",
+
+
+			renderWebgl: "WebGL（推奨）",
+			renderWebgpu: "WebGPU（実験的）",
+			webgpuUnavailable: "この環境では WebGPU を利用できないため、WebGL に自動で戻しました。",
+			autoScaleHint: "フレーム時間が長すぎるとシェーダーの解像度を下げて保護し、滑らかになると自動で戻します。",
+			unlimited: "無制限",
+			staticMode: "GPU の描画異常：静的な半透明マスクに切り替えました。冷えてから「再試行」を押すと Liquid Glass を復元できます。",
+			autoDisabled: "GPU 異常が2回続いたため、Liquid Glass を自動で無効にしました。マシンが冷えたことを確認してから手動で有効にしてください。",
+			retry: "再試行",
+			noticeClose: "わかりました",
+			renderer: "描画モード",
+			running: "流動中",
+			idleState: "オンデマンド描画",
+			pausedState: "一時停止中",
+			frozen: "フリーズ（静的）",
+			scale: "描画解像度",
+			frames: "累計フレーム",
+			hardware: "GPU",
+			hardwareHint: "起動時にバックグラウンドで読み取り（WEBGL_debug_renderer_info）、パフォーマンス段階の選択にのみ使用します。どこにもアップロードしません。",
+			preset: "スマートプリセット",
+			presetHint: "GPU に合わせてパフォーマンス段階を自動選択します。切り替えで変わるのはフレームレート、エンジン、解像度の上限だけで、壁紙や見た目の設定には触れません。",
+			presetAuto: "自動（GPU に追従）",
+			presetIgpu: "内蔵GPU セーフ",
+			presetBalanced: "単体GPU バランス",
+			presetBeast: "ハイエンド解放",
+			tier_igpu: "内蔵GPU",
+			tier_balanced: "エントリー単体GPU",
+			tier_beast: "ハイエンド単体GPU",
+			tier_unknown: "不明な GPU",
+			igpuNotice: "内蔵GPU を検出したため、パフォーマンス保護モードを有効にしました：30 fps、動的解像度。",
+			balancedNotice: "単体GPU を検出したため、バランスモードを有効にしました：60 fps + 動的解像度。",
+			beastNotice: "高性能 GPU を検出したため、解放モードを有効にしました：WebGPU + 高フレームレート。",
+			presetClamped: "この段階は GPU の安全範囲を超えるため、保護設定に自動で戻しました。",
+			fpsWarn: "内蔵GPU では 40 fps を超えても滑らかにならず、熱くなるだけです。",
+			behind: "隠れたウィンドウを合成",
+			behindHint: "有効にすると、ウィンドウの背後にあるアプリも背景にキャプチャされ、ガラス越しに透けて見えます（キャプチャごとに 0.3〜0.8 秒多くかかります）。オフの場合はデスクトップの下地のみを残します。",
+			ink: "文字色",
+			inkHint: "背景の明るさに応じて黒/白の文字を自動で切り替えます。手動で選んだ場合は尊重され、書き換えられません。",
+			inkHintWeb: "壁紙のサムネイルから抽出（ページのピクセルは読み取れません）",
+			inkAuto: "自動（背景の明るさ）",
+			inkDark: "濃い文字",
+			inkLight: "明るい文字",
+			updateGroup: "更新とダウンロード",
+			updateHint: "npm、GitHub、git の3つの経路で最新バージョンを確認します。「ダウンロード」は該当ページを開きます。",
+			checkUpdate: "更新を確認",
+			diagGroup: "診断ログ",
+			diagHint: "別の PC でテストするときは、エクスポートを押すとバージョン、ハードウェア、壁紙の状態、ページスナップショットを含むログファイルが生成されます。それを送り返してください。",
+			exportLog: "ログをエクスポート",
+			exporting: "エクスポート中…",
+			copyLog: "ログをコピー",
+			logSaved: "保存先",
+			logCopied: "クリップボードにコピーしました。",
+			logHostOnly: "ページスナップショットをリクエストに添付できなかったため、ログにはホスト側の情報のみ含まれます。",
+			logHostMissing: "エクスポート API がまだ読み込まれていません（デスクトップアプリを再起動すると使えます）。代わりにページスナップショットをダウンロードしました：",
+			checking: "確認中…",
+			updateCurrent: "現在のバージョン",
+			updateUpToDate: "最新です",
+			updateAvailable: "新しいバージョンがあります",
+			updateFailed: "確認に失敗しました",
+			updateNotPublished: "未公開",
+			updateTimeout: "ネットワークタイムアウト",
+			updateUnreachable: "接続できません",
+			download: "ダウンロード",
+			updateInstallHint: "他の PC へのインストール：プラグイン管理 → インストール → dsh-theme-engine。",
+			sourceWe: "Wallpaper Engine プロジェクト",
+			sourceFile: "ローカルファイル",
+			wePick: "壁紙の選択",
+			weGroup: "壁紙ハブ（Wallpaper Engine）",
+			weHint: "本機の Steam / Wallpaper Engine の壁紙ライブラリを読み込みます。動画壁紙はそのままガラス背景に使え、シーン/ウェブ壁紙は WE が再生し、リアルタイムのデスクトップキャプチャ経由でガラスに入ります。",
+			weNoEngine: "本機に Wallpaper Engine がインストールされていません。以下のプロパティパネルとローカルファイルはそのまま使えますが、壁紙ライブラリは表示されません。",
+			weHintAlign: "配置、位置、反転、再生速度はガラス背景のレイヤーにのみ作用し、Wallpaper Engine 自体の設定は変更しません。",
+			weAlignPixel: "ピクセル（1:1）",
+			wePropMute: "ミュート",
+			wePropMuteHint: "壁紙は既定でミュートです。音量を上げたうえで手動でミュートを解除すると音が出ます。",
+			wePropAudio: "システムオーディオ",
+			wePropAudioHint: "音に反応する壁紙はシステム音声を読み取ることで動きます。有効にすると 128 バンドのスペクトルをページに送ります。拒否された場合、ページは内蔵の合成スペクトルに自動でフォールバックします。",
+			weAudioStart: "有効化",
+			weAudioStop: "停止",
+			weAudioLive: "接続済み",
+			weAudioDenied: "拒否されました",
+			weAudioAsking: "要求中",
+			weAudioIdle: "オフ",
+			weAudioStale: "DSH の再起動が必要",
+			wePropReset: "プロパティを既定に戻す",
+			weOwnProps: "壁紙プロパティ",
+			weOwnHint: "これらのコントロールは壁紙自身の project.json で定義されており、Wallpaper Engine の「プロパティ」パネルと同じものです。変更は即座に反映されます。",
+			weOwnScheme: "テーマカラー",
+			wePanelShow: "壁紙付属の設定パネルを表示",
+			wePanelShowHint: "既定では非表示です。壁紙が描く設定ドロワーはチャットの上に重なるため、壁紙のパラメータを調整するときだけ有効にしてください。",
+			wePresetName: "プリセット名",
+			wePresetDelete: "削除",
+			wePresetEmpty: "プリセットはまだありません。プロパティを調整し、名前を付けて保存してください。",
+			weShareHint: "ここはプリセット JSON です。他の人にコピーしたり、他の人の JSON を貼り付けてインポートできます。",
+			weImport: "インポート",
+			weJsonBad: "この JSON を読み取れませんでした。確認してもう一度試してください。",
+			weStorePage: "Wallpaper Engine（Steam ストア）",
+			weMissing: "Wallpaper Engine が見つかりません",
+			weRunning: "Wallpaper Engine 実行中",
+			weNotRunning: "Wallpaper Engine 未実行",
+			weCurrent: "現在：",
+			weRefresh: "壁紙ライブラリを更新",
+			weLoading: "読み込み中…",
+			weStore: "Watt アクセラレータ（Microsoft Store）",
+			weSearch: "壁紙を検索…",
+			weFilter_all: "すべて",
+			weFilter_video: "動画",
+			weFilter_scene: "シーン",
+			weFilter_web: "ウェブ",
+			weType_video: "動画",
+			weType_scene: "シーン",
+			weType_web: "ウェブ",
+			weType_other: "その他",
+			weType_app: "アプリ",
+			weGold: "Wallpaper Engine ゴールドバッジ",
+			weEmpty: "絞り込み条件に一致する壁紙はありません。",
+			weApplied: "ガラス背景として適用しました。",
+			weApply: "ガラス背景として適用",
+			weInUse: "使用中",
+			weScenePlay: "WebWallGL で再生",
+			weSwitching: "切り替え中…",
+			weSwitched: "Wallpaper Engine に壁紙を切り替えさせました。ガラスはリアルタイムのデスクトップに追従します。",
+			weSwitchFailed: "切り替えに失敗しました：",
+			weOpenInWe: "WE で切り替え",
+			weScenePlayHint: "シーンは Wallpaper Engine が再生します。ここから WE に切り替えを指示し、ガラスは静止画で代用せず、リアルタイムのデスクトップに追従します。",
+			weSceneEngineHint: "内蔵 WebWallGL エンジンでリアルタイム描画します（サブセット：画像・テキスト・パーティクル・一般的なシェーダーとエフェクト。モデル、ボーン、完全な SceneScript セマンティクスは非対応）。",
+			wePreviewOnly: "シーン/ウェブ壁紙には読み取れる映像がないため、プレビュー画像を表示しています。デスクトップの壁紙は変更されません。",
+			wePreviewNone: "この項目にはプレビュー画像も、直接読み取れる動画ファイルもありません。",
+			weSceneUnsupported: "内蔵エンジンでシーンを読み込めなかったため、静的プレビューを表示しています（デスクトップキャプチャには切り替えません）。",
+			weScenePartial: "軽量エンジンで再生中です。一部のレイヤーやエフェクトは未対応です。詳細はコンソールを参照してください。",
+			weSceneScripts: "シーンスクリプトを許可",
+			weSceneScriptsHint: "スクリプトはページのコンテキストで実行され、セキュリティサンドボックスではありません。信頼できるシーンでのみ有効にしてください。",
+			weSceneFlag: "WE シーン",
+			weWebOpening: "ウェブ壁紙のサンドボックスを準備中…",
+			weWebApplied: "ウェブ壁紙はサンドボックス内で描画され、その上にガラス効果が重なります。",
+			weWebFailed: "ウェブ壁紙を開けませんでした：この項目には使える index.html がありません。元に戻しました。",
+			weGlassGroup: "ガラスの外観",
+			modesGroup: "外観モード（4種）",
+			modesIndependentHint: "各モードはそれぞれパラメータを保存します。ライトで調整した値がダークに影響することはありません。",
+			modeResetColor: "既定色に戻す",
+			modeSampledColor: "現在のメインカラー",
+			modeResample: "色を再取得",
+			modesHint: "ガラス色を壁紙に追従させるか手動で指定します。ガラス面の下地色のみを上書きし、DSH 自体のテーマ設定は変更しません。",
+			mode_auto: "テーマに追従",
+			mode_light: "ライト",
+			mode_dark: "ダーク",
+			mode_custom: "カスタムカラー",
+			mode_intelligent: "スマートサンプリング",
+			modeHint_auto: "ガラスの下地色が DSH のライト/ダークテーマに追従します（現在の動作）。",
+			modeHint_light: "常にライトのガラスを使用します。",
+			modeHint_dark: "常にダークのガラスを使用します。",
+			modeHint_custom: "下の色からガラス下地の配色を生成します。",
+			modeHint_intelligent: "現在の壁紙のメインカラーからガラス下地色を生成します。",
+			modeCustomColor: "ガラスのメインカラー",
+			modeAutoInvert: "常にダークガラスを使用",
+			modeAutoInvertHint: "明るい壁紙でもダークガラスを維持します：暗い下地、明るい文字、暗いカード。フロストは文字がはっきり読めるかどうかに応じて自動で厚くなるだけで、明るく見せるためにカードを白く塗ることはありません。オフにすると DSH テーマに追従します。",
+			browserRoots: "ドライブ",
+			browserUp: "上の階層",
+			browserEmpty: "ここに使えるメディアファイルはありません。",
+			audioGroup: "サウンド",
+			audioHint: "ガラスの背後に音を響かせます：Wallpaper Engine 自身の音声（WE が再生）を使うか、ここでローカルの音楽プレイリストを再生し、ビートに合わせてガラスを揺らせます。",
+			audioEnable: "ローカル音声を再生",
+			audioPlaylist: "プレイリスト",
+			audioPlaylistHint: "mp3 / flac / wav / ogg / m4a / aac / opus に対応しています。順番にループ再生します。",
+			audioAdd: "音声を追加",
+			audioEmpty: "音声ファイルはまだありません。",
+			audioRate: "再生速度",
+			audioVolume: "音量",
+			audioReactive: "オーディオリアクティブ",
+			audioReactiveHint: "音声のエネルギーをシェーダーに渡し、ビートに合わせて液面を揺らします（低音がより強調されます）。",
+			audioSystem: "システムオーディオ",
+			audioSystemHint: "本機で再生中の音を取得してリアクティブ効果に使います（ブラウザの共有許可が必要）。二重再生はしません。",
+			audioSystemOn: "システムオーディオを有効化",
+			audioSystemOff: "システムオーディオを無効化",
+			audioTest: "試聴",
+			audioBlocked: "ブラウザが自動再生をブロックしました。「試聴」を押して再生を開始してください。",
+			audioSystemDenied: "システムオーディオの許可がキャンセルされました。",
+			audioFailed: "音声の読み込みに失敗しました。",
+			elysiaLabel_scrim: "スクリム",
+			elysiaLabel_border: "枠線",
+			elysiaLabel_blur: "ガラスのぼかし",
+			elysiaLabel_wallpaperBlur: "壁紙のぼかし",
+			elysiaLabel_backgroundBrightness: "明るさ",
+			elysiaLabel_backgroundContrast: "コントラスト",
+			elysiaLabel_backgroundSaturate: "彩度",
+			elysiaLabel_wallpaperOpacity: "壁紙の不透明度",
+			elysiaLabel_objectFit: "フィット方式",
+			elysiaLabel_flip: "反転",
+			elysiaLabel_contentRatingFilter: "コンテンツレーティング",
+			elysiaLabel_typeFilter: "種類フィルター",
+			elysiaLabel_playbackRate: "再生速度",
+			elysiaLabel_videoVolume: "音量",
+			elysiaLabel_videoAudioEnabled: "動画の音声",
+			elysiaLabel_fpsCap: "フレームレート上限",
+			elysiaLabel_sceneLive: "シーンのライブ表示",
+			elysiaLabel_sceneLiveFps: "シーン FPS",
+			elysiaLabel_liveBootDelay: "起動遅延",
+			elysiaLabel_audioSource: "オーディオソース",
+			elysiaLabel_adapterTarget: "アダプターターゲット",
+			elysiaLabel_mediaIntegration: "メディア連携",
+			elysiaLabel_mediaLyricsOnline: "オンライン歌詞",
+			elysiaLabel_pauseOnHidden: "非表示時に一時停止",
+			elysiaLabel_pauseOnBlur: "フォーカス喪失時に一時停止",
+			elysiaLabel_pauseOnBattery: "バッテリー駆動時に一時停止",
+			elysiaLabel_glassAlpha: "ガラスの透明度",
+			elysiaLabel_glassColor: "ガラス色",
+			elysiaLabel_accent: "アクセントカラー",
+			elysiaLabel_themeFollow: "テーマに追従",
+			elysiaLabel_glassWindow: "ウィンドウガラス",
+			elysiaLabel_edgeCompat: "エッジ互換",
+			elysiaLabel_sidebarGlass: "サイドバーガラス",
+			elysiaLabel_sidebarBlur: "サイドバーのぼかし",
+			elysiaLabel_sidebarAlpha: "サイドバーの透明度",
+			elysiaLabel_sidebarContentAlpha: "サイドバー内容の透明度",
+			elysiaLabel_leftSidebarGlass: "左サイドバーガラス",
+			elysiaLabel_sidebarColor: "サイドバー色",
+			elysiaLabel_sidebarContentColor: "サイドバー内容の色",
+			elysiaLabel_caretColor: "カーソル色",
+			elysiaLabel_rotationEnabled: "自動ローテーション",
+			elysiaLabel_rotationGroupId: "ローテーショングループ ID",
+			elysiaLabel_rotationGroups: "ローテーショングループ",
+			elysiaLabel_hiddenIds: "非表示の壁紙",
+			elysiaLabel_userProps: "ユーザープロパティ",
+			elysiaLabel_pickerLayout: "ピッカーレイアウト",
+			elysiaLabel_switchTransition: "切り替えトランジション",
+			elysiaLabel_switchTransitionDir: "トランジション方向",
+			elysiaLabel_switchTransitionSpeed: "トランジション速度",
+			elysiaLabel_rotationSeeded: "ローテーションシード",
+			elysiaLabel_sceneLiveFailures: "シーンの失敗記録",
+			elysiaLabel_fontCustom: "カスタムフォント",
+			elysiaLabel_ropeShown: "ロープ表示",
+			elysiaLabel_ropeForm: "ロープ形状",
+			elysiaLabel_ropeScale: "ロープの大きさ",
+			elysiaLabel_noticeSeen: "お知らせ既読",
+			crashTitle: "テーマエンジン：UI の描画に失敗しました",
+			crashHint: "上のエラーメッセージをメンテナーに送ってください。スタックトレースから修正します。",
+			weNoWallpaper: "システム設定でデスクトップ壁紙を設定してから、ここに戻って更新してください。",
+			audioErrNoWebAudio: "この環境では Web Audio がサポートされていません。",
+			audioErrSystemUnsupported: "この環境ではシステムオーディオのキャプチャがサポートされていません。",
+			audioErrNoTrack: "オーディオトラックを取得できませんでした。「システムオーディオを共有」にチェックを入れてください。"
+		};
+		const pt = {
+			section: "Motor de temas",
+			title: "Motor de temas",
+			look: "Aparência",
+			renderGroup: "Renderização e estado",
+			intro: "Um único plugin, três módulos de fundo: Liquid Glass integrado, Wallpaper Engine e compatibilidade com elysia395. Escolha apenas um; o Dynamic Island é independente.",
+			enable: "Ativar o Motor de temas",
+			weTabInstalled: "Instalados",
+			weTabDiscover: "Descobrir",
+			weTabWorkshop: "Oficina",
+			weTabDisabled: "Esta versão mostra apenas papéis de parede instalados",
+			weFilterResults: "Resultados filtrados",
+			weProps: "Propriedades",
+			wePropColor: "Tema de cores",
+			wePropColorAuto: "Seguir papel de parede",
+			wePropVolume: "Volume",
+			wePropSpeed: "Velocidade de reprodução",
+			wePropAlign: "Alinhamento",
+			wePropOffset: "Posição",
+			wePropFlip: "Inverter",
+			wePropFilter: "Filtro de imagem",
+			wePropColorOptions: "Mostrar opções de cor",
+			wePresets: "Suas predefinições",
+			wePresetLoad: "Carregar",
+			wePresetSave: "Salvar",
+			wePresetSaved: "Predefinição salva neste dispositivo.",
+			wePresetLoaded: "Predefinição local carregada.",
+			weApplyAll: "Aplicar a todos os papéis de parede",
+			weShare: "Compartilhar JSON",
+			weShareDone: "JSON de compartilhamento gerado (demonstração da interface).",
+			weSelectHint: "Selecione um papel de parede à esquerda para ver as propriedades à direita.",
+			wePlaylist: "Lista de reprodução",
+			wePlaylistHint: "A lista de reprodução é gerenciada pelo Wallpaper Engine.",
+			weRead: "Ler",
+			weReadHint: "A leitura é gerenciada pelo Wallpaper Engine.",
+			weSave: "Salvar",
+			weConfig: "Configurar",
+			weConfigHint: "Abra o Wallpaper Engine para mais configurações.",
+			weAdd: "Adicionar papel de parede",
+			weEditor: "Abrir editor de papel de parede",
+			weConfirm: "Confirmar",
+			weCancel: "Cancelar",
+			weAlignCover: "Cobrir",
+			weAlignContain: "Ajustar",
+			weAlignStretch: "Esticar",
+			weAlignCenter: "Centralizar",
+			weFilterNone: "Nenhum",
+			weFilterMono: "Preto e branco",
+			weFilterWarm: "Quente",
+			moduleTitle: "Módulos de fundo",
+			moduleHint: "Liquid Glass, Wallpaper Engine e a compatibilidade com elysia395 são mutuamente exclusivos: ative só um. O Dynamic Island é independente e pode rodar com qualquer módulo.",
+			moduleGlass: "Fundo Liquid Glass",
+			moduleGlassHint: "Renderização integrada: captura da área de trabalho em tempo real + Liquid Glass gaussiano de 13 taps",
+			moduleWallpaper: "Wallpaper Engine",
+			moduleWallpaperHint: "Lê a biblioteca do Wallpaper Engine e reproduz em tempo real",
+			moduleElysia: "Compatibilidade com o motor elysia395",
+			moduleElysiaHint: "Incorpora o próprio painel de configurações dele; alterar aqui é alterar a configuração dele.",
+			elysiaPanelLoading: "Carregando o painel de configurações do elysia395…",
+			elysiaPanelMissing: "Nenhum painel de configurações registrado pelo elysia395 foi encontrado. Confirme que o plugin está ativado e clique em Atualizar.",
+			elysiaPanelError: "Falha ao ler o painel: ",
+			elysiaProfile: "Arquivo de configuração: ",
+			elysiaRestart: "O plugin está instalado; a camada de papel de parede dele só será carregada após reiniciar o DSH. Com os dois ativados, cada um desenha uma camada.",
+			elysiaMissing: "O plugin do motor de papéis de parede não foi encontrado nas dependências do profile nem em node_modules.",
+			elysiaSettings: "Valores das configurações",
+			elysiaReadonly: "Aqui só são exibidas as configurações atuais do elysia395, sem gravar de volta; para alterar, abra o painel de configurações dele.",
+			elysiaConfig: "Arquivo de configuração",
+			elysiaWallpaper: "Papel de parede atual",
+			elysiaItems: "Itens de configuração",
+			elysiaUpdated: "Última alteração",
+			elysiaRefresh: "Atualizar",
+			elysiaOn: "Ativado",
+			elysiaOff: "Desativado",
+			elysiaNoConfig: "O plugin está instalado, mas ainda não há um arquivo de configuração legível; ele aparecerá aqui depois que as configurações forem salvas uma vez.",
+			elysiaReadError: "Falha ao ler o arquivo de configuração: ",
+			elysiaLegacy: "Este é um formato de configuração antigo, exibido com a estrutura atual.",
+			elysiaGroupLook: "Imagem",
+			elysiaGroupPlayback: "Reprodução",
+			elysiaGroupGlass: "Vidro e tema",
+			elysiaGroupLibrary: "Biblioteca de papéis de parede",
+			elysiaGroupOther: "Outros",
+			moduleIsland: "Dynamic Island",
+			moduleIslandHint: "Módulo independente; pode ser ativado junto com outros módulos",
+			wallpaperGlassHint: "Desfoque do fundo, saturação, tonalidade do vidro, densidade do fosco, escurecimento e fluxo líquido pertencem à camada de vidro. O Wallpaper Engine e o Liquid Glass compartilham a mesma camada de vidro, que é ajustada em “Fundo Liquid Glass”.",
+			wallpaperGlassJump: "Ajustar a aparência do vidro",
+			appearanceSharedHint: "Os parâmetros de aparência são salvos por módulo: aqui você ajusta a aparência do módulo atual (Liquid Glass ou Wallpaper Engine); trocar de módulo não afeta os outros.",
+			moduleWeGlass: "Ativar Liquid Glass",
+			moduleWeGlassHint: "Quando desativado, o Wallpaper Engine exibe apenas o papel de parede original, sem o efeito Liquid Glass.",
+			moduleIslandNote: "O Dynamic Island é uma camada de projeção sobre o Harness; o host cuida do estado e da ponte de aprovação, e esta camada cuida apenas da apresentação e da interação.",
+			islandTitle: "Dynamic Island",
+			islandIdle: "Em espera",
+			islandIdleHint: "Todas as sessões ociosas",
+			islandRunning: "Em execução",
+			islandAwaiting: "Pendente",
+			islandCurrent: "Atual",
+			islandUnread: "Não lidas",
+			islandSubagents: "Subagentes",
+			islandSessions: "Sessões",
+			islandRuntime: "Estado de execução",
+			islandCards: "Layout dos cartões",
+			islandCardsAll: "Tudo",
+			islandCardsScroll: "Rolagem",
+			islandCardsGroup: "Agrupado",
+			islandDeckUsed: "Usado",
+			islandDeckLeft: "Restante",
+			islandDeckInput: "Entrada",
+			islandDeckOutput: "Saída",
+			islandDeckCacheMiss: "Falha de cache",
+			islandDeckPrev: "Passo anterior",
+			islandDeckNow: "Este passo",
+			islandDeckNoApproval: "Sem aprovação neste turno",
+			islandDeckScroll: "Role para trocar",
+			islandPeak: "Pico",
+			islandOffPeak: "Fora de pico",
+			islandApiBalance: "Saldo da API",
+			islandApiBalanceHint: "Sem fonte de saldo; mostra —",
+			islandDiffTitle: "Detalhes da alteração",
+			islandDiffAdded: "Adicionado",
+			islandDiffRemoved: "Removido",
+			islandDiffEmpty: "Nenhuma alteração para mostrar",
+			islandDeckTotal: "Total",
+			islandCalendar: "Calendário",
+			islandCalendarToday: "Hoje",
+			islandWeather: "Clima",
+			islandWeatherForecast: "Previsão de 7 dias",
+			islandWeatherLoading: "Carregando o clima…",
+			islandWeatherEmpty: "Sem dados de clima",
+			islandFeels: "Sensação",
+			islandHumidity: "Umidade",
+			islandWind: "Vento",
+			islandWeatherCalendar: "Clima e calendário",
+			islandWeatherCity: "Cidade",
+			islandWeatherCityHint: "Cidade para o clima; vazio usa a localização da rede",
+
+			islandToolRead: "Ler",
+			islandToolEdit: "Editar",
+			islandToolWrite: "Escrever",
+			islandToolRun: "Executar",
+			islandToolSearch: "Buscar",
+			islandToolBrowse: "Navegar",
+			islandToolDelegate: "Delegar",
+			islandToolOther: "Ação",
+			islandTurn: "Turno",
+			islandStatusIdle: "Ociosa",
+			islandStatusThinking: "Pensando",
+			islandStatusToolRunning: "Ferramenta em execução",
+			islandStatusApproval: "Aguardando aprovação",
+			islandStatusInput: "Aguardando resposta",
+			islandStatusCompleted: "Concluída",
+			islandStatusFailed: "Falhou",
+			islandStatusCancelled: "Cancelada",
+			islandApprovalTitle: "Aprovação necessária",
+			islandApprovalOperation: "Operação",
+			islandApprovalNoDetail: "A janela principal não forneceu detalhes dos argumentos; leia o motivo acima.",
+			islandApprovalTruncated: "Conteúdo truncado",
+			islandApprovalCommand: "Comando",
+			islandApprovalPath: "Arquivo",
+			islandApprovalUrl: "URL",
+			islandApprovalQuery: "Consulta",
+			islandApprovalCode: "Código",
+			islandApprovalArguments: "Argumentos",
+			islandOpenSession: "Abrir sessão",
+			islandApprove: "Permitir uma vez",
+			islandReject: "Recusar",
+			islandQuestionTitle: "Sua resposta é necessária",
+			islandSubmitAnswer: "Enviar resposta",
+			islandNoAnswer: "Selecione ou preencha uma resposta",
+			islandCustomAnswer: "Resposta personalizada…",
+			islandAwaitingMain: "Resolva na janela principal",
+			islandActionAbove: "As ações pendentes estão acima",
+			islandUsage: "Uso",
+			islandToday: "Hoje",
+			island7d: "Últimos 7 dias",
+			island30d: "Últimos 30 dias",
+			islandCacheHit: "Acertos de cache",
+			islandTools: "Ferramentas",
+			islandCost: "Custo estimado",
+			islandCostUnknown: "Preço não configurado",
+			islandContext: "Contexto",
+			islandUsageNote: "O custo só aparece depois de configurar a tabela de preços; a contagem de tokens vem dos registros de uso do host, dividida por dia local.",
+			islandSystem: "Recursos do sistema",
+			islandDisabled: "Desativado",
+			islandUnavailable: "Indisponível",
+			islandCPU: "CPU",
+			islandMemory: "Memória",
+			islandProcess: "Processo",
+			islandGPU: "GPU",
+			islandTemp: "Temperatura",
+			islandCapabilities: "Recursos e plugins",
+			islandRefresh: "Atualizar",
+			islandNative: "Subplugin nativo",
+			islandPlugins: "Plugins carregados",
+			islandNoPlugins: "Nenhuma lista de plugins disponível",
+			islandCapNote: "Outras projeções devem gerar as entradas a partir destes dados, sem embutir a UI dos plugins no código.",
+			islandFocus: "Cronômetro de foco",
+			islandFocusHint: "Conta apenas o tempo passivo com a janela visível e em foco; digitar e a geração do modelo não pausam a contagem.",
+			islandFocusEnabled: "Ativar lembrete de foco",
+			islandFocusEnabledHint: "Avisa para sair da tela ao atingir o tempo; desativado, o restante do Dynamic Island continua funcionando.",
+			islandFocusIdle: "Limite de permanência passiva",
+			islandFocusIdleHint: "Tempo de permanência contínua antes do aviso.",
+			islandFocusRepeat: "Repetir automaticamente",
+			islandFocusRepeatHint: "Se ninguém responder ao aviso, reinicia o ciclo; 0 desativa.",
+			islandFocusRepeatOff: "Desativado",
+			islandFocusStrict: "Modo estrito",
+			islandFocusStrictHint: "Ao atingir o limite, cobre a tela inteira e deixa apenas “Pular este ciclo” e “Sair do modo estrito”.",
+			islandFocusMinutes: "{n} minutos",
+			islandFocusReminder: "Hora de descansar",
+			islandFocusReminderBody: "Você ficou {n} minutos nesta janela de sessão sem interagir.",
+			islandFocusContinue: "Continuar este ciclo",
+			islandFocusSkip: "Pular",
+			islandFocusSkipWarn: "Esse período ainda conta no consumo. Pular mesmo assim?",
+			islandFocusConfirmSkip: "Confirmar pulo",
+			islandFocusCancel: "Cancelar",
+			islandFocusRestart: "Reiniciar contagem",
+			islandFocusRemaining: "Restante",
+			islandFocusRounds: "Avisos",
+			islandFocusStrictOn: "Modo estrito ativado",
+			islandFocusStrictTitle: "Hora de sair da tela",
+			islandFocusStrictBody: "Você ficou {n} minutos consecutivos sem interagir. Termine as conversas em andamento e volte.",
+			islandFocusSkipStrict: "Pular este ciclo (reiniciar em 5 minutos)",
+			islandFocusExitStrict: "Sair do modo estrito",
+			islandFocusStrictFoot: "No modo estrito não há repetição automática; só é possível pular este ciclo ou sair do modo estrito.",
+			islandMaterial: "Material da ilha",
+			islandMaterialHint: "A ilha tem parâmetros de vidro próprios, independentes do módulo de fundo: líquido usa o papel de parede de vidro líquido, gelo é o painel fosco integrado, e trocar de papel de parede não altera estes valores.",
+			islandMaterialMode: "Modo de material",
+			islandMaterialModeHint: "Automático segue o módulo de fundo ativo; também é possível fixar líquido ou gelo.",
+			islandMaterialAuto: "Automático (seguir fundo)",
+			islandMaterialLiquid: "Vidro líquido",
+			islandMaterialFrost: "Gelo integrado",
+			islandMaterialOpacity: "Densidade do vidro",
+			islandMaterialBlur: "Desfoque do fundo",
+			islandMaterialSaturation: "Saturação do fundo",
+			islandMaterialBrightness: "Brilho do fundo",
+			islandMaterialHighlight: "Intensidade do reflexo",
+			islandMaterialGrain: "Grão de gelo",
+			islandHost: "Host",
+			islandConfigNote: "Configuração: ~/.dsh/dsh-island-config.json",
+			islandOffline: "Conexão perdida",
+			islandConnecting: "Conectando",
+			islandCollapse: "Recolher",
+			islandNoSessions: "Nenhuma sessão ativa",
+			islandCompleted: "Concluído",
+			modulePlugin: "Gerenciar plugins",
+			modulePluginHint: "Versão, atualizações e estado de execução deste plugin.",
+			pluginHint: "A seleção de módulos, a verificação de atualizações e o estado do papel de parede ficam aqui.",
+			moduleLocked: "As opções de compatibilidade aparecerão aqui após instalar o motor de papéis de parede do elysia395.",
+			wallpaper: "Sincronizar o papel de parede da área de trabalho",
+			wallpaperHint: "Captura a área de trabalho atual (incluindo papéis de parede animados do Wallpaper Engine); se houver outro aplicativo atrás da janela, as partes ocultas dele também entram na composição.",
+			blur: "Desfoque do fundo",
+			saturation: "Saturação do fundo",
+			tint: "Tonalidade do vidro",
+			veil: "Densidade do fosco",
+			veilHint: "Quanto menor, mais transparente (quase vidro puro); quanto maior, mais fosco. Aumente um pouco quando o texto não tiver contraste suficiente em papéis de parede claros.",
+			dim: "Escurecer papel de parede",
+			flow: "Fluxo líquido",
+			flowHint: "Intensidade do fluxo de refração, dispersão e brilho do papel de parede.",
+			sourceLabel: "Origem do fundo",
+			sourceHint: "“Área de trabalho real” mapeia a área de trabalho 1:1 pelas coordenadas da tela (com ícones); “Papel de parede” usa apenas a imagem original, sem ícones.",
+			sourceDesktop: "Área de trabalho real (com ícones)",
+			sourceWallpaper: "Papel de parede (sem ícones)",
+			refreshNow: "Atualizar agora",
+			reset: "Restaurar padrões",
+			status: "Estado do papel de parede",
+			ready: "Sincronizado",
+			missing: "Papel de parede não encontrado",
+			error: "Falha na leitura",
+			off: "Desativado",
+			unknown: "—",
+			version: "Versão",
+			moveHint: "Mova o mouse na área de trabalho para ver o brilho acompanhar o vidro.",
+			perf: "Proteção de desempenho",
+			fps: "Taxa de quadros máxima",
+			fpsHint: "Recomendado 30 para GPU integrada; use “Sem limite” apenas em desktops com GPU dedicada.",
+			autoScale: "Redução automática de resolução",
+			renderMode: "Motor de renderização",
+			renderModeHint: "O WebGL tem melhor compatibilidade; o WebGPU exige suporte da placa/navegador. Os dois modos usam Shader para o desfoque gaussiano.",
+			upscaler: "Resolution upscaler",
+			upscalerHint: "Render at a lower internal resolution, then upscale spatially or temporally. FSR1 uses 12-tap EASU + RCAS; 65% is the safe 4K choice. Exclusive with SSAA.",
+			upscaleOff: "Off (native)",
+			upscaleBilinear: "Bilinear",
+			upscaleBicubic: "Bicubic",
+			upscaleLanczos: "Lanczos",
+			upscaleFsr1: "FSR1 (EASU 12-tap + RCAS)",
+			upscaleTaau: "TAA-style (temporal)",
+			upscaleChecker: "Checkerboard blend",
+			upscaleNeural: "Neural-style sharpen",
+			upscaleScale: "Internal resolution",
+			upscaleScaleHint: "50% is cheapest, 100% is sharpest; active only with an upscaler.",
+			msaa: "Anti-aliasing (SSAA)",
+			msaaHint: "WebGL1 has no hardware MSAA; this uses SSAA: render at 2x2/4x4, then box-resolve. Exclusive with upscaling; 4x4 is capped by the 16MP budget.",
+			msaaOff: "Off",
+			msaa2: "2x2 SSAA",
+			msaa4: "4x4 SSAA (16MP cap)",
+			msaa4Warn: "Under the 16MP budget, 1080p 4x4 resolves at about 2.8x (2x2 branch); 4K at about 1.4x (single tap). iGPUs may still stall.",
+			upscaleGroup: "Upscaling & anti-aliasing",
+			upscaleGroupHint: "A built-in post pipeline: render low, upscale spatially or temporally. FSR1 (12-tap EASU + RCAS), TAA-style, checkerboard blending and an edge-sharpen fallback. Upscaling and SSAA are mutually exclusive.",
+			upscaleBadge: "Theme pipeline",
+			upscaleSceneNative: "This is a WE scene wallpaper: the scene is already rasterized on its own stage, capped at a 1600×900 pixel budget. Theme composition stays at native output and adds no second upscale or SSAA pass; the controls above apply again for image or video wallpapers.",
+
+
+			renderWebgl: "WebGL (recomendado)",
+			renderWebgpu: "WebGPU (experimental)",
+			webgpuUnavailable: "WebGPU não é compatível com este ambiente; alternado automaticamente para WebGL.",
+			autoScaleHint: "Reduz a resolução do shader quando o tempo de quadro fica alto e restaura quando a fluidez volta.",
+			unlimited: "Sem limite",
+			staticMode: "Erro na renderização da GPU: foi usado um véu semitransparente estático como alternativa. Após o resfriamento, clique em “Tentar novamente” para restaurar o Liquid Glass.",
+			autoDisabled: "Dois erros de GPU consecutivos; o Liquid Glass foi desativado automaticamente. Aguarde o resfriamento e ative manualmente.",
+			retry: "Tentar novamente",
+			noticeClose: "Entendi",
+			renderer: "Modo de renderização",
+			running: "Em fluxo",
+			idleState: "Renderização sob demanda",
+			pausedState: "Pausado",
+			frozen: "Congelado (estático)",
+			scale: "Resolução de renderização",
+			frames: "Quadros acumulados",
+			hardware: "Placa de vídeo",
+			hardwareHint: "Lido silenciosamente na inicialização (WEBGL_debug_renderer_info) e usado apenas para escolher o perfil de desempenho; não é enviado a lugar nenhum.",
+			preset: "Predefinição inteligente",
+			presetHint: "Escolhe o perfil de desempenho pela placa de vídeo; a troca altera apenas o limite de FPS, o motor e a resolução, sem tocar no papel de parede nem na aparência.",
+			presetAuto: "Automático (seguir a placa de vídeo)",
+			presetIgpu: "Integrada (segura)",
+			presetBalanced: "Dedicada (equilibrada)",
+			presetBeast: "Alto desempenho (sem freios)",
+			tier_igpu: "GPU integrada",
+			tier_balanced: "GPU dedicada de entrada",
+			tier_beast: "GPU dedicada de alto desempenho",
+			tier_unknown: "Placa de vídeo desconhecida",
+			igpuNotice: "GPU integrada detectada. Modo de proteção ativado: 30 FPS e redução automática de resolução.",
+			balancedNotice: "GPU dedicada detectada. Modo equilibrado ativado: 60 FPS + redução automática de resolução.",
+			beastNotice: "GPU de alto desempenho detectada. Modo sem freios ativado: WebGPU + taxa de quadros elevada.",
+			presetClamped: "Este perfil excede a faixa segura da placa de vídeo; revertido automaticamente para a configuração de proteção.",
+			fpsWarn: "Acima de 40 FPS, a GPU integrada só esquenta mais, sem ficar mais fluida.",
+			behind: "Compor janelas ocultas",
+			behindHint: "Quando ativado, os aplicativos atrás da janela também são capturados no fundo e aparecem através do vidro (cada captura leva de 0,3 a 0,8 s a mais); desativado, só o fundo da área de trabalho é mantido.",
+			ink: "Cor do texto",
+			inkHint: "Alterna entre texto preto e branco conforme o brilho do fundo; a escolha manual é respeitada e não é mais sobrescrita.",
+			inkHintWeb: "Amostrado da miniatura do papel de parede (não é possível ler os pixels do conteúdo web)",
+			inkAuto: "Automático (pelo brilho do fundo)",
+			inkDark: "Texto escuro",
+			inkLight: "Texto claro",
+			updateGroup: "Atualizações e download",
+			updateHint: "Consulta a versão mais recente no npm, no GitHub e no git; “Baixar” abre a página correspondente.",
+			checkUpdate: "Verificar atualizações",
+			diagGroup: "Log de diagnóstico",
+			diagHint: "Ao testar em outro computador, clique em exportar para gerar um arquivo de log com versão, hardware, estado do papel de parede e instantâneo da página, e envie de volta.",
+			exportLog: "Exportar log",
+			exporting: "Exportando…",
+			copyLog: "Copiar log",
+			logSaved: "Salvo em ",
+			logCopied: "Copiado para a área de transferência.",
+			logHostOnly: "O instantâneo da página não pôde ser enviado com a solicitação; o log contém apenas informações do host.",
+			logHostMissing: "A interface de exportação ainda não foi carregada (disponível após reiniciar o aplicativo desktop); baixando o instantâneo da página:",
+			checking: "Verificando…",
+			updateCurrent: "Versão atual",
+			updateUpToDate: "Atualizado",
+			updateAvailable: "Nova versão disponível",
+			updateFailed: "Falha na verificação",
+			updateNotPublished: "Ainda não publicado",
+			updateTimeout: "Tempo esgotado",
+			updateUnreachable: "Inacessível",
+			download: "Baixar",
+			updateInstallHint: "Para instalar em outro computador: Gerenciador de plugins → Instalar → dsh-theme-engine.",
+			sourceWe: "Projeto do Wallpaper Engine",
+			sourceFile: "Arquivo local",
+			wePick: "Seleção de papel de parede",
+			weGroup: "Central de papéis de parede (Wallpaper Engine)",
+			weHint: "Lê a biblioteca local do Steam e do Wallpaper Engine: papéis de parede em vídeo podem servir diretamente como fundo de vidro; cenas e páginas web são reproduzidas pelo WE e entram no vidro pela captura da área de trabalho em tempo real.",
+			weNoEngine: "O Wallpaper Engine não está instalado: o painel de propriedades e os arquivos locais abaixo continuam funcionando, mas a biblioteca de papéis de parede não aparece.",
+			weHintAlign: "Alinhamento, posição, inversão e velocidade de reprodução afetam apenas a camada do fundo de vidro, sem alterar as configurações do próprio Wallpaper Engine.",
+			weAlignPixel: "Pixels (1:1)",
+			wePropMute: "Silenciar",
+			wePropMuteHint: "O papel de parede começa sem som; depois de ativar o volume, é preciso desativar o silenciamento manualmente para ouvir.",
+			wePropAudio: "Áudio do sistema",
+			wePropAudioHint: "Papéis de parede com resposta a áudio precisam do som do sistema para se mover. Quando ativado, 128 bandas de espectro são enviadas à página; se a captura for recusada, a página volta automaticamente ao espectro sintetizado interno.",
+			weAudioStart: "Ativar",
+			weAudioStop: "Parar",
+			weAudioLive: "Conectado",
+			weAudioDenied: "Recusado",
+			weAudioAsking: "Solicitando",
+			weAudioIdle: "Não ativado",
+			weAudioStale: "Reinicie o DSH",
+			wePropReset: "Restaurar propriedades padrão",
+			weOwnProps: "Parâmetros do papel de parede",
+			weOwnHint: "Estes controles são definidos pelo project.json do próprio papel de parede e correspondem ao painel “Propriedades” do Wallpaper Engine; as alterações são aplicadas em tempo real.",
+			weOwnScheme: "Tema de cores",
+			wePanelShow: "Exibir o painel de configurações do papel de parede",
+			wePanelShowHint: "Recolhido por padrão. A gaveta de configurações desenhada pelo papel de parede cobre a conversa; abra só quando precisar ajustar os parâmetros.",
+			wePresetName: "Nome da predefinição",
+			wePresetDelete: "Excluir",
+			wePresetEmpty: "Nenhuma predefinição ainda: ajuste as propriedades, dê um nome e salve.",
+			weShareHint: "Este é o JSON da predefinição; copie e envie para outra pessoa, ou cole o JSON dela e clique em Importar.",
+			weImport: "Importar",
+			weJsonBad: "Não foi possível ler este JSON. Verifique e tente novamente.",
+			weStorePage: "Wallpaper Engine (Steam Store)",
+			weMissing: "Wallpaper Engine não detectado",
+			weRunning: "Wallpaper Engine em execução",
+			weNotRunning: "Wallpaper Engine não está em execução",
+			weCurrent: "Atual: ",
+			weRefresh: "Atualizar biblioteca",
+			weLoading: "Carregando…",
+			weStore: "Acelerador Watt (Microsoft Store)",
+			weSearch: "Pesquisar papéis de parede…",
+			weFilter_all: "Todos",
+			weFilter_video: "Vídeo",
+			weFilter_scene: "Cena",
+			weFilter_web: "Web",
+			weType_video: "Vídeo",
+			weType_scene: "Cena",
+			weType_web: "Web",
+			weType_other: "Outro",
+			weType_app: "Aplicativo",
+			weGold: "Selo dourado do Wallpaper Engine",
+			weEmpty: "Nenhum papel de parede corresponde ao filtro.",
+			weApplied: "Aplicado como fundo de vidro.",
+			weApply: "Aplicar como fundo de vidro",
+			weInUse: "Em uso",
+			weScenePlay: "Reproduzir com WebWallGL",
+			weSwitching: "Alternando…",
+			weSwitched: "O Wallpaper Engine trocou o papel de parede; o vidro segue a área de trabalho em tempo real.",
+			weSwitchFailed: "Falha ao alternar: ",
+			weOpenInWe: "Alternar no WE",
+			weScenePlayHint: "Cenas são reproduzidas pelo Wallpaper Engine; aqui o WE é comandado a alternar, e o vidro acompanha a área de trabalho em tempo real, sem simular com imagem estática.",
+			weSceneEngineHint: "Renderizado ao vivo pelo motor WebWallGL integrado (subconjunto: imagens, texto, partículas, shaders e efeitos comuns; modelos, esqueletos e semântica completa de SceneScript não são suportados).",
+			wePreviewOnly: "Papéis de parede de cena/web não têm imagem legível; aqui é exibida a prévia. Seu papel de parede da área de trabalho não é alterado.",
+			wePreviewNone: "Este item não tem prévia nem arquivo de vídeo legível diretamente.",
+			weSceneUnsupported: "O motor integrado não conseguiu carregar a cena; exibindo uma prévia estática (sem voltar à captura da área de trabalho).",
+			weScenePartial: "Reproduzindo com o motor lite; algumas camadas ou efeitos não são suportados. Veja o console.",
+			weSceneScripts: "Permitir scripts de cena",
+			weSceneScriptsHint: "Os scripts rodam no contexto da página, não em um sandbox de segurança. Ative apenas para cenas confiáveis.",
+			weSceneFlag: "Cena do WE",
+			weWebOpening: "Preparando o sandbox do papel de parede web…",
+			weWebApplied: "O papel de parede web foi renderizado no sandbox e o efeito de vidro é aplicado por cima.",
+			weWebFailed: "Não foi possível abrir o papel de parede web: este item não tem um index.html válido; revertido.",
+			weGlassGroup: "Aparência do vidro",
+			modesGroup: "Modos de aparência",
+			modesIndependentHint: "Cada modo salva seus próprios parâmetros: mudar para o tom claro não afeta o escuro.",
+			modeResetColor: "Restaurar cor padrão",
+			modeSampledColor: "Cor principal atual",
+			modeResample: "Amostrar novamente",
+			modesHint: "Faz a cor do vidro seguir o papel de parede ou ser definida manualmente; afeta apenas a cor de base do painel de vidro, não as configurações de tema do próprio DSH.",
+			mode_auto: "Seguir tema",
+			mode_light: "Claro",
+			mode_dark: "Escuro",
+			mode_custom: "Cor personalizada",
+			mode_intelligent: "Cor inteligente",
+			modeHint_auto: "A cor de base do vidro segue o tema claro/escuro do DSH (comportamento atual).",
+			modeHint_light: "Usar sempre vidro claro.",
+			modeHint_dark: "Usar sempre vidro escuro.",
+			modeHint_custom: "Gerar toda a base de vidro a partir da cor abaixo.",
+			modeHint_intelligent: "Gerar a cor de base do vidro a partir da cor principal do papel de parede atual.",
+			modeCustomColor: "Cor principal do vidro",
+			modeAutoInvert: "Usar sempre vidro escuro",
+			modeAutoInvertHint: "Mantém o vidro escuro mesmo em papéis de parede claros: base escura, texto claro e cartões escuros. A camada fosca só engrossa conforme a legibilidade do texto, sem pintar os cartões de branco. Desative para seguir o tema do DSH.",
+			browserRoots: "Discos",
+			browserUp: "Acima",
+			browserEmpty: "Não há arquivos de mídia disponíveis aqui.",
+			audioGroup: "Som imersivo",
+			audioHint: "Dê voz ao vidro: use o áudio do próprio Wallpaper Engine (reproduzido por ele) ou uma lista de músicas locais aqui, fazendo o líquido pulsar no ritmo.",
+			audioEnable: "Reproduzir áudio local",
+			audioPlaylist: "Lista de reprodução",
+			audioPlaylistHint: "Compatível com mp3 / flac / wav / ogg / m4a / aac / opus; reprodução em loop na ordem.",
+			audioAdd: "Adicionar áudio",
+			audioEmpty: "Nenhum arquivo de áudio ainda.",
+			audioRate: "Velocidade de reprodução",
+			audioVolume: "Volume",
+			audioReactive: "Reação ao áudio",
+			audioReactiveHint: "Envia a energia do áudio ao Shader para a superfície líquida pulsar no ritmo (os graves ficam mais evidentes).",
+			audioSystem: "Áudio do sistema",
+			audioSystemHint: "Captura o som reproduzido no computador para a reação (requer autorização do navegador para compartilhar); não é reproduzido novamente.",
+			audioSystemOn: "Ativar áudio do sistema",
+			audioSystemOff: "Desativar áudio do sistema",
+			audioTest: "Ouvir",
+			audioBlocked: "O navegador bloqueou a reprodução automática; clique em “Ouvir” para iniciar.",
+			audioSystemDenied: "Autorização do áudio do sistema cancelada.",
+			audioFailed: "Falha ao carregar o áudio.",
+			elysiaLabel_scrim: "Sobreposição",
+			elysiaLabel_border: "Borda",
+			elysiaLabel_blur: "Desfoque do vidro",
+			elysiaLabel_wallpaperBlur: "Desfoque do papel de parede",
+			elysiaLabel_backgroundBrightness: "Brilho",
+			elysiaLabel_backgroundContrast: "Contraste",
+			elysiaLabel_backgroundSaturate: "Saturação",
+			elysiaLabel_wallpaperOpacity: "Opacidade do papel de parede",
+			elysiaLabel_objectFit: "Modo de preenchimento",
+			elysiaLabel_flip: "Inverter",
+			elysiaLabel_contentRatingFilter: "Classificação de conteúdo",
+			elysiaLabel_typeFilter: "Filtro de tipo",
+			elysiaLabel_playbackRate: "Velocidade de reprodução",
+			elysiaLabel_videoVolume: "Volume",
+			elysiaLabel_videoAudioEnabled: "Áudio do vídeo",
+			elysiaLabel_fpsCap: "Limite de FPS",
+			elysiaLabel_sceneLive: "Cena ao vivo",
+			elysiaLabel_sceneLiveFps: "FPS da cena",
+			elysiaLabel_liveBootDelay: "Atraso de inicialização",
+			elysiaLabel_audioSource: "Fonte de áudio",
+			elysiaLabel_adapterTarget: "Destino de adaptação",
+			elysiaLabel_mediaIntegration: "Integração de mídia",
+			elysiaLabel_mediaLyricsOnline: "Letras on-line",
+			elysiaLabel_pauseOnHidden: "Pausar quando oculto",
+			elysiaLabel_pauseOnBlur: "Pausar ao perder o foco",
+			elysiaLabel_pauseOnBattery: "Pausar na bateria",
+			elysiaLabel_glassAlpha: "Opacidade do vidro",
+			elysiaLabel_glassColor: "Cor do vidro",
+			elysiaLabel_accent: "Cor de destaque",
+			elysiaLabel_themeFollow: "Seguir tema",
+			elysiaLabel_glassWindow: "Vidro da janela",
+			elysiaLabel_edgeCompat: "Compatibilidade de bordas",
+			elysiaLabel_sidebarGlass: "Vidro da barra lateral",
+			elysiaLabel_sidebarBlur: "Desfoque da barra lateral",
+			elysiaLabel_sidebarAlpha: "Opacidade da barra lateral",
+			elysiaLabel_sidebarContentAlpha: "Opacidade do conteúdo da barra lateral",
+			elysiaLabel_leftSidebarGlass: "Vidro da barra lateral esquerda",
+			elysiaLabel_sidebarColor: "Cor da barra lateral",
+			elysiaLabel_sidebarContentColor: "Cor do conteúdo da barra lateral",
+			elysiaLabel_caretColor: "Cor do cursor",
+			elysiaLabel_rotationEnabled: "Rotação automática",
+			elysiaLabel_rotationGroupId: "Grupo de rotação",
+			elysiaLabel_rotationGroups: "Grupos de rotação",
+			elysiaLabel_hiddenIds: "Papéis de parede ocultos",
+			elysiaLabel_userProps: "Propriedades do usuário",
+			elysiaLabel_pickerLayout: "Layout do seletor",
+			elysiaLabel_switchTransition: "Transição de troca",
+			elysiaLabel_switchTransitionDir: "Direção da transição",
+			elysiaLabel_switchTransitionSpeed: "Velocidade da transição",
+			elysiaLabel_rotationSeeded: "Semente de rotação",
+			elysiaLabel_sceneLiveFailures: "Falhas de cena",
+			elysiaLabel_fontCustom: "Fonte personalizada",
+			elysiaLabel_ropeShown: "Mostrar cordão",
+			elysiaLabel_ropeForm: "Formato do cordão",
+			elysiaLabel_ropeScale: "Tamanho do cordão",
+			elysiaLabel_noticeSeen: "Aviso lido",
+			crashTitle: "Motor de temas: falha ao renderizar a interface",
+			crashHint: "Envie o texto do erro acima ao mantenedor para que eu possa corrigi-lo pelo stack trace.",
+			weNoWallpaper: "Defina um papel de parede da área de trabalho nas configurações do sistema e volte aqui para atualizar.",
+			audioErrNoWebAudio: "Este ambiente não oferece suporte a Web Audio.",
+			audioErrSystemUnsupported: "Este ambiente não oferece suporte à captura de áudio do sistema.",
+			audioErrNoTrack: "Nenhuma faixa de áudio foi capturada. Marque “Compartilhar áudio do sistema”."
+
+		};
+		const ru = {
+			section: "Theme Engine",
+			title: "Theme Engine",
+			look: "Внешний вид",
+			renderGroup: "Рендеринг и состояние",
+			intro: "Один плагин, три фоновых модуля: встроенный Liquid Glass, Wallpaper Engine и совместимость с elysia395. Модули взаимоисключающие, Dynamic Island можно включить отдельно.",
+			enable: "Включить Theme Engine",
+			weTabInstalled: "Установлено",
+			weTabDiscover: "Обзор",
+			weTabWorkshop: "Мастерская",
+			weTabDisabled: "В этой версии показаны только установленные обои",
+			weFilterResults: "Результаты фильтра",
+			weProps: "Свойства",
+			wePropColor: "Цветовая тема",
+			wePropColorAuto: "По обоям",
+			wePropVolume: "Громкость",
+			wePropSpeed: "Скорость воспроизведения",
+			wePropAlign: "Выравнивание",
+			wePropOffset: "Положение",
+			wePropFlip: "Отражение",
+			wePropFilter: "Фильтр изображения",
+			wePropColorOptions: "Показывать параметры цвета",
+			wePresets: "Ваши пресеты",
+			wePresetLoad: "Загрузить",
+			wePresetSave: "Сохранить",
+			wePresetSaved: "Пресет сохранён локально.",
+			wePresetLoaded: "Локальный пресет загружен.",
+			weApplyAll: "Применить ко всем обоям",
+			weShare: "Поделиться JSON",
+			weShareDone: "JSON для отправки создан (демо интерфейса).",
+			weSelectHint: "Выберите обои слева, чтобы увидеть их свойства справа.",
+			wePlaylist: "Плейлист",
+			wePlaylistHint: "Плейлистом управляет Wallpaper Engine.",
+			weRead: "Читать",
+			weReadHint: "Чтение выполняет Wallpaper Engine.",
+			weSave: "Сохранить",
+			weConfig: "Настройка",
+			weConfigHint: "Для полной настройки откройте Wallpaper Engine.",
+			weAdd: "Добавить обои",
+			weEditor: "Открыть редактор обоев",
+			weConfirm: "Подтвердить",
+			weCancel: "Отмена",
+			weAlignCover: "Заполнение",
+			weAlignContain: "Вписать",
+			weAlignStretch: "Растянуть",
+			weAlignCenter: "По центру",
+			weFilterNone: "Нет",
+			weFilterMono: "Ч/б",
+			weFilterWarm: "Тёплый",
+			moduleTitle: "Фоновый модуль",
+			moduleHint: "Liquid Glass, Wallpaper Engine и совместимость с elysia395 взаимоисключающие: можно включить только один. Dynamic Island независим и может работать вместе с любым модулем.",
+			moduleGlass: "Фон Liquid Glass",
+			moduleGlassHint: "Встроенный рендер: захват рабочего стола в реальном времени + 13-точечное гауссово размытие Liquid Glass",
+			moduleWallpaper: "Wallpaper Engine",
+			moduleWallpaperHint: "Читает библиотеку Wallpaper Engine и воспроизводит обои из неё в реальном времени",
+			moduleElysia: "Совместимость с движком elysia395",
+			moduleElysiaHint: "Встраивает его собственную панель настроек: изменения здесь — это изменения его конфигурации.",
+			elysiaPanelLoading: "Загрузка панели настроек elysia395…",
+			elysiaPanelMissing: "Панель настроек elysia395 не зарегистрирована. Убедитесь, что плагин включён, и нажмите «Обновить».",
+			elysiaPanelError: "Не удалось прочитать панель: ",
+			elysiaProfile: "Профиль:",
+			elysiaRestart: "Плагин установлен; его слой обоев загрузится только после перезапуска DSH. Если включить оба, каждый будет рисовать свой слой.",
+			elysiaMissing: "Плагин движка обоев не найден в зависимостях профиля или node_modules.",
+			elysiaSettings: "Значения настроек",
+			elysiaReadonly: "Здесь только отображаются текущие настройки elysia395, без записи обратно; для изменения откройте его собственную панель настроек.",
+			elysiaConfig: "Файл конфигурации",
+			elysiaWallpaper: "Текущие обои",
+			elysiaItems: "Параметры",
+			elysiaUpdated: "Последнее изменение",
+			elysiaRefresh: "Обновить",
+			elysiaOn: "Вкл.",
+			elysiaOff: "Выкл.",
+			elysiaNoConfig: "Плагин установлен, но читаемого файла конфигурации пока нет; он появится после первого сохранения настроек.",
+			elysiaReadError: "Не удалось прочитать файл конфигурации: ",
+			elysiaLegacy: "Это старый формат конфигурации; значения показаны в текущей структуре.",
+			elysiaGroupLook: "Изображение",
+			elysiaGroupPlayback: "Воспроизведение",
+			elysiaGroupGlass: "Стекло и тема",
+			elysiaGroupLibrary: "Библиотека обоев",
+			elysiaGroupOther: "Другое",
+			moduleIsland: "Dynamic Island",
+			moduleIslandHint: "Независимый модуль, работает вместе с другими",
+			wallpaperGlassHint: "Размытие фона, насыщенность, тонировка стекла, плотность матовости, затемнение и жидкий поток относятся к слою стекла. Wallpaper Engine и Liquid Glass используют один слой, поэтому настраивайте их в разделе «Фон Liquid Glass».",
+			wallpaperGlassJump: "Настроить вид стекла",
+			appearanceSharedHint: "Параметры внешнего вида хранятся отдельно для каждого модуля: здесь настраивается текущий модуль (Liquid Glass или Wallpaper Engine), изменения одного не влияют на другой.",
+			moduleWeGlass: "Включить Liquid Glass",
+			moduleWeGlassHint: "Если выключено, Wallpaper Engine показывает исходные обои без слоя Liquid Glass.",
+			moduleIslandNote: "Dynamic Island — проекционный слой поверх Harness; хост отвечает за состояние и мост подтверждений, этот слой только отображает и взаимодействует.",
+			islandTitle: "Dynamic Island",
+			islandIdle: "Простой",
+			islandIdleHint: "Все сеансы простаивают",
+			islandRunning: "Выполняется",
+			islandAwaiting: "Ожидает",
+			islandCurrent: "Текущий",
+			islandUnread: "Непрочитано",
+			islandSubagents: "Субагенты",
+			islandSessions: "Сеансы",
+			islandRuntime: "Состояние",
+			islandCards: "Раскладка карточек",
+			islandCardsAll: "Все",
+			islandCardsScroll: "Прокрутка",
+			islandCardsGroup: "Группы",
+			islandDeckUsed: "Использовано",
+			islandDeckLeft: "Осталось",
+			islandDeckInput: "Ввод",
+			islandDeckOutput: "Вывод",
+			islandDeckCacheMiss: "Промах кэша",
+			islandDeckPrev: "Предыдущий шаг",
+			islandDeckNow: "Этот шаг",
+			islandDeckNoApproval: "В этом ходе согласование не нужно",
+			islandDeckScroll: "Прокрутите для переключения",
+			islandPeak: "Пик",
+			islandOffPeak: "Вне пика",
+			islandApiBalance: "Баланс API",
+			islandApiBalanceHint: "Источник баланса не настроен; показано —",
+			islandDiffTitle: "Детали изменения",
+			islandDiffAdded: "Добавлено",
+			islandDiffRemoved: "Удалено",
+			islandDiffEmpty: "Нет изменений для показа",
+			islandDeckTotal: "Всего",
+			islandCalendar: "Календарь",
+			islandCalendarToday: "Сегодня",
+			islandWeather: "Погода",
+			islandWeatherForecast: "Прогноз на 7 дней",
+			islandWeatherLoading: "Загрузка погоды…",
+			islandWeatherEmpty: "Нет данных о погоде",
+			islandFeels: "Ощущается",
+			islandHumidity: "Влажность",
+			islandWind: "Ветер",
+			islandWeatherCalendar: "Погода и календарь",
+			islandWeatherCity: "Город",
+			islandWeatherCityHint: "Город для погоды; пусто — по сети",
+
+			islandToolRead: "Чтение",
+			islandToolEdit: "Правка",
+			islandToolWrite: "Запись",
+			islandToolRun: "Запуск",
+			islandToolSearch: "Поиск",
+			islandToolBrowse: "Просмотр",
+			islandToolDelegate: "Делегировать",
+			islandToolOther: "Действие",
+			islandTurn: "Ход",
+			islandStatusIdle: "Простой",
+			islandStatusThinking: "Размышление",
+			islandStatusToolRunning: "Инструмент выполняется",
+			islandStatusApproval: "Ожидание подтверждения",
+			islandStatusInput: "Ожидание ответа",
+			islandStatusCompleted: "Завершено",
+			islandStatusFailed: "Ошибка",
+			islandStatusCancelled: "Отменено",
+			islandApprovalTitle: "Требуется подтверждение",
+			islandApprovalOperation: "Операция",
+			islandApprovalNoDetail: "Главное окно не передало подробности аргументов; прочитайте причину выше.",
+			islandApprovalTruncated: "Содержимое сокращено",
+			islandApprovalCommand: "Команда",
+			islandApprovalPath: "Файл",
+			islandApprovalUrl: "URL",
+			islandApprovalQuery: "Поиск",
+			islandApprovalCode: "Код",
+			islandApprovalArguments: "Аргументы",
+			islandOpenSession: "Открыть сеанс",
+			islandApprove: "Разрешить один раз",
+			islandReject: "Отклонить",
+			islandQuestionTitle: "Нужен ваш ответ",
+			islandSubmitAnswer: "Отправить ответ",
+			islandNoAnswer: "Выберите или введите ответ",
+			islandCustomAnswer: "Свой ответ…",
+			islandAwaitingMain: "Обработайте в главном окне",
+			islandActionAbove: "Ожидающие действия — выше",
+			islandUsage: "Расход",
+			islandToday: "Сегодня",
+			island7d: "7 дней",
+			island30d: "30 дней",
+			islandCacheHit: "Попадание в кеш",
+			islandTools: "Инструменты",
+			islandCost: "Оценка стоимости",
+			islandCostUnknown: "Цены не заданы",
+			islandContext: "Контекст",
+			islandUsageNote: "Стоимость отображается после настройки тарифов; число токенов берётся из записей использования хоста и делится по локальным дням.",
+			islandSystem: "Системные ресурсы",
+			islandDisabled: "Отключено",
+			islandUnavailable: "Недоступно",
+			islandCPU: "CPU",
+			islandMemory: "Память",
+			islandProcess: "Процесс",
+			islandGPU: "GPU",
+			islandTemp: "Температура",
+			islandCapabilities: "Возможности и плагины",
+			islandRefresh: "Обновить",
+			islandNative: "Нативные субплагины",
+			islandPlugins: "Загруженные плагины",
+			islandNoPlugins: "Нет доступного списка плагинов",
+			islandCapNote: "Другие проекции должны динамически строить пункты входа по этим данным, не хардкодить UI плагинов.",
+			islandFocus: "Таймер концентрации",
+			islandFocusHint: "Учитывает только пассивное время, пока окно видимо и в фокусе; ввод текста и генерация модели не приостанавливают его.",
+			islandFocusEnabled: "Включить напоминания о концентрации",
+			islandFocusEnabledHint: "По достижении порога напомнит отойти от экрана; остальные функции острова работают и при выключенном.",
+			islandFocusIdle: "Порог пассивного пребывания",
+			islandFocusIdleHint: "Через сколько непрерывного пребывания напомнить.",
+			islandFocusRepeat: "Автоповтор",
+			islandFocusRepeatHint: "Автоматически начинает новый раунд, если на напоминание не отреагировали; 0 — выключено.",
+			islandFocusRepeatOff: "Выкл.",
+			islandFocusStrict: "Строгий режим",
+			islandFocusStrictHint: "По достижении порога закрывает весь экран, оставляя только «Пропустить раунд» и «Выйти из строгого режима».",
+			islandFocusMinutes: "{n} мин",
+			islandFocusReminder: "Пора отдохнуть",
+			islandFocusReminderBody: "Вы пассивно пробыли в окне этого сеанса {n} минут.",
+			islandFocusContinue: "Продолжить раунд",
+			islandFocusSkip: "Пропустить",
+			islandFocusSkipWarn: "Это время всё равно будет учтено; пропустить?",
+			islandFocusConfirmSkip: "Подтвердить пропуск",
+			islandFocusCancel: "Отмена",
+			islandFocusRestart: "Перезапустить таймер",
+			islandFocusRemaining: "Осталось",
+			islandFocusRounds: "Число напоминаний",
+			islandFocusStrictOn: "Строгий режим включён",
+			islandFocusStrictTitle: "Пора отойти от экрана",
+			islandFocusStrictBody: "Вы пассивно пробыли {n} минут подряд. Вернитесь после того, как разберётесь с текущими сеансами.",
+			islandFocusSkipStrict: "Пропустить раунд (перезапуск 5 мин)",
+			islandFocusExitStrict: "Выйти из строгого режима",
+			islandFocusStrictFoot: "В строгом режиме нет автоповтора; доступны только пропуск раунда или выход из строгого режима.",
+			islandMaterial: "Материал острова",
+			islandMaterialHint: "У острова свои параметры стекла, независимые от фонового модуля: «жидкий» использует жидкие обои, «мороз» — встроенную матовую панель; смена обоев не меняет эти значения.",
+			islandMaterialMode: "Режим материала",
+			islandMaterialModeHint: "«Авто» следует активному фоновому модулю; также можно закрепить «жидкий» или «мороз».",
+			islandMaterialAuto: "Авто (следовать фону)",
+			islandMaterialLiquid: "Жидкое стекло",
+			islandMaterialFrost: "Встроенный мороз",
+			islandMaterialOpacity: "Плотность стекла",
+			islandMaterialBlur: "Размытие фона",
+			islandMaterialSaturation: "Насыщенность фона",
+			islandMaterialBrightness: "Яркость фона",
+			islandMaterialHighlight: "Сила блика",
+			islandMaterialGrain: "Зерно мороза",
+			islandHost: "Хост",
+			islandConfigNote: "Конфигурация: ~/.dsh/dsh-island-config.json",
+			islandOffline: "Соединение прервано",
+			islandConnecting: "Подключение",
+			islandCollapse: "Свернуть",
+			islandNoSessions: "Нет активных сеансов",
+			islandCompleted: "Завершено",
+			modulePlugin: "Управление плагинами",
+			modulePluginHint: "Версия, обновления и состояние этого плагина.",
+			pluginHint: "Выбор модуля, проверка обновлений и состояние обоев — здесь.",
+			moduleLocked: "После установки движка обоев elysia395 здесь появится вариант совместимости.",
+			wallpaper: "Синхронизировать обои рабочего стола",
+			wallpaperHint: "Захватывает текущий рабочий стол (включая динамические обои Wallpaper Engine); если за окном находится другое приложение, его перекрытая часть также попадёт в композицию.",
+			blur: "Размытие фона",
+			saturation: "Насыщенность фона",
+			tint: "Тонировка стекла",
+			veil: "Плотность матовости",
+			veilHint: "Ниже — прозрачнее (почти голое стекло), выше — более матовое; если тексту не хватает контраста на ярких обоях, немного увеличьте.",
+			dim: "Затемнение обоев",
+			flow: "Жидкий поток",
+			flowHint: "Сила преломления, дисперсии и движущихся бликов.",
+			sourceLabel: "Источник фона",
+			sourceHint: "«Реальный рабочий стол» отображает стол 1:1 в экранных координатах (с иконками); «Только обои» берут исходное изображение без иконок.",
+			sourceDesktop: "Реальный рабочий стол (с иконками)",
+			sourceWallpaper: "Только обои (без иконок)",
+			refreshNow: "Обновить сейчас",
+			reset: "Сбросить",
+			status: "Состояние обоев",
+			ready: "Синхронизировано",
+			missing: "Обои не найдены",
+			error: "Ошибка чтения",
+			off: "Отключено",
+			unknown: "—",
+			version: "Версия",
+			moveHint: "Двигайте курсор по окну — блики на стекле будут следовать за ним.",
+			perf: "Защита производительности",
+			fps: "Макс. частота кадров",
+			fpsHint: "Для встроенной графики рекомендуется 30; «Без ограничений» — только на настольном ПК с дискретной видеокартой.",
+			autoScale: "Автоснижение разрешения",
+			renderMode: "Движок рендеринга",
+			renderModeHint: "WebGL совместим лучше всего; WebGPU требует поддержки видеокарты и браузера. В обоих режимах гауссово размытие выполняет шейдер.",
+			upscaler: "Resolution upscaler",
+			upscalerHint: "Render at a lower internal resolution, then upscale spatially or temporally. FSR1 uses 12-tap EASU + RCAS; 65% is the safe 4K choice. Exclusive with SSAA.",
+			upscaleOff: "Off (native)",
+			upscaleBilinear: "Bilinear",
+			upscaleBicubic: "Bicubic",
+			upscaleLanczos: "Lanczos",
+			upscaleFsr1: "FSR1 (EASU 12-tap + RCAS)",
+			upscaleTaau: "TAA-style (temporal)",
+			upscaleChecker: "Checkerboard blend",
+			upscaleNeural: "Neural-style sharpen",
+			upscaleScale: "Internal resolution",
+			upscaleScaleHint: "50% is cheapest, 100% is sharpest; active only with an upscaler.",
+			msaa: "Anti-aliasing (SSAA)",
+			msaaHint: "WebGL1 has no hardware MSAA; this uses SSAA: render at 2x2/4x4, then box-resolve. Exclusive with upscaling; 4x4 is capped by the 16MP budget.",
+			msaaOff: "Off",
+			msaa2: "2x2 SSAA",
+			msaa4: "4x4 SSAA (16MP cap)",
+			msaa4Warn: "Under the 16MP budget, 1080p 4x4 resolves at about 2.8x (2x2 branch); 4K at about 1.4x (single tap). iGPUs may still stall.",
+			upscaleGroup: "Upscaling & anti-aliasing",
+			upscaleGroupHint: "A built-in post pipeline: render low, upscale spatially or temporally. FSR1 (12-tap EASU + RCAS), TAA-style, checkerboard blending and an edge-sharpen fallback. Upscaling and SSAA are mutually exclusive.",
+			upscaleBadge: "Theme pipeline",
+			upscaleSceneNative: "This is a WE scene wallpaper: the scene is already rasterized on its own stage, capped at a 1600×900 pixel budget. Theme composition stays at native output and adds no second upscale or SSAA pass; the controls above apply again for image or video wallpapers.",
+
+
+			renderWebgl: "WebGL (рекомендуется)",
+			renderWebgpu: "WebGPU (экспериментально)",
+			webgpuUnavailable: "WebGPU недоступен в этой среде; выполнен возврат к WebGL.",
+			autoScaleHint: "При слишком большом времени кадра снижает разрешение шейдера, а после восстановления плавности возвращает его.",
+			unlimited: "Без ограничений",
+			staticMode: "Сбой графики: включён статичный полупрозрачный запасной фон. После остывания нажмите «Повторить», чтобы вернуть Liquid Glass.",
+			autoDisabled: "Два сбоя графики подряд — Liquid Glass отключён автоматически. Включите вручную после остывания машины.",
+			retry: "Повторить",
+			noticeClose: "Понятно",
+			renderer: "Режим рендеринга",
+			running: "Поток",
+			idleState: "По требованию",
+			pausedState: "Пауза",
+			frozen: "Заморожено (статично)",
+			scale: "Разрешение рендеринга",
+			frames: "Кадров всего",
+			hardware: "Видеокарта",
+			hardwareHint: "Тихо считывается при запуске (WEBGL_debug_renderer_info) только для выбора профиля производительности; никуда не передаётся.",
+			preset: "Умный пресет",
+			presetHint: "Автоматически выбирает профиль производительности по видеокарте; переключение меняет только частоту кадров, движок и лимит разрешения, не затрагивая обои и внешний вид.",
+			presetAuto: "Авто (по видеокарте)",
+			presetIgpu: "Встроенная (безопасно)",
+			presetBalanced: "Дискретная (баланс)",
+			presetBeast: "Флагманская (максимум)",
+			tier_igpu: "Встроенная",
+			tier_balanced: "Начальная дискретная",
+			tier_beast: "Флагманская дискретная",
+			tier_unknown: "Неизвестная видеокарта",
+			igpuNotice: "Обнаружена встроенная графика: включён режим защиты производительности — 30 fps, автоснижение разрешения.",
+			balancedNotice: "Обнаружена дискретная видеокарта: включён сбалансированный режим — 60 fps + автоснижение разрешения.",
+			beastNotice: "Обнаружена высокопроизводительная видеокарта: включён максимальный режим — WebGPU + высокая частота кадров.",
+			presetClamped: "Этот профиль выходит за безопасные пределы видеокарты — автоматически применена защитная конфигурация.",
+			fpsWarn: "Выше 40 fps встроенная графика только сильнее греется, но не становится плавнее.",
+			behind: "Накладывать перекрытые окна",
+			behindHint: "Если включено, приложения за окном также попадут в фон и будут видны сквозь стекло (при каждом захвате добавляется 0.3–0.8 с); если выключено, останется только рабочий стол.",
+			ink: "Цвет текста",
+			inkHint: "Автоматически переключает чёрный или белый текст по яркости фона; ручной выбор сохраняется и не перезаписывается",
+			inkHintWeb: "Берётся из миниатюры обоев (пиксели веб-страницы недоступны)",
+			inkAuto: "Авто (по яркости фона)",
+			inkDark: "Тёмный текст",
+			inkLight: "Светлый текст",
+			updateGroup: "Обновления и загрузки",
+			updateHint: "Проверяет последнюю версию через npm, GitHub и git; «Скачать» откроет страницу соответствующего канала.",
+			checkUpdate: "Проверить обновления",
+			diagGroup: "Журнал диагностики",
+			diagHint: "Проверяете на другом компьютере? Нажмите экспорт — создастся файл журнала с версиями, оборудованием, состоянием обоев и снимком страницы; просто пришлите его обратно.",
+			exportLog: "Экспорт журнала",
+			exporting: "Экспорт…",
+			copyLog: "Копировать журнал",
+			logSaved: "Сохранено в",
+			logCopied: "Скопировано в буфер обмена.",
+			logHostOnly: "Снимок страницы не удалось приложить к запросу; журнал содержит только данные хоста.",
+			logHostMissing: "Маршрут экспорта ещё не загружен (доступен после перезапуска настольного приложения), поэтому вместо него скачан снимок страницы:",
+			checking: "Проверка…",
+			updateCurrent: "Текущая версия",
+			updateUpToDate: "Обновлений нет",
+			updateAvailable: "Доступно обновление",
+			updateFailed: "Ошибка проверки",
+			updateNotPublished: "Ещё не опубликовано",
+			updateTimeout: "Тайм-аут сети",
+			updateUnreachable: "Недоступно",
+			download: "Скачать",
+			updateInstallHint: "Установка на другом компьютере: менеджер плагинов → установить → dsh-theme-engine.",
+			sourceWe: "Проект Wallpaper Engine",
+			sourceFile: "Локальный файл",
+			wePick: "Выбор обоев",
+			weGroup: "Центр обоев (Wallpaper Engine)",
+			weHint: "Читает локальную библиотеку Steam и Wallpaper Engine: видеообои могут напрямую служить стеклянным фоном; сцены и веб-обои воспроизводятся WE и попадают в стекло через захват рабочего стола в реальном времени.",
+			weNoEngine: "Wallpaper Engine не установлен: панель свойств и локальные файлы ниже продолжат работать, но библиотека обоев не появится.",
+			weHintAlign: "Выравнивание, положение, отражение и скорость воспроизведения действуют только на слой стеклянного фона и не меняют настройки самого Wallpaper Engine.",
+			weAlignPixel: "Пиксели (1:1)",
+			wePropMute: "Без звука",
+			wePropMuteHint: "Обои по умолчанию без звука; после увеличения громкости нужно вручную отключить режим «Без звука».",
+			wePropAudio: "Системный звук",
+			wePropAudioHint: "Обоям с аудиореакцией нужен системный звук. При включении в страницу передаются 128 полос спектра; при отказе страница автоматически переходит на встроенный синтетический спектр.",
+			weAudioStart: "Включить",
+			weAudioStop: "Остановить",
+			weAudioLive: "Подключено",
+			weAudioDenied: "Отклонено",
+			weAudioAsking: "Запрос",
+			weAudioIdle: "Не включено",
+			weAudioStale: "Нужен перезапуск DSH",
+			wePropReset: "Сбросить свойства",
+			weOwnProps: "Параметры обоев",
+			weOwnHint: "Эти элементы заданы в project.json самих обоев и совпадают с панелью «Свойства» Wallpaper Engine; изменения применяются сразу.",
+			weOwnScheme: "Цветовая схема",
+			wePanelShow: "Показывать панель настроек обоев",
+			wePanelShowHint: "По умолчанию скрыта. Панель, которую рисуют обои, перекрывает чат; открывайте её, когда нужно настроить параметры обоев.",
+			wePresetName: "Название пресета",
+			wePresetDelete: "Удалить",
+			wePresetEmpty: "Пресетов пока нет: настройте свойства, задайте имя и сохраните.",
+			weShareHint: "Здесь JSON пресета: его можно скопировать другим, а можно вставить чужой JSON и нажать «Импорт».",
+			weImport: "Импорт",
+			weJsonBad: "Не удалось прочитать этот JSON; проверьте его и повторите.",
+			weStorePage: "Wallpaper Engine (магазин Steam)",
+			weMissing: "Wallpaper Engine не обнаружен",
+			weRunning: "Wallpaper Engine запущен",
+			weNotRunning: "Wallpaper Engine не запущен",
+			weCurrent: "Текущие:",
+			weRefresh: "Обновить библиотеку",
+			weLoading: "Чтение…",
+			weStore: "Watt accelerator (Microsoft Store)",
+			weSearch: "Поиск обоев…",
+			weFilter_all: "Все",
+			weFilter_video: "Видео",
+			weFilter_scene: "Сцена",
+			weFilter_web: "Веб",
+			weType_video: "Видео",
+			weType_scene: "Сцена",
+			weType_web: "Веб",
+			weType_other: "Другое",
+			weType_app: "Приложение",
+			weGold: "Золотой значок Wallpaper Engine",
+			weEmpty: "Нет обоев, подходящих под фильтр.",
+			weApplied: "Применено как стеклянный фон.",
+			weApply: "Сделать стеклянным фоном",
+			weInUse: "Используется",
+			weScenePlay: "Воспроизвести в WebWallGL",
+			weSwitching: "Переключение…",
+			weSwitched: "Wallpaper Engine переключил обои, стекло следует за рабочим столом в реальном времени.",
+			weSwitchFailed: "Ошибка переключения: ",
+			weOpenInWe: "Переключить в WE",
+			weScenePlayHint: "Сцену воспроизводит Wallpaper Engine; здесь WE получает команду переключиться, а стекло следует за рабочим столом в реальном времени, без подмены статичной картинкой.",
+			weSceneEngineHint: "Рендеринг в реальном времени встроенным движком WebWallGL (подмножество: изображения, текст, частицы, основные шейдеры и эффекты; модели, скелеты и полная семантика SceneScript не поддерживаются).",
+			wePreviewOnly: "У сцен и веб-обоев нет читаемого кадра, поэтому здесь показано их превью; обои на рабочем столе не изменяются.",
+			wePreviewNone: "У этого элемента нет ни превью, ни видеофайла для прямого чтения.",
+			weSceneUnsupported: "Встроенный движок не смог загрузить сцену; показан статический предпросмотр (без возврата к захвату рабочего стола).",
+			weScenePartial: "Воспроизведение упрощённым движком; некоторые слои и эффекты не поддерживаются. Подробности в консоли.",
+			weSceneScripts: "Разрешить скрипты сцены",
+			weSceneScriptsHint: "Скрипты выполняются в контексте страницы, а не в песочнице безопасности. Включайте только для проверенных сцен.",
+			weSceneFlag: "СЦЕНА WE",
+			weWebOpening: "Подготовка песочницы веб-обоев…",
+			weWebApplied: "Веб-обои отрисованы в песочнице, стекло наложено сверху.",
+			weWebFailed: "Не удалось открыть веб-обои: нет пригодного index.html, выполнен откат.",
+			weGlassGroup: "Вид стекла",
+			modesGroup: "Режимы внешнего вида",
+			modesIndependentHint: "Каждый режим хранит свои параметры: настройки светлого не влияют на тёмный.",
+			modeResetColor: "Сбросить цвет",
+			modeSampledColor: "Текущий основной цвет",
+			modeResample: "Взять цвет заново",
+			modesHint: "Позволяет стеклу следовать за обоями или задать цвет вручную; переопределяет только фон стеклянных панелей, а не тему самого DSH.",
+			mode_auto: "По теме",
+			mode_light: "Светлый",
+			mode_dark: "Тёмный",
+			mode_custom: "Свой цвет",
+			mode_intelligent: "Умный подбор цвета",
+			modeHint_auto: "Фон стекла следует светлой или тёмной теме DSH (текущее поведение).",
+			modeHint_light: "Всегда светлое стекло.",
+			modeHint_dark: "Всегда тёмное стекло.",
+			modeHint_custom: "Строит всю палитру стекла из цвета ниже.",
+			modeHint_intelligent: "Строит палитру стекла из основного цвета текущих обоев.",
+			modeCustomColor: "Основной цвет стекла",
+			modeAutoInvert: "Всегда тёмное стекло",
+			modeAutoInvertHint: "Сохраняет тёмное стекло даже на ярких обоях: тёмный фон, светлый текст, тёмные карточки. Матовость усиливается только настолько, насколько нужно для читаемости текста, а карточки не заливаются белым. Если выключено — следовать теме DSH.",
+			browserRoots: "Диски",
+			browserUp: "Вверх",
+			browserEmpty: "Здесь нет подходящих медиафайлов.",
+			audioGroup: "Звук (погружение)",
+			audioHint: "Дайте стеклу звук: можно использовать собственное аудио Wallpaper Engine (он воспроизводит его сам) или добавить сюда локальный плейлист и заставить стекло пульсировать в такт.",
+			audioEnable: "Воспроизводить локальное аудио",
+			audioPlaylist: "Плейлист",
+			audioPlaylistHint: "Поддерживаются mp3 / flac / wav / ogg / m4a / aac / opus; воспроизведение по порядку с повтором.",
+			audioAdd: "Добавить аудио",
+			audioEmpty: "Аудиофайлов пока нет.",
+			audioRate: "Скорость воспроизведения",
+			audioVolume: "Громкость",
+			audioReactive: "Аудиореакция",
+			audioReactiveHint: "Передаёт энергию звука в шейдер, чтобы жидкость пульсировала в такт (басы заметнее).",
+			audioSystem: "Системный звук",
+			audioSystemHint: "Захватывает звук, воспроизводимый на компьютере, для реакции (требуется разрешение браузера), без повторного воспроизведения.",
+			audioSystemOn: "Включить системный звук",
+			audioSystemOff: "Выключить системный звук",
+			audioTest: "Прослушать",
+			audioBlocked: "Браузер заблокировал автовоспроизведение; нажмите «Прослушать», чтобы начать.",
+			audioSystemDenied: "Разрешение на системный звук отменено.",
+			audioFailed: "Не удалось загрузить аудио.",
+			elysiaLabel_scrim: "Затенение",
+			elysiaLabel_border: "Граница",
+			elysiaLabel_blur: "Размытие стекла",
+			elysiaLabel_wallpaperBlur: "Размытие обоев",
+			elysiaLabel_backgroundBrightness: "Яркость",
+			elysiaLabel_backgroundContrast: "Контрастность",
+			elysiaLabel_backgroundSaturate: "Насыщенность",
+			elysiaLabel_wallpaperOpacity: "Непрозрачность обоев",
+			elysiaLabel_objectFit: "Способ заполнения",
+			elysiaLabel_flip: "Отражение",
+			elysiaLabel_contentRatingFilter: "Возрастной рейтинг",
+			elysiaLabel_typeFilter: "Фильтр по типу",
+			elysiaLabel_playbackRate: "Скорость воспроизведения",
+			elysiaLabel_videoVolume: "Громкость",
+			elysiaLabel_videoAudioEnabled: "Звук видео",
+			elysiaLabel_fpsCap: "Лимит FPS",
+			elysiaLabel_sceneLive: "Живая сцена",
+			elysiaLabel_sceneLiveFps: "FPS сцены",
+			elysiaLabel_liveBootDelay: "Задержка запуска",
+			elysiaLabel_audioSource: "Источник звука",
+			elysiaLabel_adapterTarget: "Цель адаптации",
+			elysiaLabel_mediaIntegration: "Интеграция с медиа",
+			elysiaLabel_mediaLyricsOnline: "Тексты онлайн",
+			elysiaLabel_pauseOnHidden: "Пауза при скрытии",
+			elysiaLabel_pauseOnBlur: "Пауза без фокуса",
+			elysiaLabel_pauseOnBattery: "Пауза при питании от батареи",
+			elysiaLabel_glassAlpha: "Прозрачность стекла",
+			elysiaLabel_glassColor: "Цвет стекла",
+			elysiaLabel_accent: "Акцентный цвет",
+			elysiaLabel_themeFollow: "Следовать теме",
+			elysiaLabel_glassWindow: "Стекло окна",
+			elysiaLabel_edgeCompat: "Совместимость с краями",
+			elysiaLabel_sidebarGlass: "Стекло боковой панели",
+			elysiaLabel_sidebarBlur: "Размытие боковой панели",
+			elysiaLabel_sidebarAlpha: "Прозрачность боковой панели",
+			elysiaLabel_sidebarContentAlpha: "Прозрачность содержимого панели",
+			elysiaLabel_leftSidebarGlass: "Стекло левой панели",
+			elysiaLabel_sidebarColor: "Цвет боковой панели",
+			elysiaLabel_sidebarContentColor: "Цвет содержимого панели",
+			elysiaLabel_caretColor: "Цвет курсора",
+			elysiaLabel_rotationEnabled: "Авторотация",
+			elysiaLabel_rotationGroupId: "Группа ротации",
+			elysiaLabel_rotationGroups: "Группы ротации",
+			elysiaLabel_hiddenIds: "Скрытые обои",
+			elysiaLabel_userProps: "Пользовательские свойства",
+			elysiaLabel_pickerLayout: "Макет выбора",
+			elysiaLabel_switchTransition: "Переход переключения",
+			elysiaLabel_switchTransitionDir: "Направление перехода",
+			elysiaLabel_switchTransitionSpeed: "Скорость перехода",
+			elysiaLabel_rotationSeeded: "Сид ротации",
+			elysiaLabel_sceneLiveFailures: "Журнал сбоев сцены",
+			elysiaLabel_fontCustom: "Свой шрифт",
+			elysiaLabel_ropeShown: "Показ шнура",
+			elysiaLabel_ropeForm: "Форма шнура",
+			elysiaLabel_ropeScale: "Размер шнура",
+			elysiaLabel_noticeSeen: "Уведомление прочитано",
+			crashTitle: "Theme Engine: ошибка отрисовки интерфейса",
+			crashHint: "Отправьте текст ошибки выше менеджеру проекта, чтобы я исправил её по стеку.",
+			weNoWallpaper: "Задайте обои рабочего стола в системных настройках и вернитесь сюда, чтобы обновить.",
+			audioErrNoWebAudio: "Web Audio не поддерживается в этой среде.",
+			audioErrSystemUnsupported: "Захват системного звука не поддерживается в этой среде.",
+			audioErrNoTrack: "Аудиодорожка не захвачена. Отметьте «Поделиться системным звуком».",
+		};
 		const zh = {
 			section: "主题引擎",
 			title: "主题引擎",
@@ -223,10 +3481,30 @@
 			moduleWallpaper: "壁纸引擎",
 			moduleWallpaperHint: "读取 Wallpaper Engine 壁纸库并实时播放",
 			moduleElysia: "elysia395 壁纸引擎兼容",
-			moduleElysiaHint: "已检测到，可接管其设置",
+			moduleElysiaHint: "直接嵌入它自己的设置面板；在这里改，就是改它的配置。",
+			elysiaPanelLoading: "正在读取 elysia395 的设置面板…",
+			elysiaPanelMissing: "没有找到 elysia395 注册的设置面板。确认插件已启用后点刷新。",
+			elysiaPanelError: "读取面板失败：",
 			elysiaProfile: "配置文件：",
 			elysiaRestart: "插件已安装，重启 DSH 后它的壁纸层才会加载；两者同时开启会各画一层。",
 			elysiaMissing: "没有在 profile 的依赖或 node_modules 里找到壁纸引擎插件。",
+			elysiaSettings: "设置值",
+			elysiaReadonly: "这里只显示 elysia395 当前的设置，不会写回；要修改请打开它自己的设置面板。",
+			elysiaConfig: "配置文件",
+			elysiaWallpaper: "当前壁纸",
+			elysiaItems: "设置项",
+			elysiaUpdated: "最后修改",
+			elysiaRefresh: "刷新",
+			elysiaOn: "开启",
+			elysiaOff: "关闭",
+			elysiaNoConfig: "插件已安装，但还没有可读取的配置文件；它保存过一次设置后，这里就会出现。",
+			elysiaReadError: "配置文件读取失败：",
+			elysiaLegacy: "这是旧版配置格式，已按当前结构展示。",
+			elysiaGroupLook: "画面",
+			elysiaGroupPlayback: "播放",
+			elysiaGroupGlass: "玻璃与主题",
+			elysiaGroupLibrary: "壁纸库",
+			elysiaGroupOther: "其他",
 			moduleIsland: "灵动岛",
 			moduleIslandHint: "独立模块，可与其他模块同时开启",
 			wallpaperGlassHint: "背景模糊、饱和度、玻璃着色、霜面浓度、压暗与液态流动属于玻璃层参数，壁纸引擎与液态玻璃共用同一层玻璃，统一在「液态玻璃背景」里调整。",
@@ -234,7 +3512,159 @@
 			appearanceSharedHint: "外观参数按模块各存一份：这里调整的是当前模块（液态玻璃或壁纸引擎）自己的外观，切换模块不会互相影响。",
 			moduleWeGlass: "启用液态玻璃",
 			moduleWeGlassHint: "关闭后壁纸引擎只显示原始壁纸，不再叠加液态玻璃效果。",
-			moduleIslandNote: "灵动岛是叠加层，功能施工中；开启后不会替换当前背景模块。",
+			moduleIslandNote: "灵动岛是叠加在 Harness 之上的投影层；宿主负责状态与审批桥接，这里只负责呈现与交互。",
+			islandTitle: "灵动岛",
+			islandIdle: "待机",
+			islandIdleHint: "所有会话空闲",
+			islandRunning: "运行中",
+			islandAwaiting: "待处理",
+			islandCurrent: "当前",
+			islandUnread: "未读",
+			islandSubagents: "子代理",
+			islandSessions: "会话",
+			islandRuntime: "运行状态",
+			islandCards: "卡片布局",
+			islandCardsAll: "全部",
+			islandCardsScroll: "滚动",
+			islandCardsGroup: "分类",
+			islandDeckUsed: "已用",
+			islandDeckLeft: "剩余",
+			islandDeckInput: "输入",
+			islandDeckOutput: "输出",
+			islandDeckCacheMiss: "缓存未命中",
+			islandDeckPrev: "上一步",
+			islandDeckNow: "这一步",
+			islandDeckNoApproval: "本轮无需审批",
+			islandDeckScroll: "滚动切换",
+			islandPeak: "峰时",
+			islandOffPeak: "谷时",
+			islandApiBalance: "API 余额",
+			islandApiBalanceHint: "余额来源未配置，显示为 —",
+			islandDiffTitle: "改动详情",
+			islandDiffAdded: "新增",
+			islandDiffRemoved: "删除",
+			islandDiffEmpty: "没有可显示的改动",
+			islandDeckTotal: "共用",
+			islandCalendar: "日历",
+			islandCalendarToday: "今天",
+			islandWeather: "天气",
+			islandWeatherForecast: "7 日天气",
+			islandWeatherLoading: "正在获取天气…",
+			islandWeatherEmpty: "暂无天气数据",
+			islandFeels: "体感",
+			islandHumidity: "湿度",
+			islandWind: "风速",
+			islandWeatherCalendar: "天气与日历",
+			islandWeatherCity: "城市",
+			islandWeatherCityHint: "天气定位所用城市；留空则按网络定位",
+			islandToolRead: "读取",
+			islandToolEdit: "编辑",
+			islandToolWrite: "写入",
+			islandToolRun: "运行",
+			islandToolSearch: "搜索",
+			islandToolBrowse: "浏览",
+			islandToolDelegate: "委派",
+			islandToolOther: "操作",
+			islandTurn: "回合",
+			islandStatusIdle: "空闲",
+			islandStatusThinking: "思考中",
+			islandStatusToolRunning: "工具运行中",
+			islandStatusApproval: "等待审批",
+			islandStatusInput: "等待回答",
+			islandStatusCompleted: "已完成",
+			islandStatusFailed: "失败",
+			islandStatusCancelled: "已取消",
+			islandApprovalTitle: "需要审批",
+			islandApprovalOperation: "操作详情",
+			islandApprovalNoDetail: "主窗口尚未提供参数详情，请对照原因处理。",
+			islandApprovalTruncated: "内容过长，已截断",
+			islandApprovalCommand: "命令",
+			islandApprovalPath: "文件",
+			islandApprovalUrl: "链接",
+			islandApprovalQuery: "查询",
+			islandApprovalCode: "代码",
+			islandApprovalArguments: "参数",
+			islandOpenSession: "打开会话",
+			islandApprove: "允许一次",
+			islandReject: "拒绝",
+			islandQuestionTitle: "需要你的回答",
+			islandSubmitAnswer: "提交回答",
+			islandNoAnswer: "请选择或填写答案",
+			islandCustomAnswer: "自定义回答…",
+			islandAwaitingMain: "请在主窗口处理",
+			islandActionAbove: "待处理操作见上方",
+			islandUsage: "用量",
+			islandToday: "今天",
+			island7d: "近 7 天",
+			island30d: "近 30 天",
+			islandCacheHit: "缓存命中",
+			islandTools: "工具",
+			islandCost: "估算费用",
+			islandCostUnknown: "未配置价格",
+			islandContext: "上下文",
+			islandUsageNote: "费用需要配置价目表后才显示；令牌数来自宿主用量记录，按本地日切分。",
+			islandSystem: "系统资源",
+			islandDisabled: "已关闭",
+			islandUnavailable: "不可用",
+			islandCPU: "CPU",
+			islandMemory: "内存",
+			islandProcess: "进程",
+			islandGPU: "GPU",
+			islandTemp: "温度",
+			islandCapabilities: "能力与插件",
+			islandRefresh: "刷新",
+			islandNative: "原生子插件",
+			islandPlugins: "已加载插件",
+			islandNoPlugins: "没有可用的插件清单",
+			islandCapNote: "其他投影端应据此动态生成入口，不硬编码插件 UI。",
+			islandFocus: "专注计时",
+			islandFocusHint: "只统计窗口可见且聚焦时的被动停留；打字和模型生成不会暂停。",
+			islandFocusEnabled: "启用专注提醒",
+			islandFocusEnabledHint: "到点后提醒你离开屏幕；关闭后灵动岛其他功能仍然可用。",
+			islandFocusIdle: "被动停留阈值",
+			islandFocusIdleHint: "连续停留多久后提醒。",
+			islandFocusRepeat: "自动再来",
+			islandFocusRepeatHint: "提醒后无人处理时自动重计一轮；0 表示关闭。",
+			islandFocusRepeatOff: "关闭",
+			islandFocusStrict: "严格模式",
+			islandFocusStrictHint: "到点后整屏遮罩，只保留跳过本轮与退出严格模式。",
+			islandFocusMinutes: "{n} 分钟",
+			islandFocusReminder: "该休息了",
+			islandFocusReminderBody: "你已在这个会话窗口被动停留 {n} 分钟。",
+			islandFocusContinue: "继续本轮",
+			islandFocusSkip: "跳过",
+			islandFocusSkipWarn: "这段时间仍会被计入消耗；确定要跳过吗？",
+			islandFocusConfirmSkip: "确认跳过",
+			islandFocusCancel: "取消",
+			islandFocusRestart: "重新计时",
+			islandFocusRemaining: "剩余",
+			islandFocusRounds: "提醒次数",
+			islandFocusStrictOn: "严格模式已开启",
+			islandFocusStrictTitle: "该离开屏幕了",
+			islandFocusStrictBody: "你已经连续被动停留 {n} 分钟。处理完手头的会话再回来。",
+			islandFocusSkipStrict: "跳过本轮（重计 5 分钟）",
+			islandFocusExitStrict: "退出严格模式",
+			islandFocusStrictFoot: "严格模式下没有自动再来；只有跳过本轮或退出严格模式。",
+			islandMaterial: "灵动岛材质",
+			islandMaterialHint: "灵动岛拥有独立于背景模块的玻璃参数：液态模式采样液态壁纸，磨砂模式为灵动岛自带霜面，切换壁纸不会改掉这里的数值。",
+			islandMaterialMode: "材质模式",
+			islandMaterialModeHint: "自动跟随当前背景模块；也可以固定为液态或磨砂。",
+			islandMaterialAuto: "自动（跟随背景）",
+			islandMaterialLiquid: "液态玻璃",
+			islandMaterialFrost: "自带磨砂",
+			islandMaterialOpacity: "玻璃浓度",
+			islandMaterialBlur: "背景模糊",
+			islandMaterialSaturation: "背景饱和",
+			islandMaterialBrightness: "背景亮度",
+			islandMaterialHighlight: "高光强度",
+			islandMaterialGrain: "磨砂颗粒",
+			islandHost: "宿主",
+			islandConfigNote: "配置：~/.dsh/dsh-island-config.json",
+			islandOffline: "连接中断",
+			islandConnecting: "连接中",
+			islandCollapse: "收起",
+			islandNoSessions: "没有活跃会话",
+			islandCompleted: "已完成",
 			modulePlugin: "插件管理",
 			modulePluginHint: "本插件的版本、更新与运行状态。",
 			pluginHint: "模块选择、检查更新与壁纸状态集中在这里。",
@@ -269,6 +3699,30 @@
 			autoScale: "自动降分辨率",
 			renderMode: "渲染引擎",
 			renderModeHint: "WebGL 兼容最好；WebGPU 需要显卡/浏览器支持。两种模式都由 Shader 完成高斯模糊。",
+			upscaler: "分辨率放大",
+			upscalerHint: "先以较低内部分辨率渲染，再用空间或时间算法放大；FSR1 是 12-tap EASU + RCAS，4K 下建议 65%。与 SSAA 二选一，选超分会自动关闭抗锯齿。",
+			upscaleOff: "关闭（原生）",
+			upscaleBilinear: "双线性",
+			upscaleBicubic: "双三次",
+			upscaleLanczos: "Lanczos",
+			upscaleFsr1: "FSR1（EASU 12-tap + RCAS）",
+			upscaleTaau: "TAA-style（时域累积）",
+			upscaleChecker: "棋盘混合",
+			upscaleNeural: "神经风格锐化",
+			upscaleScale: "内部分辨率",
+			upscaleScaleHint: "50% 最省，100% 最清晰；只在超分开启时生效。",
+			msaa: "抗锯齿（SSAA）",
+			msaaHint: "WebGL1 没有硬件 MSAA；这里用 SSAA 超采样：2x2/4x4 渲染后盒式降采样。与超分二选一，4x4 受 16MP 预算封顶。",
+			msaaOff: "关闭",
+			msaa2: "2x2 SSAA",
+			msaa4: "4x4 SSAA（16MP 封顶）",
+			msaa4Warn: "16MP 预算下，1080p 的 4x4 实际只有约 2.8x（盒式降采样退成 2x2），4K 约 1.4x（退成单 tap）；核显仍可能掉帧。",
+			upscaleGroup: "超分与抗锯齿",
+			upscaleGroupHint: "主题内置的后处理管线：低分辨率渲染，再用空间或时间算法放大；支持 FSR1（12-tap EASU + RCAS）、TAA-style、棋盘混合和边缘锐化回退。超分与 SSAA 二选一。",
+			upscaleBadge: "主题画质管线",
+			upscaleSceneNative: "当前是 WE 场景壁纸：场景层已在独立的 1600×900 像素预算舞台完成光栅化，主题合成强制原生输出，不再叠加第二层超分或 SSAA。切回图片/视频壁纸后，上方设置恢复生效。",
+
+
 			renderWebgl: "WebGL（推荐）",
 			renderWebgpu: "WebGPU（实验）",
 			webgpuUnavailable: "此环境不支持 WebGPU，已自动切回 WebGL。",
@@ -334,6 +3788,7 @@
 			updateInstallHint: "其他电脑安装：插件管理器 → 安装 → dsh-theme-engine。",
 			sourceWe: "Wallpaper Engine 项目",
 			sourceFile: "本地文件",
+			wePick: "壁纸选择",
 			weGroup: "壁纸中枢（Wallpaper Engine）",
 			weHint: "读取本机 Steam 与 Wallpaper Engine 的壁纸库：视频壁纸可直接成为玻璃背景；场景/网页壁纸由 WE 播放，经实时桌面捕获进入玻璃。",
 			weNoEngine: "本机未安装 Wallpaper Engine：下面的属性面板与本地文件照样能用，壁纸库不会出现。",
@@ -383,15 +3838,23 @@
 			weType_app: "应用",
 			weGold: "Wallpaper Engine 金标",
 			weEmpty: "没有符合筛选条件的壁纸。",
-			weCustom: "自定义壁纸文件",
-			weCustomHint: "也可以直接选择本机的图片 / 视频文件作为玻璃背景",
-			weBrowse: "浏览文件",
-			weClear: "清除",
 			weApplied: "已应用为该玻璃背景。",
+			weApply: "应用为玻璃背景",
+			weInUse: "使用中",
+			weScenePlay: "用 WebWallGL 播放",
+			weSwitching: "正在切换…",
+			weSwitched: "已让 Wallpaper Engine 切换壁纸，玻璃跟随实时桌面。",
+			weSwitchFailed: "切换失败：",
+			weOpenInWe: "在 WE 中切换",
+			weScenePlayHint: "场景由 Wallpaper Engine 播放；这里会命令 WE 切换，玻璃跟随实时桌面，不再用静图冒充。",
+			weSceneEngineHint: "场景由内置 WebWallGL 引擎实时渲染（精简子集：图像、文本、粒子、常用着色器与效果；模型、骨骼和完整 SceneScript 语义不支持）。",
 			wePreviewOnly: "场景/网页壁纸没有可读的画面，这里显示它的预览图；不会改动你桌面上的壁纸。",
 			wePreviewNone: "这一项没有预览图，也没有可直接读取的视频文件。",
-			weSceneUnsupported: "场景壁纸无法直接读取，暂不支持。",
-			weSceneFlag: "不支持",
+			weSceneUnsupported: "场景未能由内置引擎载入，已显示静态预览（不会降级为桌面捕获）。",
+			weScenePartial: "正在用精简引擎播放；部分图层或效果不受支持，详情见控制台。",
+			weSceneScripts: "允许场景脚本",
+			weSceneScriptsHint: "脚本在页面环境中运行，不是安全沙箱；只对信任的场景开启。",
+			weSceneFlag: "WE 场景",
 			weWebOpening: "正在准备网页壁纸沙箱…",
 			weWebApplied: "网页壁纸已在沙箱里渲染，玻璃效果覆盖在它上面。",
 			weWebFailed: "网页壁纸打不开：这一项没有可用的 index.html，已回退。",
@@ -436,7 +3899,69 @@
 			audioTest: "试听",
 			audioBlocked: "浏览器拦截了自动播放，点「试听」开始播放。",
 			audioSystemDenied: "已取消系统音频授权。",
-			audioFailed: "音频加载失败。"
+			audioFailed: "音频加载失败。",
+			elysiaLabel_scrim: "遮罩",
+			elysiaLabel_border: "边框",
+			elysiaLabel_blur: "玻璃模糊",
+			elysiaLabel_wallpaperBlur: "壁纸模糊",
+			elysiaLabel_backgroundBrightness: "亮度",
+			elysiaLabel_backgroundContrast: "对比度",
+			elysiaLabel_backgroundSaturate: "饱和度",
+			elysiaLabel_wallpaperOpacity: "壁纸不透明度",
+			elysiaLabel_objectFit: "填充方式",
+			elysiaLabel_flip: "翻转",
+			elysiaLabel_contentRatingFilter: "内容分级",
+			elysiaLabel_typeFilter: "类型筛选",
+			elysiaLabel_playbackRate: "播放速度",
+			elysiaLabel_videoVolume: "音量",
+			elysiaLabel_videoAudioEnabled: "视频声音",
+			elysiaLabel_fpsCap: "帧率上限",
+			elysiaLabel_sceneLive: "场景动态",
+			elysiaLabel_sceneLiveFps: "场景帧率",
+			elysiaLabel_liveBootDelay: "启动延迟",
+			elysiaLabel_audioSource: "音频来源",
+			elysiaLabel_adapterTarget: "适配目标",
+			elysiaLabel_mediaIntegration: "媒体集成",
+			elysiaLabel_mediaLyricsOnline: "在线歌词",
+			elysiaLabel_pauseOnHidden: "隐藏时暂停",
+			elysiaLabel_pauseOnBlur: "失焦暂停",
+			elysiaLabel_pauseOnBattery: "电池暂停",
+			elysiaLabel_glassAlpha: "玻璃透明度",
+			elysiaLabel_glassColor: "玻璃颜色",
+			elysiaLabel_accent: "强调色",
+			elysiaLabel_themeFollow: "跟随主题",
+			elysiaLabel_glassWindow: "窗口玻璃",
+			elysiaLabel_edgeCompat: "边缘兼容",
+			elysiaLabel_sidebarGlass: "侧栏玻璃",
+			elysiaLabel_sidebarBlur: "侧栏模糊",
+			elysiaLabel_sidebarAlpha: "侧栏透明度",
+			elysiaLabel_sidebarContentAlpha: "侧栏内容透明度",
+			elysiaLabel_leftSidebarGlass: "左侧栏玻璃",
+			elysiaLabel_sidebarColor: "侧栏颜色",
+			elysiaLabel_sidebarContentColor: "侧栏内容颜色",
+			elysiaLabel_caretColor: "光标颜色",
+			elysiaLabel_rotationEnabled: "自动轮换",
+			elysiaLabel_rotationGroupId: "轮换分组",
+			elysiaLabel_rotationGroups: "轮换组",
+			elysiaLabel_hiddenIds: "隐藏壁纸",
+			elysiaLabel_userProps: "用户属性",
+			elysiaLabel_pickerLayout: "选择器布局",
+			elysiaLabel_switchTransition: "切换过渡",
+			elysiaLabel_switchTransitionDir: "过渡方向",
+			elysiaLabel_switchTransitionSpeed: "过渡速度",
+			elysiaLabel_rotationSeeded: "轮换种子",
+			elysiaLabel_sceneLiveFailures: "场景失败记录",
+			elysiaLabel_fontCustom: "自定义字体",
+			elysiaLabel_ropeShown: "挂绳显示",
+			elysiaLabel_ropeForm: "挂绳形态",
+			elysiaLabel_ropeScale: "挂绳大小",
+			elysiaLabel_noticeSeen: "已读提示",
+			crashTitle: "主题引擎：界面渲染出错",
+			crashHint: "请把上面这段错误文字发给项目经理，我会按堆栈修复。",
+			weNoWallpaper: "在系统设置里设置桌面壁纸后，回到这里刷新。",
+			audioErrNoWebAudio: "当前环境不支持 Web Audio。",
+			audioErrSystemUnsupported: "当前环境不支持系统音频采集。",
+			audioErrNoTrack: "没有捕获到音频轨道，请勾选「分享系统音频」。"
 
 		};
 		const en = {
@@ -495,10 +4020,30 @@
 			moduleWallpaper: "Wallpaper Engine",
 			moduleWallpaperHint: "Reads the Wallpaper Engine library and plays it live",
 			moduleElysia: "elysia395 engine compatibility",
-			moduleElysiaHint: "Detected here; can take over its settings",
+			moduleElysiaHint: "Its own settings panel, embedded — edits here are its edits.",
+			elysiaPanelLoading: "Loading elysia395's settings panel…",
+			elysiaPanelMissing: "elysia395's settings panel is not registered. Make sure the plugin is enabled, then refresh.",
+			elysiaPanelError: "Could not read the panel: ",
 			elysiaProfile: "Profile:",
 			elysiaRestart: "The plugin is installed; its wallpaper layer only loads after DSH restarts. With both on, each paints its own layer.",
 			elysiaMissing: "No wallpaper engine plugin found in the profile dependencies or node_modules.",
+			elysiaSettings: "Settings",
+			elysiaReadonly: "This only reads elysia395's current settings; nothing is written back. Edit them in its own settings panel.",
+			elysiaConfig: "Config file",
+			elysiaWallpaper: "Current wallpaper",
+			elysiaItems: "Settings",
+			elysiaUpdated: "Last modified",
+			elysiaRefresh: "Refresh",
+			elysiaOn: "On",
+			elysiaOff: "Off",
+			elysiaNoConfig: "The plugin is installed but has no readable config file yet; one will appear after it saves its settings once.",
+			elysiaReadError: "Could not read the config file: ",
+			elysiaLegacy: "This is the older config layout; values are shown as they are.",
+			elysiaGroupLook: "Picture",
+			elysiaGroupPlayback: "Playback",
+			elysiaGroupGlass: "Glass & theme",
+			elysiaGroupLibrary: "Library",
+			elysiaGroupOther: "Other",
 			moduleIsland: "Dynamic Island",
 			moduleIslandHint: "Independent module, runs with any other module",
 			wallpaperGlassHint: "Blur, saturation, tint, frost, dim and flow belong to the glass layer. Wallpaper Engine and Liquid Glass share the same layer, so they are tuned under \"Liquid Glass\".",
@@ -506,7 +4051,159 @@
 			appearanceSharedHint: "Appearance is stored per module: these knobs edit the current module's own copy, so switching modules never inherits the other look.",
 			moduleWeGlass: "Enable liquid glass",
 			moduleWeGlassHint: "Turn off to show the raw wallpaper without the liquid glass layer.",
-			moduleIslandNote: "Dynamic Island is an overlay and still under construction; it never replaces the active background module.",
+			moduleIslandNote: "The island is a projection over the Harness; the host owns state and approval bridging, this layer only presents and interacts.",
+			islandTitle: "Dynamic Island",
+			islandIdle: "Idle",
+			islandIdleHint: "All sessions idle",
+			islandRunning: "Running",
+			islandAwaiting: "Pending",
+			islandCurrent: "Current",
+			islandUnread: "Unread",
+			islandSubagents: "Subagents",
+			islandSessions: "Sessions",
+			islandRuntime: "Runtime",
+			islandCards: "Card layout",
+			islandCardsAll: "All",
+			islandCardsScroll: "Scroll",
+			islandCardsGroup: "Grouped",
+			islandDeckUsed: "Used",
+			islandDeckLeft: "Left",
+			islandDeckInput: "Input",
+			islandDeckOutput: "Output",
+			islandDeckCacheMiss: "Cache miss",
+			islandDeckPrev: "Prev step",
+			islandDeckNow: "This step",
+			islandDeckNoApproval: "No approval this turn",
+			islandDeckScroll: "Scroll to switch",
+			islandPeak: "Peak",
+			islandOffPeak: "Off-peak",
+			islandApiBalance: "API balance",
+			islandApiBalanceHint: "No balance source configured; shows —",
+			islandDiffTitle: "Change details",
+			islandDiffAdded: "Added",
+			islandDiffRemoved: "Removed",
+			islandDiffEmpty: "No changes to show",
+			islandDeckTotal: "Total",
+			islandCalendar: "Calendar",
+			islandCalendarToday: "Today",
+			islandWeather: "Weather",
+			islandWeatherForecast: "7-day forecast",
+			islandWeatherLoading: "Loading weather…",
+			islandWeatherEmpty: "No weather data",
+			islandFeels: "Feels like",
+			islandHumidity: "Humidity",
+			islandWind: "Wind",
+			islandWeatherCalendar: "Weather and calendar",
+			islandWeatherCity: "City",
+			islandWeatherCityHint: "City used for weather; leave empty to use network location",
+			islandToolRead: "Read",
+			islandToolEdit: "Edit",
+			islandToolWrite: "Write",
+			islandToolRun: "Run",
+			islandToolSearch: "Search",
+			islandToolBrowse: "Browse",
+			islandToolDelegate: "Delegate",
+			islandToolOther: "Action",
+			islandTurn: "Turn",
+			islandStatusIdle: "Idle",
+			islandStatusThinking: "Thinking",
+			islandStatusToolRunning: "Running tool",
+			islandStatusApproval: "Awaiting approval",
+			islandStatusInput: "Awaiting answer",
+			islandStatusCompleted: "Completed",
+			islandStatusFailed: "Failed",
+			islandStatusCancelled: "Cancelled",
+			islandApprovalTitle: "Approval needed",
+			islandApprovalOperation: "Operation",
+			islandApprovalNoDetail: "The main window supplied no argument detail; read the reason above.",
+			islandApprovalTruncated: "Content truncated",
+			islandApprovalCommand: "Command",
+			islandApprovalPath: "File",
+			islandApprovalUrl: "URL",
+			islandApprovalQuery: "Query",
+			islandApprovalCode: "Code",
+			islandApprovalArguments: "Arguments",
+			islandOpenSession: "Open session",
+			islandApprove: "Allow once",
+			islandReject: "Reject",
+			islandQuestionTitle: "Your answer is needed",
+			islandSubmitAnswer: "Submit answer",
+			islandNoAnswer: "Pick an option or type an answer",
+			islandCustomAnswer: "Custom answer…",
+			islandAwaitingMain: "Handle this in the main window",
+			islandActionAbove: "Pending actions are above",
+			islandUsage: "Usage",
+			islandToday: "Today",
+			island7d: "7 days",
+			island30d: "30 days",
+			islandCacheHit: "Cache hit",
+			islandTools: "Tools",
+			islandCost: "Est. cost",
+			islandCostUnknown: "No price table",
+			islandContext: "Context",
+			islandUsageNote: "Cost appears only after a price table is configured; tokens come from host usage records and split by local day.",
+			islandSystem: "System",
+			islandDisabled: "Disabled",
+			islandUnavailable: "Unavailable",
+			islandCPU: "CPU",
+			islandMemory: "Memory",
+			islandProcess: "Process",
+			islandGPU: "GPU",
+			islandTemp: "Temp",
+			islandCapabilities: "Capabilities & plugins",
+			islandRefresh: "Refresh",
+			islandNative: "Native sub-plugins",
+			islandPlugins: "Loaded plugins",
+			islandNoPlugins: "No plugin inventory available",
+			islandCapNote: "Other projections should build entries from this data, never hardcode plugin UI.",
+			islandFocus: "Focus timer",
+			islandFocusHint: "Counts only passive time while the window is visible and focused; typing and generation do not pause it.",
+			islandFocusEnabled: "Enable focus reminders",
+			islandFocusEnabledHint: "Remind you to leave the screen when the threshold is reached; the rest of the island still works when off.",
+			islandFocusIdle: "Passive threshold",
+			islandFocusIdleHint: "How long to stay before the reminder.",
+			islandFocusRepeat: "Auto repeat",
+			islandFocusRepeatHint: "Restart a round automatically after an unhandled reminder; 0 turns it off.",
+			islandFocusRepeatOff: "Off",
+			islandFocusStrict: "Strict mode",
+			islandFocusStrictHint: "At threshold, cover the screen and leave only skip-round and exit-strict.",
+			islandFocusMinutes: "{n} min",
+			islandFocusReminder: "Time to rest",
+			islandFocusReminderBody: "You have stayed passively in this session window for {n} minutes.",
+			islandFocusContinue: "Continue this round",
+			islandFocusSkip: "Skip",
+			islandFocusSkipWarn: "This time still counts as consumed. Skip anyway?",
+			islandFocusConfirmSkip: "Confirm skip",
+			islandFocusCancel: "Cancel",
+			islandFocusRestart: "Restart timer",
+			islandFocusRemaining: "Remaining",
+			islandFocusRounds: "Reminders",
+			islandFocusStrictOn: "Strict mode is on",
+			islandFocusStrictTitle: "Step away from the screen",
+			islandFocusStrictBody: "You have stayed passively for {n} minutes. Come back after the open sessions are handled.",
+			islandFocusSkipStrict: "Skip round (restart 5 min)",
+			islandFocusExitStrict: "Exit strict mode",
+			islandFocusStrictFoot: "Strict mode has no auto repeat; only skip-round or exit-strict.",
+			islandMaterial: "Dynamic island material",
+			islandMaterialHint: "The island owns its glass parameters independently of the background module: liquid samples the liquid wallpaper, frost is the island's built-in frosted pane, and switching wallpapers never overwrites these values.",
+			islandMaterialMode: "Material mode",
+			islandMaterialModeHint: "Auto follows the active background module; you can also pin liquid or frost.",
+			islandMaterialAuto: "Auto (follow background)",
+			islandMaterialLiquid: "Liquid glass",
+			islandMaterialFrost: "Built-in frost",
+			islandMaterialOpacity: "Glass density",
+			islandMaterialBlur: "Backdrop blur",
+			islandMaterialSaturation: "Backdrop saturation",
+			islandMaterialBrightness: "Backdrop brightness",
+			islandMaterialHighlight: "Specular strength",
+			islandMaterialGrain: "Frost grain",
+			islandHost: "Host",
+			islandConfigNote: "Config: ~/.dsh/dsh-island-config.json",
+			islandOffline: "Disconnected",
+			islandConnecting: "Connecting",
+			islandCollapse: "Collapse",
+			islandNoSessions: "No active sessions",
+			islandCompleted: "Completed",
 			modulePlugin: "Plugin manager",
 			modulePluginHint: "Version, updates and runtime status for this plugin.",
 			pluginHint: "Module choice, update checks and wallpaper status live here.",
@@ -541,6 +4238,30 @@
 			autoScale: "Dynamic resolution",
 			renderMode: "Renderer",
 			renderModeHint: "WebGL is the most compatible; WebGPU needs GPU/browser support. Both run their Gaussian blur in the shader.",
+			upscaler: "Resolution upscaler",
+			upscalerHint: "Render at a lower internal resolution, then upscale spatially or temporally. FSR1 uses 12-tap EASU + RCAS; 65% is the safe 4K choice. Exclusive with SSAA.",
+			upscaleOff: "Off (native)",
+			upscaleBilinear: "Bilinear",
+			upscaleBicubic: "Bicubic",
+			upscaleLanczos: "Lanczos",
+			upscaleFsr1: "FSR1 (EASU 12-tap + RCAS)",
+			upscaleTaau: "TAA-style (temporal)",
+			upscaleChecker: "Checkerboard blend",
+			upscaleNeural: "Neural-style sharpen",
+			upscaleScale: "Internal resolution",
+			upscaleScaleHint: "50% is cheapest, 100% is sharpest; active only with an upscaler.",
+			msaa: "抗锯齿（SSAA）",
+			msaaHint: "WebGL1 has no hardware MSAA; this uses SSAA: render at 2x2/4x4, then box-resolve. Exclusive with upscaling; 4x4 is capped by the 16MP budget.",
+			msaaOff: "Off",
+			msaa2: "2x2 SSAA",
+			msaa4: "4x4 SSAA (16MP cap)",
+			msaa4Warn: "Under the 16MP budget, 1080p 4x4 resolves at about 2.8x (2x2 branch); 4K at about 1.4x (single tap). iGPUs may still stall.",
+			upscaleGroup: "Upscaling & anti-aliasing",
+			upscaleGroupHint: "A built-in post pipeline: render low, upscale spatially or temporally. FSR1 (12-tap EASU + RCAS), TAA-style, checkerboard blending and an edge-sharpen fallback. Upscaling and SSAA are mutually exclusive.",
+			upscaleBadge: "Theme pipeline",
+			upscaleSceneNative: "This is a WE scene wallpaper: the scene is already rasterized on its own stage, capped at a 1600×900 pixel budget. Theme composition stays at native output and adds no second upscale or SSAA pass; the controls above apply again for image or video wallpapers.",
+
+
 			renderWebgl: "WebGL (recommended)",
 			renderWebgpu: "WebGPU (experimental)",
 			webgpuUnavailable: "WebGPU is unavailable here; switched back to WebGL.",
@@ -606,6 +4327,7 @@
 			updateInstallHint: "Install on another machine: plugin manager → install → dsh-theme-engine.",
 			sourceWe: "Wallpaper Engine project",
 			sourceFile: "Local file",
+			wePick: "Wallpapers",
 			weGroup: "Wallpaper centre (Wallpaper Engine)",
 			weHint: "Reads the local Steam / Wallpaper Engine library: video wallpapers can back the glass directly; scenes and web wallpapers are played by WE and arrive through the live desktop capture.",
 			weNoEngine: "Wallpaper Engine is not installed: the property sheet and local files below still work, the library will not appear.",
@@ -655,15 +4377,23 @@
 			weType_app: "App",
 			weGold: "Wallpaper Engine badge",
 			weEmpty: "No wallpaper matches the current filter.",
-			weCustom: "Custom wallpaper file",
-			weCustomHint: "Or pick a local image / video file as the glass background",
-			weBrowse: "Browse files",
-			weClear: "Clear",
 			weApplied: "Applied as the glass background.",
+			weApply: "Use as glass background",
+			weInUse: "In use",
+			weScenePlay: "Play with WebWallGL",
+			weSwitching: "Switching…",
+			weSwitched: "Wallpaper Engine switched; the glass now follows the live desktop.",
+			weSwitchFailed: "Switch failed: ",
+			weOpenInWe: "Switch in WE",
+			weScenePlayHint: "Wallpaper Engine plays the scene; this asks WE to switch, then the glass follows the live desktop instead of pinning a still.",
+			weSceneEngineHint: "Rendered live by the built-in WebWallGL engine (lite subset: images, text, particles, common shaders and effects; models, puppets and full SceneScript semantics are not supported).",
 			wePreviewOnly: "Scenes and web wallpapers have no frame we can read, so this shows their preview still — nothing on your desktop is touched.",
 			wePreviewNone: "This item ships no preview image and no video file we can stream.",
-			weSceneUnsupported: "Scene wallpapers cannot be read directly — not supported yet.",
-			weSceneFlag: "NOT SUPPORTED",
+			weSceneUnsupported: "The scene could not be loaded by the built-in engine; showing a static preview instead of falling back to desktop capture.",
+			weScenePartial: "Playing with the lite engine; some layers or effects are unsupported. See the console for details.",
+			weSceneScripts: "Allow scene scripts",
+			weSceneScriptsHint: "Scripts run in the page realm, not a security sandbox. Enable only for scenes you trust.",
+			weSceneFlag: "WE SCENE",
 			weWebOpening: "Preparing the web wallpaper sandbox…",
 			weWebApplied: "The web wallpaper runs in a sandbox; the glass renders above it.",
 			weWebFailed: "This web wallpaper could not be opened: no usable index.html. Reverted.",
@@ -708,17 +4438,92 @@
 			audioTest: "Preview",
 			audioBlocked: "The browser blocked autoplay; press Preview to start.",
 			audioSystemDenied: "System audio permission was cancelled.",
-			audioFailed: "Audio failed to load."
+			audioFailed: "Audio failed to load.",
+			elysiaLabel_scrim: "Scrim",
+			elysiaLabel_border: "Border",
+			elysiaLabel_blur: "Glass blur",
+			elysiaLabel_wallpaperBlur: "Wallpaper blur",
+			elysiaLabel_backgroundBrightness: "Brightness",
+			elysiaLabel_backgroundContrast: "Contrast",
+			elysiaLabel_backgroundSaturate: "Saturation",
+			elysiaLabel_wallpaperOpacity: "Wallpaper opacity",
+			elysiaLabel_objectFit: "Object fit",
+			elysiaLabel_flip: "Flip",
+			elysiaLabel_contentRatingFilter: "Content rating",
+			elysiaLabel_typeFilter: "Type filter",
+			elysiaLabel_playbackRate: "Playback rate",
+			elysiaLabel_videoVolume: "Volume",
+			elysiaLabel_videoAudioEnabled: "Video audio",
+			elysiaLabel_fpsCap: "FPS cap",
+			elysiaLabel_sceneLive: "Live scene",
+			elysiaLabel_sceneLiveFps: "Scene FPS",
+			elysiaLabel_liveBootDelay: "Boot delay",
+			elysiaLabel_audioSource: "Audio source",
+			elysiaLabel_adapterTarget: "Adapter target",
+			elysiaLabel_mediaIntegration: "Media integration",
+			elysiaLabel_mediaLyricsOnline: "Online lyrics",
+			elysiaLabel_pauseOnHidden: "Pause when hidden",
+			elysiaLabel_pauseOnBlur: "Pause on blur",
+			elysiaLabel_pauseOnBattery: "Pause on battery",
+			elysiaLabel_glassAlpha: "Glass opacity",
+			elysiaLabel_glassColor: "Glass colour",
+			elysiaLabel_accent: "Accent",
+			elysiaLabel_themeFollow: "Follow theme",
+			elysiaLabel_glassWindow: "Window glass",
+			elysiaLabel_edgeCompat: "Edge compatibility",
+			elysiaLabel_sidebarGlass: "Sidebar glass",
+			elysiaLabel_sidebarBlur: "Sidebar blur",
+			elysiaLabel_sidebarAlpha: "Sidebar opacity",
+			elysiaLabel_sidebarContentAlpha: "Sidebar content opacity",
+			elysiaLabel_leftSidebarGlass: "Left sidebar glass",
+			elysiaLabel_sidebarColor: "Sidebar colour",
+			elysiaLabel_sidebarContentColor: "Sidebar content colour",
+			elysiaLabel_caretColor: "Caret colour",
+			elysiaLabel_rotationEnabled: "Auto rotate",
+			elysiaLabel_rotationGroupId: "Rotation group",
+			elysiaLabel_rotationGroups: "Rotation groups",
+			elysiaLabel_hiddenIds: "Hidden wallpapers",
+			elysiaLabel_userProps: "User properties",
+			elysiaLabel_pickerLayout: "Picker layout",
+			elysiaLabel_switchTransition: "Switch transition",
+			elysiaLabel_switchTransitionDir: "Transition direction",
+			elysiaLabel_switchTransitionSpeed: "Transition speed",
+			elysiaLabel_rotationSeeded: "Rotation seed",
+			elysiaLabel_sceneLiveFailures: "Scene failures",
+			elysiaLabel_fontCustom: "Custom font",
+			elysiaLabel_ropeShown: "Rope shown",
+			elysiaLabel_ropeForm: "Rope form",
+			elysiaLabel_ropeScale: "Rope scale",
+			elysiaLabel_noticeSeen: "Notice seen",
+			crashTitle: "Theme Engine: the interface failed to render",
+			crashHint: "Send the error text above to the maintainer so I can fix it from the stack trace.",
+			weNoWallpaper: "Set a desktop wallpaper in the system settings, then come back and refresh.",
+			audioErrNoWebAudio: "Web Audio is not supported in this environment.",
+			audioErrSystemUnsupported: "System audio capture is not supported in this environment.",
+			audioErrNoTrack: "No audio track was captured. Select “Share system audio”."
 
 		};
 
 		function dictFor(lang) {
-			return String(lang || "").toLowerCase().startsWith("zh") ? zh : en;
+			const code = String(lang || "").toLowerCase().split(/[-_]/)[0];
+			if (code === "zh") return zh;
+			if (code === "ja") return ja;
+			if (code === "de") return de;
+			if (code === "es") return es;
+			if (code === "fr") return fr;
+			if (code === "pt") return pt;
+			if (code === "ru") return ru;
+			return en;
 		}
 
 		function makeTranslate(lang) {
 			const dict = dictFor(lang);
 			return (key) => dict[key] ?? key;
+		}
+
+		/** UI copy for code paths that have no translate function in scope. */
+		function uiT(key) {
+			return makeTranslate(activeLang)(key);
 		}
 		function normalize(raw) {
 			const source = raw && typeof raw === "object" ? raw : {};
@@ -765,6 +4570,15 @@
 			const audioList = Array.isArray(audioRaw.list)
 				? audioRaw.list.filter((entry) => typeof entry === "string" && entry.length > 0).slice(0, 200)
 				: [];
+			// Upscaling and SSAA both change the internal render size. (The stored
+			// key is "msaa" for compatibility, but this renderer only implements
+			// SSAA, not hardware multisampling.) Feeding a supersampled image into
+			// an upscaler is a downscale, so the two are mutually exclusive.
+			const upscaleMode = ["off", "bilinear", "bicubic", "lanczos", "fsr1", "taau", "checker", "neural"].includes(source.upscale)
+				? source.upscale
+				: "off";
+			let msaa = [1, 2, 4].includes(Number(source.msaa)) ? Number(source.msaa) : 1;
+			if (upscaleMode !== "off" && msaa > 1) msaa = 1;
 			// Legacy top-level appearance. The first profile that grows moduleValues
 			// is seeded from these values, so upgrading never repaints the look the
 			// user already signed off on.
@@ -831,6 +4645,18 @@
 					modeValues
 				};
 			}
+			const focusRaw = source.islandFocus && typeof source.islandFocus === "object" ? source.islandFocus : {};
+			const weatherCity =
+				typeof source.islandWeatherCity === "string" && source.islandWeatherCity.trim()
+					? source.islandWeatherCity.trim().slice(0, 40)
+					: DEFAULT_SETTINGS.islandWeatherCity;
+			// The island's optical material is deliberately not one of the
+			// background module buckets: it must survive a module switch and keep
+			// its own opacity/blur/highlight budget. Old profiles get the defaults
+			// here instead of inheriting the wallpaper's tint/veil.
+			const materialRaw = source.islandMaterial && typeof source.islandMaterial === "object" ? source.islandMaterial : {};
+			const materialDefault = DEFAULT_SETTINGS.islandMaterial;
+			const materialMode = ["auto", "liquid", "frost"].includes(materialRaw.mode) ? materialRaw.mode : "auto";
 			const module = MODULE_IDS.includes(source.module) ? source.module : "glass";
 			const activeModule = moduleValues[module];
 			const activeMode = activeModule.modeValues[activeModule.colorMode];
@@ -849,6 +4675,8 @@
 				source: ["wallpaper", "we", "file", "web", "desktop"].includes(source.source) ? source.source : "desktop",
 				wePath: typeof source.wePath === "string" ? source.wePath : "",
 				weId: typeof source.weId === "string" ? source.weId : "",
+				weEngine: source.weEngine === true,
+				weScripts: source.weScripts !== false,
 				filePath: typeof source.filePath === "string" ? source.filePath : "",
 				webPath: typeof source.webPath === "string" ? source.webPath.slice(0, 512) : "",
 				webTitle: typeof source.webTitle === "string" ? source.webTitle.slice(0, 120) : "",
@@ -879,11 +4707,30 @@
 					reactive: audioRaw.reactive !== false
 				},
 				renderMode: source.renderMode === "webgpu" ? "webgpu" : "webgl",
+				upscale: upscaleMode,
+				upscaleScale: Math.round(num(source.upscaleScale, 0.65, 0.25, 1) * 100) / 100,
+				msaa,
 				behind: source.behind !== false,
 				ink: activeMode.ink,
 				preset: PRESET_IDS.includes(source.preset) ? source.preset : "auto",
 				module,
 				island: source.island === true,
+				islandFocus: {
+					enabled: focusRaw.enabled !== false,
+					idleMinutes: Math.round(num(focusRaw.idleMinutes, 15, 1, 180)),
+					autoRepeatMinutes: Math.round(num(focusRaw.autoRepeatMinutes, 2, 0, 10)),
+					strict: focusRaw.strict === true
+				},
+				islandWeatherCity: weatherCity,
+				islandMaterial: {
+					mode: materialMode,
+					opacity: num(materialRaw.opacity, materialDefault.opacity, 0.2, 0.95),
+					blur: Math.round(num(materialRaw.blur, materialDefault.blur, 0, 64)),
+					saturation: num(materialRaw.saturation, materialDefault.saturation, 0.6, 2.4),
+					brightness: num(materialRaw.brightness, materialDefault.brightness, 0.75, 1.5),
+					highlight: num(materialRaw.highlight, materialDefault.highlight, 0, 1),
+					grain: num(materialRaw.grain, materialDefault.grain, 0, 0.6)
+				},
 				weGlass: source.weGlass !== false
 			};
 		}
@@ -914,6 +4761,9 @@
 			autoScale: true,
 			source: "desktop",
 			renderMode: "webgl",
+			upscale: "off",
+			upscaleScale: 0.65,
+			msaa: 1,
 			behind: true,
 			ink: "auto",
 			preset: "auto"
@@ -1284,8 +5134,58 @@ for (const [name, value] of flatList) out[name] = { light: value, dark: value };
 		// One persistent probe canvas: a fresh canvas + 2D context for every video
 		// frame (30-60 a second) cost more than the measurement itself.
 		let liveInkProbe = null;
+		// A second, viewport-shaped copy of the same bitmap. 05-ink.js samples
+		// individual UI regions out of this one; the 24x24 probe above is only a
+		// whole-pane average and cannot answer "what is under this card?".
+		let liveInkMap = null;
+		let liveInkMapPixels = null;
+		let liveInkMapAt = 0;
+		let liveInkMapSource = null;
+		const LIVE_INK_MAP_W = 160;
+		const LIVE_INK_MAP_H = 90;
+		function rememberInkMap(source) {
+			try {
+				const now = performance.now();
+				// A video asks for this 30-60 times a second; an image asks once.  Keep
+				// the live path at ~6 Hz, but always take a brand-new source.
+				if (source === liveInkMapSource && now - liveInkMapAt < 160) return;
+				const sw = Number(source?.videoWidth || source?.width || 0);
+				const sh = Number(source?.videoHeight || source?.height || 0);
+				const vw = window.innerWidth || 0;
+				const vh = window.innerHeight || 0;
+				if (!sw || !sh || !vw || !vh) return;
+				liveInkMapAt = now;
+				liveInkMapSource = source;
+				const map = liveInkMap || (liveInkMap = document.createElement("canvas"));
+				map.width = LIVE_INK_MAP_W;
+				map.height = LIVE_INK_MAP_H;
+				const ctx = map.getContext("2d", { willReadFrequently: true });
+				if (!ctx) return;
+				// Cover-crop to the viewport shape so a rect maps linearly onto the
+				// canvas.  The shader's default fit is cover as well.
+				const targetAspect = vw / vh;
+				const sourceAspect = sw / sh;
+				let sx = 0;
+				let sy = 0;
+				let cw = sw;
+				let ch = sh;
+				if (sourceAspect > targetAspect) {
+					cw = sh * targetAspect;
+					sx = (sw - cw) / 2;
+				} else {
+					ch = sw / targetAspect;
+					sy = (sh - ch) / 2;
+				}
+				ctx.drawImage(source, sx, sy, cw, ch, 0, 0, LIVE_INK_MAP_W, LIVE_INK_MAP_H);
+				liveInkMapPixels = ctx.getImageData(0, 0, LIVE_INK_MAP_W, LIVE_INK_MAP_H);
+				if (typeof scheduleLocalInk === "function") scheduleLocalInk();
+			} catch {
+				// A closed ImageBitmap or a tainted video frame just leaves the old map.
+			}
+		}
 		function measureInk(source, sizeHint = 24) {
 			try {
+				rememberInkMap(source);
 				const size = Math.max(4, Math.min(64, Math.round(sizeHint) || 24));
 				// The sidebar can be collapsed, icon-rail or expanded, so a fixed
 				// 24% cut sampled the wrong pixels in two of those states. Measure
@@ -1577,8 +5477,8 @@ for (const [name, value] of flatList) out[name] = { light: value, dark: value };
 		function liveWallpaperFrame(source, canvas) {
 			const element = source && source.element;
 			if (!element) return null;
-			const naturalWidth = element.videoWidth || element.naturalWidth || 0;
-			const naturalHeight = element.videoHeight || element.naturalHeight || 0;
+			const naturalWidth = element.videoWidth || element.naturalWidth || element.width || 0;
+			const naturalHeight = element.videoHeight || element.naturalHeight || element.height || 0;
 			if (!naturalWidth || !naturalHeight) return null;
 			const ratio = Math.min(1, 1600 / Math.max(naturalWidth, naturalHeight));
 			const width = Math.max(1, Math.round(naturalWidth * ratio));
@@ -1754,9 +5654,9 @@ for (const [name, value] of flatList) out[name] = { light: value, dark: value };
 				return h(
 					"section",
 					{ className: "lg-group", "data-liquid-glass": "crash" },
-					h("h2", { className: "lg-group-title" }, "主题引擎：界面渲染出错"),
+					h("h2", { className: "lg-group-title" }, uiT("crashTitle")),
 					h("p", { className: "lg-hint", "data-warn": "on" }, this.state.error),
-					h("p", { className: "lg-hint" }, "请把上面这段错误文字发给项目经理，我会按堆栈修复。")
+					h("p", { className: "lg-hint" }, uiT("crashHint"))
 				);
 			}
 		}
@@ -1881,7 +5781,8 @@ html[data-lg-web="on"] body::before {
 	display: none !important;
 }
 
-html[data-lg-web="on"] canvas[data-liquid-glass] {
+html[data-lg-web="on"] canvas[data-liquid-glass],
+html[data-lg-module="elysia"] canvas[data-liquid-glass] {
 	opacity: 0 !important;
 	pointer-events: none !important;
 }
@@ -2016,9 +5917,9 @@ html[data-lg-module="wallpaper"] #root::after {
  * (frosted), instead of the opaque input slab DSH ships by default.
  */
 div[data-composer-card] {
-	background: color-mix(in srgb, var(--dsw-alias-bg-overlay) 82%, transparent);
-	-webkit-backdrop-filter: blur(26px) saturate(1.28);
-	backdrop-filter: blur(26px) saturate(1.28);
+	background: color-mix(in srgb, var(--dsw-alias-bg-overlay) 64%, transparent);
+	-webkit-backdrop-filter: blur(30px) saturate(1.34);
+	backdrop-filter: blur(30px) saturate(1.34);
 	box-shadow:
 		inset 0 1px 0 rgba(255, 255, 255, 0.3),
 		inset 0 0 0 0.5px color-mix(in srgb, var(--dsw-alias-border-l2) 80%, transparent),
@@ -2142,11 +6043,14 @@ html[data-lg-mode="dark"] div[data-shortcut-modal="settings"] {
 
 /* ---- main panel page (native plugin-page chrome) ---- */
 /*
- * DSH 不给插件页面套全局 box-sizing reset：页头/页身是 width:100% +
- * max-width:960px + 左右 padding(clamp 24~48px) 的组合，默认 content-box
- * 下外框会比 960 多出两倍内边距（≈96px），整列就会溢出到窗口右缘之外——
- * 非最大化时右上角「已同步」开关正是被窗口边框切掉的那一截。
- * 改成 border-box 后 960 才是外框宽度，标题、状态开关与下方卡片重新对齐。
+ * DSH 不给插件页面套全局 box-sizing reset：页头/页身用 width:100% 铺满主区域，
+ * 左右只留 padding(clamp 24~48px)。默认 content-box 下外框会比 100% 多出两倍
+ * 内边距（≈96px），整列就溢出到窗口右缘之外——非最大化时右上角「已同步」
+ * 开关正是被窗口边框切掉的那一截。改成 border-box 后宽度才与主区域一致。
+ *
+ * 这里刻意不再设 max-width:960px：那个窄栏在宽窗上左右各空出几百像素。
+ * 现在页头与卡片铺满整个主区域；壁纸页由 .lg-ws 自己切成书架 + 详情两栏，
+ * 不再由 .lg-branch-body 做通用网格。
  */
 .lg-page,
 .lg-page-head,
@@ -2156,9 +6060,9 @@ html[data-lg-mode="dark"] div[data-shortcut-modal="settings"] {
 
 /*
  * The page itself is bare glass: the wallpaper, the liquid shader and the
- * frosted app backdrop must all stay visible through this column.  Clarity is
- * bought locally — every settings group is its own translucent floating card —
- * never by painting an opaque sheet over the whole workspace.
+ * frosted app backdrop must all stay visible through this column.  No sheet is
+ * painted over the workspace and no glyph carries a halo; legibility comes
+ * from sampling the surface under each region and flipping that region's ink.
  */
 .lg-page {
 	display: flex;
@@ -2169,6 +6073,39 @@ html[data-lg-mode="dark"] div[data-shortcut-modal="settings"] {
 	min-height: 0;
 	background: transparent;
 	color: var(--dsw-alias-label-primary);
+	/* Secondary ink is the faintest text on this page; lift it toward primary so
+	   the copy survives a busy wallpaper.  Local ink overrides this per region. */
+	--dsw-alias-label-secondary: color-mix(in srgb, var(--dsw-alias-label-primary) 94%, transparent);
+}
+
+/*
+ * Region ink. 05-ink.js samples the wallpaper under a block, composites the
+ * block's own translucent fill over it, and stamps dark/light here.  The tokens
+ * cascade, so labels, values and hints inside that one block flip together while
+ * a neighbouring block over the opposite half of the wallpaper keeps its own
+ * pair.  Deliberately no text-shadow: a halo on a bright picture is exactly the
+ * white fog this replaces.
+ */
+[data-lg-ink-local="dark"] {
+	--dsw-alias-label-primary: #0c0e14;
+	--dsw-alias-label-secondary: rgba(12, 14, 20, 0.8);
+	--dsw-alias-label-tertiary: rgba(12, 14, 20, 0.66);
+	--dsw-alias-label-quaternary: rgba(12, 14, 20, 0.55);
+	--dsw-alias-label-caption: rgba(12, 14, 20, 0.72);
+	--dsw-alias-label-dimmed: rgba(12, 14, 20, 0.42);
+	--dsw-alias-label-primary-dimmed: rgba(12, 14, 20, 0.6);
+	--dsw-alias-menu-icon: rgba(12, 14, 20, 0.75);
+}
+
+[data-lg-ink-local="light"] {
+	--dsw-alias-label-primary: #f6f8fc;
+	--dsw-alias-label-secondary: rgba(246, 248, 252, 0.84);
+	--dsw-alias-label-tertiary: rgba(246, 248, 252, 0.7);
+	--dsw-alias-label-quaternary: rgba(246, 248, 252, 0.58);
+	--dsw-alias-label-caption: rgba(246, 248, 252, 0.74);
+	--dsw-alias-label-dimmed: rgba(246, 248, 252, 0.44);
+	--dsw-alias-label-primary-dimmed: rgba(246, 248, 252, 0.62);
+	--dsw-alias-menu-icon: rgba(246, 248, 252, 0.78);
 }
 
 .lg-page-head {
@@ -2177,8 +6114,6 @@ html[data-lg-mode="dark"] div[data-shortcut-modal="settings"] {
 	justify-content: space-between;
 	gap: 24px;
 	width: 100%;
-	max-width: 960px;
-	margin: 0 auto;
 	padding: 28px clamp(24px, 4vw, 48px) 20px;
 }
 
@@ -2224,14 +6159,47 @@ html[data-lg-mode="dark"] div[data-shortcut-modal="settings"] {
 }
 
 .lg-page-body {
+	display: flex;
 	flex: 1;
+	flex-direction: column;
 	min-height: 0;
 	width: 100%;
-	max-width: 960px;
-	margin: 0 auto;
 	padding: 0 clamp(24px, 4vw, 48px) 48px;
 	overflow-y: auto;
 	overscroll-behavior: contain;
+}
+
+/* The page body's fixed chrome (tabs, hint, other tabs' cards) keeps its
+   natural height; the wallpaper workspace is the one panel that grows into
+   the rest of the viewport instead of being pinned to a guessed pixel height. */
+.lg-page-body > * {
+	flex-shrink: 0;
+}
+
+/*
+ * Wallpaper workspace — one bounded surface, two independently scrolling
+ * columns. On this tab the page body stops scrolling, the branch body takes the
+ * rest of the viewport and the card fills that: the library scrolls inside its
+ * own column, the selected wallpaper's pane stays exactly where it is, and the
+ * card's border, radius and bottom padding form the edge the grid used to run
+ * past. The active tab is stamped on the page body as data-tab, so these rules
+ * never depend on :has(). Below 1101px the columns fold into one and the page scrolls
+ * again (see the media query at the end of the wallpaper block).
+ */
+.lg-page-body[data-tab="wallpaper"] {
+	overflow: hidden;
+}
+
+.lg-page-body[data-tab="wallpaper"] > .lg-branch-body {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.lg-page-body[data-tab="wallpaper"] > .lg-branch-body > .lg-ws {
+	flex: 1 1 auto;
+	min-height: 0;
 }
 
 /*
@@ -2248,9 +6216,6 @@ html[data-lg-mode="dark"] div[data-shortcut-modal="settings"] {
 	padding: 6px 18px;
 	border: 0.5px solid var(--dsw-alias-border-l1);
 	border-radius: 14px;
-	/* layer-2 is a near transparent veil by design (it sits on the shader), which
-	   left this card's prose floating on the wallpaper. Overlay carries the ink
-	   plate, so mixing it here gives the group a surface of its own. */
 	background: color-mix(in srgb, var(--dsw-alias-bg-overlay) 86%, transparent);
 	-webkit-backdrop-filter: blur(24px) saturate(1.18);
 	backdrop-filter: blur(24px) saturate(1.18);
@@ -2259,6 +6224,31 @@ html[data-lg-mode="dark"] div[data-shortcut-modal="settings"] {
 
 .lg-group:last-child {
 	margin-bottom: 0;
+}
+
+/*
+ * elysia395's own panel is a whole settings surface with its own card head,
+ * tabs and controls. It sits inside one frosted group so its labels stay
+ * readable on any wallpaper; we only give it the full width and a little
+ * breathing room, never a second opaque board.
+ */
+.lg-elysia-embed {
+	padding: 6px 14px 14px;
+}
+
+.lg-elysia-embed > .we-picker {
+	width: 100%;
+}
+
+.lg-elysia-wait {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 18px 0;
+}
+
+.lg-elysia-wait .lg-group-hint {
+	margin: 0;
 }
 
 .lg-group-title {
@@ -2338,9 +6328,12 @@ html[data-lg-mode="dark"] div[data-shortcut-modal="settings"] {
 	min-width: 148px;
 	max-width: 240px;
 	padding: 0 10px;
-	border: 0.5px solid var(--dsw-alias-border-l4);
+	border: 0.5px solid color-mix(in srgb, var(--dsw-alias-border-l2) 78%, transparent);
 	border-radius: 8px;
-	background: var(--dsw-alias-bg-layer-3);
+	background: color-mix(in srgb, var(--dsw-alias-bg-overlay) 56%, transparent);
+	-webkit-backdrop-filter: blur(18px) saturate(1.22);
+	backdrop-filter: blur(18px) saturate(1.22);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
 	color: var(--dsw-alias-label-primary);
 	font-size: 13px;
 	line-height: 20px;
@@ -2348,7 +6341,16 @@ html[data-lg-mode="dark"] div[data-shortcut-modal="settings"] {
 }
 
 .lg-select:hover {
-	background: var(--dsw-alias-interactive-bg-hover);
+	background: color-mix(in srgb, var(--dsw-alias-bg-overlay) 72%, transparent);
+}
+
+.lg-select:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.lg-select:disabled:hover {
+	background: color-mix(in srgb, var(--dsw-alias-bg-overlay) 56%, transparent);
 }
 
 .lg-select:focus-visible {
@@ -2609,12 +6611,100 @@ html[data-lg-ink="light"] select option {
 	color: var(--dsw-alias-label-secondary);
 }
 
+.lg-elysia .lg-fact dd {
+	max-width: 68%;
+}
+
 .lg-fact dd {
 	margin: 0;
 	font-size: 13px;
 	line-height: 20px;
 	font-variant-numeric: tabular-nums;
+	text-align: right;
+	overflow-wrap: anywhere;
 	color: var(--dsw-alias-label-primary);
+}
+
+/* Read-only elysia395 values: plain rows on the existing glass card. No extra
+   panel or plate — the user allows frosted glass only, nothing that reads as a
+   board laid over the wallpaper. */
+.lg-elysia {
+	margin-top: 4px;
+}
+
+.lg-elysia-read {
+	margin-top: 8px;
+}
+
+.lg-elysia-groups {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+	gap: 4px 40px;
+	margin-top: 8px;
+}
+
+.lg-elysia-group {
+	min-width: 0;
+}
+
+.lg-elysia-group-title {
+	margin: 14px 0 2px;
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	color: var(--dsw-alias-label-secondary);
+}
+
+.lg-elysia-rows {
+	display: flex;
+	flex-direction: column;
+}
+
+.lg-elysia-row {
+	justify-content: space-between;
+	gap: 16px;
+	min-height: 32px;
+	padding: 6px 0;
+	border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.lg-elysia-row:last-child {
+	border-bottom: 0;
+}
+
+.lg-elysia-key {
+	min-width: 0;
+	font-size: 13px;
+	line-height: 20px;
+	color: var(--dsw-alias-label-secondary);
+}
+
+.lg-elysia-val {
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px;
+	min-width: 0;
+	font-size: 13px;
+	line-height: 20px;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+	overflow-wrap: anywhere;
+	color: var(--dsw-alias-label-primary);
+}
+
+.lg-elysia-swatch {
+	display: inline-flex;
+	flex: none;
+	gap: 3px;
+}
+
+.lg-elysia-swatch i {
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l3);
 }
 
 .lg-actions {
@@ -2725,12 +6815,19 @@ html[data-lg-ink="light"] select option {
 .lg-input {
 	height: 34px;
 	padding: 0 10px;
-	border: 0.5px solid var(--dsw-alias-border-l4);
+	border: 0.5px solid color-mix(in srgb, var(--dsw-alias-border-l2) 78%, transparent);
 	border-radius: 8px;
-	background: var(--dsw-alias-bg-layer-3);
+	background: color-mix(in srgb, var(--dsw-alias-bg-overlay) 56%, transparent);
+	-webkit-backdrop-filter: blur(18px) saturate(1.22);
+	backdrop-filter: blur(18px) saturate(1.22);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
 	color: var(--dsw-alias-label-primary);
 	font-size: 13px;
 	line-height: 20px;
+}
+
+.lg-input::placeholder {
+	color: var(--dsw-alias-label-tertiary);
 }
 
 .lg-input:focus-visible {
@@ -2863,8 +6960,8 @@ html[data-lg-ink="light"] select option {
 	color: var(--dsw-alias-label-secondary);
 }
 
-/* A scene is a compiled package we cannot decode, so the card says so instead
-   of offering a click that quietly does nothing. */
+/* Scenes run inside Wallpaper Engine, so the card carries a badge instead of
+   pretending the plugin decodes the package itself. */
 .lg-we-flag {
 	height: 18px;
 	padding: 0 6px;
@@ -2882,14 +6979,6 @@ html[data-lg-mode="dark"] .lg-we-flag {
 	color: #f3cf7c;
 }
 
-.lg-we-card[data-blocked="on"] {
-	cursor: default;
-}
-
-.lg-we-card[data-blocked="on"] .lg-we-thumb img {
-	filter: grayscale(0.7);
-	opacity: 0.6;
-}
 
 /* The glass sliders under the wallpaper switch live in here. Off means the
    wallpaper is shown raw, so the accordion is not even rendered. */
@@ -3011,8 +7100,16 @@ html[data-lg-mode="dark"] .lg-we-flag {
 	padding: 8px 10px;
 	border-radius: 10px;
 	color: inherit;
-	background: var(--lg-field, rgba(127, 127, 127, 0.12));
-	border: 1px solid var(--lg-border, var(--dsw-alias-border-l2));
+	background: color-mix(in srgb, var(--lg-field, var(--dsw-alias-bg-overlay)) 62%, transparent);
+	-webkit-backdrop-filter: blur(18px) saturate(1.2);
+	backdrop-filter: blur(18px) saturate(1.2);
+	border: 1px solid color-mix(in srgb, var(--lg-border, var(--dsw-alias-border-l2)) 76%, transparent);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.lg-textarea:focus-visible {
+	outline: 2px solid var(--dsw-alias-brand-primary);
+	outline-offset: 1px;
 }
 
 .lg-wp-presets {
@@ -3279,6 +7376,14 @@ html[data-lg-mode="dark"] [class*="_triggerEffort"] {
 
 .lg-branch-tab:hover {
 	color: var(--dsw-alias-label-primary);
+}
+
+/* Island and the plugin manager are standalone tools, not members of the
+   three-way background module choice.  Push them to the far side of the same
+   row so the group that is mutually exclusive reads as its own cluster; no
+   divider or panel is introduced. */
+.lg-branch-tab.lg-tab-common {
+	margin-left: auto;
 }
 
 .lg-branch-tab[data-on="on"] {
@@ -3676,6 +7781,6976 @@ html[data-lg-mode="dark"] .lg-we-app {
 	}
 }
 
+/*
+ * Wallpaper workspace. One surface, two panes: the library keeps every column
+ * the window can afford, the detail pane holds the selected wallpaper's own
+ * controls. The pane is intentionally not a card grid — the wallpaper itself is
+ * the subject, and its settings belong beside it, not below another thumbnail.
+ */
+.lg-ws-shell {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	overflow: hidden;
+}
+
+/* ---- page-level categories ---------------------------------------------
+   Wallpaper picker, glass look and sound are the three things that may not be
+   open together. Their heads sit outside the wallpaper card, on the page
+   itself, and exactly one body is mounted below them. */
+.lg-ws-cats {
+	display: flex;
+	flex-direction: column;
+	margin: 0 0 12px;
+}
+
+.lg-ws-cat {
+	border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.lg-ws-cat:last-child {
+	border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.lg-ws-cat-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	width: 100%;
+	padding: 13px 4px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--dsw-alias-label-primary);
+	font-family: inherit;
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 22px;
+	text-align: left;
+	cursor: pointer;
+	transition: color 180ms ease;
+}
+
+.lg-ws-cat-head:hover,
+.lg-ws-cat[data-open="on"] .lg-ws-cat-head {
+	color: var(--dsw-alias-brand-primary);
+}
+
+.lg-ws-cat-main {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	min-width: 0;
+}
+
+.lg-ws-cat-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-ws-cat-meta {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	font-weight: 400;
+	color: var(--dsw-alias-label-secondary);
+}
+
+.lg-ws-cat-chevron {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 16px;
+	height: 16px;
+	font-size: 16px;
+	line-height: 1;
+	color: var(--dsw-alias-label-secondary);
+	transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;
+}
+
+.lg-ws-cat[data-open="on"] .lg-ws-cat-chevron {
+	transform: rotate(90deg);
+	color: var(--dsw-alias-brand-primary);
+}
+
+.lg-ws-panel {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	overflow-y: auto;
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in srgb, var(--dsw-alias-label-secondary) 28%, transparent) transparent;
+	animation: lg-ws-panel-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* The wallpaper workspace scrolls its two columns, never itself: one page
+   scroller moving the library and the detail pane together is exactly what made
+   the right side slide away. Glass look and sound keep the panel scroller. */
+.lg-ws-panel[data-kind="wallpaper"] {
+	overflow: hidden;
+}
+
+.lg-ws-wall {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+}
+
+@keyframes lg-ws-panel-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.lg-ws-uni {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	box-sizing: border-box;
+	max-width: 920px;
+	padding: 8px 2px 48px;
+}
+
+.lg-ws-uni-upscale {
+	max-width: 1000px;
+}
+
+@media (min-width: 1200px) {
+	.lg-ws-uni-glass {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		column-gap: 44px;
+		align-items: start;
+		max-width: none;
+	}
+
+	.lg-ws-uni-glass > .lg-group-hint,
+	.lg-ws-uni-glass > .lg-row,
+	.lg-ws-uni-wide {
+		grid-column: 1 / -1;
+	}
+}
+
+.lg-ws {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	box-sizing: border-box;
+	height: auto;
+	min-height: 560px;
+	padding: 18px clamp(16px, 2vw, 26px) 20px;
+	border: 0.5px solid var(--dsw-alias-border-l1);
+	border-radius: 16px;
+	background: color-mix(in srgb, var(--dsw-alias-bg-overlay) 88%, transparent);
+	-webkit-backdrop-filter: blur(24px) saturate(1.18);
+	backdrop-filter: blur(24px) saturate(1.18);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.lg-ws-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 24px;
+	padding: 0 2px;
+}
+
+.lg-ws-head-main {
+	min-width: 0;
+}
+
+.lg-ws-title {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 22px;
+	color: var(--dsw-alias-label-primary);
+}
+
+.lg-ws-sub {
+	margin: 3px 0 0;
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--dsw-alias-label-secondary);
+}
+
+.lg-ws-head-compact {
+	justify-content: flex-end;
+}
+
+.lg-ws-head-side {
+	display: flex;
+	align-items: center;
+	gap: 18px;
+	flex: 0 1 auto;
+	min-width: 0;
+	padding-top: 1px;
+}
+
+.lg-ws .lg-we-status {
+	padding: 0;
+	gap: 8px;
+	font-size: 12px;
+	flex-wrap: nowrap;
+	min-width: 0;
+}
+
+/* The running wallpaper's title is user data: cap it instead of letting a long
+   name push the glass switch out of the header. */
+.lg-ws .lg-we-status .lg-hint {
+	min-width: 0;
+	max-width: clamp(140px, 18vw, 320px);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-ws-switch {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex: none;
+	font-size: 12px;
+	color: var(--dsw-alias-label-secondary);
+	white-space: nowrap;
+}
+
+.lg-ws-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) clamp(340px, 26vw, 480px);
+	/* One bounded row: both columns get the card's height and scroll privately.
+	   Without this the row sizes to the taller pane and overflow-hides it. */
+	grid-template-rows: minmax(0, 1fr);
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow: hidden;
+}
+
+/* ---- library ---------------------------------------------------------- */
+
+.lg-ws-library {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	padding-right: 22px;
+	overflow: hidden;
+}
+
+.lg-ws-tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	margin: 0 0 4px;
+}
+
+.lg-ws-tools .lg-we-search {
+	flex: 1 1 220px;
+	max-width: 420px;
+	height: 34px;
+}
+
+.lg-ws-tools .lg-chips {
+	flex: none;
+}
+
+.lg-ws-tools > .lg-button {
+	margin-left: auto;
+	flex: none;
+}
+
+.lg-ws-library .lg-we-grid {
+	flex: 1 1 auto;
+	min-height: 0;
+	max-height: none;
+	margin-top: 6px;
+	/* The grid is the only thing that scrolls on the left; the gutter stays
+	   reserved and the last row keeps 18px of air above the card's bottom edge. */
+	padding: 4px 2px 18px;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
+	align-content: start;
+	grid-template-columns: repeat(auto-fill, minmax(clamp(144px, 10.5vw, 188px), 1fr));
+	gap: 14px;
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in srgb, var(--dsw-alias-label-secondary) 28%, transparent) transparent;
+}
+
+.lg-ws-library .lg-we-card {
+	position: relative;
+	gap: 7px;
+	padding: 7px;
+	border-radius: 13px;
+	transition:
+		transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		border-color 200ms ease,
+		box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+		background 200ms ease;
+}
+
+.lg-ws-library .lg-we-card:hover {
+	transform: translateY(-2px);
+	border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, transparent);
+	box-shadow: 0 10px 24px rgba(0, 0, 0, 0.1);
+}
+
+.lg-ws-library .lg-we-card[data-selected="on"] {
+	border-color: var(--dsw-alias-brand-primary);
+	background: color-mix(in srgb, var(--dsw-alias-brand-primary) 6%, var(--dsw-alias-bg-layer-2));
+	box-shadow:
+		0 0 0 2px color-mix(in srgb, var(--dsw-alias-brand-primary) 40%, transparent),
+		0 10px 26px rgba(0, 0, 0, 0.12);
+}
+
+.lg-ws-library .lg-we-card[data-applied="on"] {
+	outline: none;
+}
+
+.lg-ws-library .lg-we-card[data-applied="on"]::after {
+	content: "";
+	position: absolute;
+	top: 14px;
+	right: 14px;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--dsw-alias-brand-primary);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary) 26%, transparent);
+	pointer-events: none;
+}
+
+/* ---- selected wallpaper detail ---------------------------------------- */
+
+.lg-ws-detail {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	/* max-height, not height: the pane is pinned beside the library and scrolls
+	   its own content, so picking a wallpaper on the left never moves it. */
+	max-height: 100%;
+	padding: 0 4px 18px 22px;
+	border-left: 0.5px solid var(--dsw-alias-border-l2);
+	/* The pane is a fixed-width column: vertical scrolling only, so a wide child
+	   can never summon a second scrollbar across the bottom of the card. */
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scrollbar-gutter: stable;
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in srgb, var(--dsw-alias-label-secondary) 28%, transparent) transparent;
+}
+
+.lg-ws-detail-inner {
+	display: flex;
+	flex-direction: column;
+	animation: lg-ws-detail-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lg-ws-detail-in {
+	from {
+		opacity: 0;
+		transform: translateX(14px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.lg-ws-hero {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 2px 2px 16px;
+}
+
+.lg-ws-preview {
+	position: relative;
+	width: 100%;
+	height: clamp(150px, 17vw, 220px);
+	border-radius: 12px;
+	overflow: hidden;
+	background: var(--dsw-alias-bg-layer-3);
+	box-shadow: inset 0 0 0 0.5px var(--dsw-alias-border-l2);
+}
+
+.lg-ws-preview img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.lg-ws-hero-text {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.lg-ws-name {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	margin: 0;
+	font-size: 15px;
+	line-height: 22px;
+	font-weight: 600;
+	color: var(--dsw-alias-label-primary);
+}
+
+.lg-ws-meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+	font-size: 11px;
+	line-height: 16px;
+	color: var(--dsw-alias-label-secondary);
+}
+
+.lg-ws-inuse {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 1px 7px 1px 6px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--dsw-alias-brand-primary) 13%, transparent);
+	color: var(--dsw-alias-brand-primary);
+	font-size: 10px;
+	line-height: 15px;
+	font-weight: 500;
+}
+
+.lg-ws-inuse::before {
+	content: "";
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.lg-ws-actions {
+	display: flex;
+	gap: 8px;
+	padding-top: 2px;
+}
+
+.lg-ws-apply {
+	flex: 1;
+	height: 36px;
+	border: 0;
+	border-radius: 10px;
+	background: var(--dsw-alias-brand-primary);
+	color: var(--dsw-alias-on-brand, #fff);
+	font-size: 13px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: filter 180ms ease, transform 120ms ease, background 180ms ease;
+}
+
+.lg-ws-apply:hover:not(:disabled) {
+	filter: brightness(1.06);
+}
+
+.lg-ws-apply:active:not(:disabled) {
+	transform: scale(0.985);
+}
+
+.lg-ws-apply:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+
+.lg-ws-apply[data-applied="on"] {
+	background: color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent);
+	color: var(--dsw-alias-brand-primary);
+	opacity: 1;
+}
+
+.lg-ws-note {
+	margin: 0;
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--dsw-alias-label-secondary);
+}
+
+.lg-ws-scripts {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 8px 0 0;
+	font-size: 12px;
+	color: var(--dsw-alias-label-secondary);
+	cursor: pointer;
+	user-select: none;
+}
+
+.lg-ws-scripts input {
+	accent-color: var(--dsw-alias-brand-primary);
+}
+
+.lg-ws-note[data-warn="on"] {
+	color: var(--dsw-alias-state-warn-primary);
+}
+
+/* ---- exclusive accordion ---------------------------------------------- */
+
+.lg-ws-sec {
+	border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.lg-ws-sec-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	width: 100%;
+	padding: 14px 2px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--dsw-alias-label-primary);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 20px;
+	text-align: left;
+	cursor: pointer;
+	transition: color 180ms ease;
+}
+
+.lg-ws-sec-head:hover {
+	color: var(--dsw-alias-brand-primary);
+}
+
+.lg-ws-sec-head-main {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.lg-ws-sec-meta {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	font-weight: 400;
+	color: var(--dsw-alias-label-secondary);
+}
+
+.lg-ws-sec-chevron {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 16px;
+	height: 16px;
+	font-size: 16px;
+	line-height: 1;
+	color: var(--dsw-alias-label-secondary);
+	transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1), color 180ms ease;
+}
+
+.lg-ws-sec[data-open="on"] .lg-ws-sec-chevron {
+	transform: rotate(90deg);
+	color: var(--dsw-alias-brand-primary);
+}
+
+/*
+ * Height animation without measuring: the body is always mounted, its single
+ * grid row goes 0fr -> 1fr. Opening one section closes the others, so the old
+ * panel collapses while the new one expands in the same 380ms beat.
+ */
+.lg-ws-sec-body {
+	display: grid;
+	grid-template-rows: 0fr;
+	transition: grid-template-rows 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lg-ws-sec[data-open="on"] .lg-ws-sec-body {
+	grid-template-rows: 1fr;
+}
+
+.lg-ws-sec-clip {
+	overflow: hidden;
+	min-height: 0;
+	visibility: hidden;
+	transition: visibility 0s linear 380ms;
+}
+
+.lg-ws-sec[data-open="on"] .lg-ws-sec-clip {
+	visibility: visible;
+	transition: visibility 0s;
+}
+
+.lg-ws-sec-content {
+	padding: 0 2px 18px;
+	opacity: 0;
+	transform: translateY(-6px);
+	transition: opacity 200ms ease, transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lg-ws-sec[data-open="on"] .lg-ws-sec-content {
+	opacity: 1;
+	transform: none;
+	transition-delay: 40ms;
+}
+
+.lg-ws-sec .lg-wp-sheet {
+	gap: 2px;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+.lg-ws-sec .lg-wp-sheet > .lg-group-title {
+	display: none;
+}
+
+.lg-ws-sec .lg-wp-sheet .lg-field:last-child,
+.lg-ws-sec .lg-wp-sheet .lg-row:last-child {
+	border-bottom-color: transparent;
+}
+
+.lg-ws-sec .lg-modes {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.lg-ws-file {
+	display: flex;
+	align-items: flex-end;
+	flex-direction: column;
+	gap: 10px;
+	padding-top: 2px;
+}
+
+.lg-ws-file .lg-hint {
+	word-break: break-all;
+}
+
+.lg-ws-empty {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+	padding: 48px 20px;
+	text-align: center;
+	color: var(--dsw-alias-label-secondary);
+}
+
+.lg-ws-empty-mark {
+	display: grid;
+	grid-template-columns: repeat(2, 24px);
+	gap: 4px;
+	opacity: 0.5;
+}
+
+.lg-ws-empty-mark i {
+	display: block;
+	width: 24px;
+	height: 17px;
+	border: 1px dashed currentColor;
+	border-radius: 4px;
+}
+
+.lg-ws-empty p {
+	max-width: 250px;
+	margin: 0;
+	font-size: 12px;
+	line-height: 18px;
+}
+
+@media (min-width: 1800px) {
+	.lg-ws-body {
+		/* Wider screens reveal more of the selected wallpaper, never less. */
+		grid-template-columns: minmax(0, 1fr) clamp(480px, 26vw, 560px);
+	}
+
+	.lg-ws-library .lg-we-grid {
+		grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+		gap: 16px;
+	}
+
+	.lg-ws-preview {
+		height: 240px;
+	}
+}
+
+@media (max-width: 1100px) {
+	/* One column: the two panes stack, so the page itself scrolls again. */
+	.lg-page-body[data-tab="wallpaper"] {
+		overflow-y: auto;
+	}
+
+	.lg-page-body[data-tab="wallpaper"] > .lg-branch-body {
+		display: block;
+	}
+
+	.lg-page-body[data-tab="wallpaper"] > .lg-branch-body > .lg-ws {
+		min-height: 560px;
+	}
+
+	.lg-ws {
+		height: auto;
+	}
+
+	.lg-ws-panel[data-kind="wallpaper"] {
+		overflow-y: auto;
+	}
+
+	.lg-ws-body {
+		overflow: visible;
+	}
+
+	.lg-ws-head {
+		flex-direction: column;
+		gap: 10px;
+	}
+
+	.lg-ws-head-side {
+		width: 100%;
+		justify-content: space-between;
+		flex-wrap: wrap;
+	}
+
+	.lg-ws-body {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.lg-ws-library {
+		padding-right: 0;
+	}
+
+	.lg-ws-library .lg-we-grid {
+		max-height: 52vh;
+	}
+
+	.lg-ws-detail {
+		padding: 18px 2px 0;
+		border-left: 0;
+		border-top: 0.5px solid var(--dsw-alias-border-l2);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.lg-ws-library .lg-we-card,
+	.lg-ws-detail-inner,
+	.lg-ws-sec-chevron,
+	.lg-ws-sec-body,
+	.lg-ws-sec-content {
+		transition: none;
+		animation: none;
+	}
+}
+
+/*
+ * Liquid-glass settings reuse the wallpaper workspace's visual language: one
+ * full-height frosted surface instead of a stack of separate cards. The two
+ * columns are purely presentational — every control keeps its own binding and
+ * copy. Left: appearance + colour modes; right: renderer settings.
+ */
+.lg-page-body[data-tab="glass"] {
+	overflow: hidden;
+}
+
+.lg-page-body[data-tab="glass"] > .lg-branch-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+	align-items: start;
+	gap: clamp(24px, 3vw, 46px);
+	flex: 1 1 auto;
+	min-height: 0;
+	padding: 18px clamp(18px, 2vw, 28px) 22px;
+	border: 0.5px solid var(--dsw-alias-border-l1);
+	border-radius: 16px;
+	background: color-mix(in srgb, var(--dsw-alias-bg-overlay) 88%, transparent);
+	-webkit-backdrop-filter: blur(24px) saturate(1.18);
+	backdrop-filter: blur(24px) saturate(1.18);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+	overflow-y: auto;
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in srgb, var(--dsw-alias-label-secondary) 28%, transparent) transparent;
+}
+
+.lg-page-body[data-tab="glass"] > .lg-branch-body > .lg-group {
+	grid-column: 1;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+	box-shadow: none;
+}
+
+
+/* A dedicated card for the theme's upscaler pipeline. Separate from the
+   renderer list so it gets its own surface and badge instead of three cramped
+   rows inside "render". Still translucent glass, never an opaque slab. */
+.lg-page-body[data-tab="glass"] > .lg-branch-body > .lg-upscale-card,
+.lg-ws-uni-upscale > .lg-upscale-card {
+	grid-column: 1 / -1;
+	grid-row: 3;
+	margin-top: 2px;
+	padding: clamp(16px, 1.7vw, 22px) clamp(18px, 2vw, 26px) clamp(16px, 1.6vw, 20px);
+	border: 0.5px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 26%, var(--dsw-alias-border-l1));
+	border-radius: 14px;
+	background:
+		linear-gradient(135deg, color-mix(in srgb, var(--dsw-alias-brand-primary) 7%, transparent), transparent 55%),
+		color-mix(in srgb, var(--dsw-alias-bg-overlay) 58%, transparent);
+	box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 18%, transparent);
+}
+
+.lg-ws-uni-upscale > .lg-upscale-card {
+	box-sizing: border-box;
+	margin: 0;
+	width: 100%;
+}
+
+.lg-upscale-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 16px;
+	margin-bottom: 14px;
+}
+
+.lg-upscale-head .lg-group-title {
+	margin: 0;
+	padding: 0;
+	border-bottom: 0;
+	font-size: 15px;
+	line-height: 22px;
+}
+
+.lg-upscale-head .lg-group-hint {
+	margin: 4px 0 0;
+	max-width: 68ch;
+}
+
+.lg-upscale-badge {
+	flex: none;
+	padding: 3px 10px;
+	border: 0.5px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 38%, transparent);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent);
+	color: var(--dsw-alias-brand-primary);
+	font-size: 11px;
+	line-height: 18px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	white-space: nowrap;
+}
+
+.lg-upscale-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 18px clamp(18px, 2.2vw, 32px);
+	align-items: start;
+}
+
+.lg-upscale-grid > .lg-row {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 7px;
+	min-width: 0;
+}
+
+.lg-upscale-grid > .lg-row > .lg-label {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 2px;
+}
+
+.lg-upscale-grid > .lg-row .lg-select {
+	width: 100%;
+}
+
+.lg-upscale-grid > .lg-group-hint {
+	grid-column: 1 / -1;
+	margin: 0;
+}
+
+@media (max-width: 1240px) {
+	.lg-upscale-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 1100px) {
+	.lg-page-body[data-tab="glass"] > .lg-branch-body > .lg-upscale-card {
+		padding: 16px 0 0;
+		border: 0;
+		border-top: 0.5px solid var(--dsw-alias-border-l2);
+		border-radius: 0;
+		background: transparent;
+		box-shadow: none;
+	}
+
+	.lg-upscale-grid {
+		grid-template-columns: 1fr;
+	}
+
+	.lg-upscale-head {
+		flex-direction: column;
+		gap: 8px;
+	}
+}
+
+/* Two appearance stacks on the left, all renderer settings on the right. */
+.lg-page-body[data-tab="glass"] > .lg-branch-body > .lg-group:nth-child(1) {
+	grid-row: 1;
+}
+
+.lg-page-body[data-tab="glass"] > .lg-branch-body > .lg-group:nth-child(2) {
+	grid-row: 2;
+}
+
+.lg-page-body[data-tab="glass"] > .lg-branch-body > .lg-group:nth-child(3) {
+	grid-column: 2;
+	grid-row: 1 / span 2;
+	padding-left: clamp(22px, 2.4vw, 40px);
+	border-left: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.lg-page-body[data-tab="glass"] > .lg-branch-body > .lg-group > .lg-group-title {
+	margin-top: 0;
+	padding-bottom: 10px;
+	border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+	font-size: 15px;
+	line-height: 22px;
+	font-weight: 600;
+}
+
+.lg-page-body[data-tab="glass"] > .lg-branch-body > .lg-group:nth-child(2) {
+	padding-top: 22px;
+}
+
+@media (max-width: 1100px) {
+	.lg-page-body[data-tab="glass"] {
+		overflow-y: auto;
+	}
+
+	.lg-page-body[data-tab="glass"] > .lg-branch-body {
+		display: block;
+		flex: none;
+		overflow: visible;
+		min-height: 0;
+	}
+
+	.lg-page-body[data-tab="glass"] > .lg-branch-body > .lg-group {
+		margin: 0 0 24px;
+	}
+
+	.lg-page-body[data-tab="glass"] > .lg-branch-body > .lg-group:last-child {
+		margin-bottom: 0;
+	}
+
+	.lg-page-body[data-tab="glass"] > .lg-branch-body > .lg-group:nth-child(3) {
+		padding-top: 22px;
+		padding-left: 0;
+		border-left: 0;
+		border-top: 0.5px solid var(--dsw-alias-border-l2);
+	}
+}
+
+/* ---------------------------------------------------------------------------
+   Dynamic Island overlay
+   ---------------------------------------------------------------------------
+   The overlay slot is click-through; only the pill and the open panel opt back
+   into pointer events. The island deliberately sits below the glass edge and
+   warning layers so an open settings sheet still wins.
+--------------------------------------------------------------------------- */
+.lg-island-root {
+	position: fixed;
+	top: 10px;
+	left: 50%;
+	z-index: 2147482000;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	width: max-content;
+	max-width: calc(100vw - 20px);
+	transform: translateX(-50%);
+	pointer-events: none;
+	-webkit-app-region: no-drag;
+	color: var(--dsw-alias-label-primary);
+	font: inherit;
+	-webkit-font-smoothing: antialiased;
+}
+
+.lg-island-pill {
+	pointer-events: auto;
+	-webkit-app-region: no-drag;
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	box-sizing: border-box;
+	min-height: 32px;
+	padding: 5px 13px 5px 7px;
+	border: 0.5px solid color-mix(in srgb, var(--dsw-alias-border-l4, rgba(255, 255, 255, 0.32)) 82%, transparent);
+	border-radius: 999px;
+	background:
+		linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.03)),
+		color-mix(in srgb, var(--dsw-alias-bg-layer-1, #11151d) 72%, transparent);
+	box-shadow:
+		0 10px 30px rgba(0, 0, 0, 0.24),
+		inset 0 1px 0 rgba(255, 255, 255, 0.24),
+		inset 0 -1px 0 rgba(0, 0, 0, 0.18);
+	backdrop-filter: blur(24px) saturate(1.45);
+	-webkit-backdrop-filter: blur(24px) saturate(1.45);
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	user-select: none;
+	transition:
+		width 0.34s cubic-bezier(0.22, 1.2, 0.36, 1),
+		min-height 0.34s cubic-bezier(0.22, 1.2, 0.36, 1),
+		padding 0.34s cubic-bezier(0.22, 1.2, 0.36, 1),
+		border-radius 0.34s cubic-bezier(0.22, 1.2, 0.36, 1),
+		transform 0.22s ease,
+		box-shadow 0.22s ease;
+}
+
+.lg-island-pill:hover {
+	box-shadow:
+		0 14px 38px rgba(0, 0, 0, 0.3),
+		inset 0 1px 0 rgba(255, 255, 255, 0.3),
+		inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+	transform: translateY(-1px);
+}
+
+.lg-island-pill:active {
+	transform: translateY(0) scale(0.985);
+}
+
+.lg-island-pill[data-form="dormant"] {
+	min-width: 118px;
+	max-width: 210px;
+	min-height: 32px;
+}
+
+.lg-island-pill[data-form="compact"] {
+	min-width: 212px;
+	max-width: 330px;
+	min-height: 36px;
+}
+
+.lg-island-pill[data-form="expanded"] {
+	width: 100%;
+	min-width: 312px;
+	min-height: 40px;
+	border-radius: 18px;
+	padding-right: 15px;
+}
+
+.lg-island-live {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 20%, transparent);
+	color: var(--dsw-alias-brand-primary, #4d6bfe);
+	transition: background 0.25s ease, color 0.25s ease;
+}
+
+.lg-island-live[data-state="offline"] {
+	background: color-mix(in srgb, #f0a03c 18%, transparent);
+	color: #f0a03c;
+}
+
+.lg-island-whale {
+	position: relative;
+	display: block;
+	width: 13px;
+	height: 10px;
+	border-radius: 60% 55% 50% 48%;
+	background: currentColor;
+	opacity: 0.92;
+}
+
+.lg-island-whale::before {
+	content: "";
+	position: absolute;
+	top: 2.4px;
+	right: 2px;
+	width: 1.6px;
+	height: 1.6px;
+	border-radius: 50%;
+	background: rgba(8, 12, 20, 0.82);
+}
+
+.lg-island-whale::after {
+	content: "";
+	position: absolute;
+	right: -4px;
+	bottom: 1.5px;
+	width: 5px;
+	height: 4px;
+	border-radius: 0 60% 60% 0;
+	background: currentColor;
+	transform: rotate(-16deg);
+}
+
+.lg-island-pill[data-form="compact"] .lg-island-whale,
+.lg-island-pill[data-form="expanded"] .lg-island-whale {
+	animation: lg-island-breathe 1.9s ease-in-out infinite;
+}
+
+.lg-island-offline-mark {
+	position: absolute;
+	right: -2px;
+	bottom: -2px;
+	width: 7px;
+	height: 7px;
+	border: 1.5px solid var(--dsw-alias-bg-layer-1, #11151d);
+	border-radius: 50%;
+	background: #f0a03c;
+}
+
+.lg-island-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+	max-width: 224px;
+	overflow: hidden;
+}
+
+.lg-island-eyebrow {
+	overflow: hidden;
+	color: var(--dsw-alias-label-secondary);
+	font-size: 9.5px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	line-height: 1.1;
+	text-overflow: ellipsis;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.lg-island-title {
+	overflow: hidden;
+	color: var(--dsw-alias-label-primary);
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1.25;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-pill[data-form="dormant"] .lg-island-title {
+	font-weight: 500;
+}
+
+.lg-island-badge {
+	flex: 0 0 auto;
+	min-width: 18px;
+	padding: 1px 5px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 22%, transparent);
+	color: var(--dsw-alias-brand-primary, #4d6bfe);
+	font-size: 10px;
+	font-weight: 700;
+	line-height: 1.5;
+	text-align: center;
+}
+
+.lg-island-chevron {
+	flex: 0 0 auto;
+	color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+	font-size: 11px;
+	line-height: 1;
+	transition: transform 0.25s ease;
+}
+
+.lg-island-pill[data-form="expanded"] .lg-island-chevron {
+	transform: rotate(180deg);
+}
+
+.lg-island-panel {
+	pointer-events: auto;
+	-webkit-app-region: no-drag;
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+	box-sizing: border-box;
+	width: min(354px, calc(100vw - 20px));
+	max-height: min(72vh, 620px);
+	padding: 11px;
+	overflow: auto;
+	overscroll-behavior: contain;
+	border: 0.5px solid color-mix(in srgb, var(--dsw-alias-border-l4, rgba(255, 255, 255, 0.3)) 82%, transparent);
+	border-radius: 20px;
+	background:
+		linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.015)),
+		color-mix(in srgb, var(--dsw-alias-bg-layer-1, #11151d) 82%, transparent);
+	box-shadow:
+		0 26px 70px rgba(0, 0, 0, 0.34),
+		inset 0 1px 0 rgba(255, 255, 255, 0.2);
+	backdrop-filter: blur(34px) saturate(1.5);
+	-webkit-backdrop-filter: blur(34px) saturate(1.5);
+	color: var(--dsw-alias-label-primary);
+	font-size: 12px;
+	scrollbar-width: thin;
+	animation: lg-island-panel-in 0.34s cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+
+.lg-island-panel-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 1px 2px 7px;
+	border-bottom: 0.5px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
+}
+
+.lg-island-brand {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+}
+
+.lg-island-mark {
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: var(--dsw-alias-brand-primary, #4d6bfe);
+	box-shadow: 0 0 0 4px color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 16%, transparent);
+}
+
+.lg-island-brand strong {
+	font-size: 12.5px;
+	font-weight: 700;
+	letter-spacing: 0.01em;
+}
+
+.lg-island-summary {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.lg-island-chip {
+	padding: 2px 6px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--dsw-alias-bg-layer-3, rgba(255, 255, 255, 0.08)) 66%, transparent);
+	color: var(--dsw-alias-label-secondary);
+	font-size: 9.5px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.lg-island-chip[data-tone="active"] {
+	background: color-mix(in srgb, #46c07a 18%, transparent);
+	color: #46c07a;
+}
+
+.lg-island-chip[data-tone="warning"] {
+	background: color-mix(in srgb, #f0a03c 20%, transparent);
+	color: #f0a03c;
+}
+
+.lg-island-link {
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--dsw-alias-label-secondary);
+	font: inherit;
+	font-size: 10px;
+	cursor: pointer;
+}
+
+.lg-island-link:hover {
+	color: var(--dsw-alias-label-primary);
+	text-decoration: underline;
+}
+
+.lg-island-link:disabled {
+	cursor: default;
+	opacity: 0.55;
+}
+
+.lg-island-mini {
+	color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+	font-size: 9.5px;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.lg-island-code {
+	margin-left: auto;
+	padding: 1px 5px;
+	border-radius: 5px;
+	background: color-mix(in srgb, var(--dsw-alias-bg-layer-3, rgba(255, 255, 255, 0.08)) 70%, transparent);
+	color: var(--dsw-alias-label-secondary);
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 9.5px;
+	white-space: nowrap;
+}
+
+.lg-island-action {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	padding: 10px;
+	border: 0.5px solid color-mix(in srgb, #f0a03c 34%, transparent);
+	border-radius: 13px;
+	background:
+		linear-gradient(135deg, rgba(240, 160, 60, 0.13), rgba(240, 160, 60, 0.03)),
+		color-mix(in srgb, var(--dsw-alias-bg-layer-2, rgba(255, 255, 255, 0.05)) 78%, transparent);
+}
+
+.lg-island-action[data-tone="question"] {
+	border-color: color-mix(in srgb, #5b9dff 38%, transparent);
+	background:
+		linear-gradient(135deg, rgba(91, 157, 255, 0.13), rgba(91, 157, 255, 0.03)),
+		color-mix(in srgb, var(--dsw-alias-bg-layer-2, rgba(255, 255, 255, 0.05)) 78%, transparent);
+}
+
+.lg-island-action[data-tone="focus"] {
+	border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 38%, transparent);
+	background:
+		linear-gradient(135deg, rgba(77, 107, 254, 0.14), rgba(77, 107, 254, 0.03)),
+		color-mix(in srgb, var(--dsw-alias-bg-layer-2, rgba(255, 255, 255, 0.05)) 78%, transparent);
+}
+
+.lg-island-action-head,
+.lg-island-card-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.lg-island-action-head strong,
+.lg-island-card-head strong {
+	font-size: 11.5px;
+	font-weight: 700;
+}
+
+.lg-island-icon {
+	flex: 0 0 auto;
+	color: currentColor;
+	opacity: 0.86;
+}
+
+.lg-island-action[data-tone="approval"] .lg-island-icon {
+	color: #f0a03c;
+}
+
+.lg-island-action[data-tone="question"] .lg-island-icon {
+	color: #5b9dff;
+}
+
+.lg-island-action[data-tone="focus"] .lg-island-icon {
+	color: var(--dsw-alias-brand-primary, #4d6bfe);
+}
+
+.lg-island-action-detail {
+	margin: 0;
+	color: var(--dsw-alias-label-secondary);
+	font-size: 11px;
+	line-height: 1.45;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.lg-island-action-id {
+	margin: 0;
+	color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 9px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.lg-island-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.lg-island-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 27px;
+	padding: 4px 10px;
+	border: 0.5px solid var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.18));
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--dsw-alias-bg-layer-3, rgba(255, 255, 255, 0.08)) 74%, transparent);
+	color: var(--dsw-alias-label-primary);
+	font: inherit;
+	font-size: 11px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.lg-island-btn:hover {
+	border-color: var(--dsw-alias-border-l4, rgba(255, 255, 255, 0.3));
+	background: color-mix(in srgb, var(--dsw-alias-bg-layer-3, rgba(255, 255, 255, 0.1)) 88%, transparent);
+}
+
+.lg-island-btn:active {
+	transform: scale(0.97);
+}
+
+.lg-island-btn:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
+.lg-island-btn[data-variant="primary"] {
+	border-color: transparent;
+	background: var(--dsw-alias-brand-primary, #4d6bfe);
+	color: #fff;
+}
+
+.lg-island-btn[data-variant="danger"] {
+	border-color: color-mix(in srgb, #e05b5b 55%, transparent);
+	background: color-mix(in srgb, #e05b5b 16%, transparent);
+	color: #ff9a9a;
+}
+
+.lg-island-note {
+	margin: 0;
+	color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+	font-size: 9.5px;
+	line-height: 1.45;
+}
+
+.lg-island-warn {
+	margin: 0;
+	color: #f0a03c;
+	font-size: 10px;
+	line-height: 1.45;
+}
+
+.lg-island-error {
+	margin: 0;
+	color: #ff8d8d;
+	font-size: 10px;
+	line-height: 1.45;
+	word-break: break-word;
+}
+
+.lg-island-confirm {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	padding: 8px;
+	border-radius: 9px;
+	background: color-mix(in srgb, #e05b5b 10%, transparent);
+}
+
+.lg-island-question {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.lg-island-question-header {
+	color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+	font-size: 9.5px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+.lg-island-question-text {
+	margin: 0;
+	font-size: 11.5px;
+	font-weight: 600;
+	line-height: 1.4;
+}
+
+.lg-island-options {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 5px;
+}
+
+.lg-island-option {
+	padding: 4px 8px;
+	border: 0.5px solid var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.18));
+	border-radius: 7px;
+	background: color-mix(in srgb, var(--dsw-alias-bg-layer-3, rgba(255, 255, 255, 0.07)) 62%, transparent);
+	color: var(--dsw-alias-label-primary);
+	font: inherit;
+	font-size: 10.5px;
+	cursor: pointer;
+}
+
+.lg-island-option[data-on="true"] {
+	border-color: var(--dsw-alias-brand-primary, #4d6bfe);
+	background: color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 20%, transparent);
+	color: var(--dsw-alias-brand-primary, #4d6bfe);
+}
+
+.lg-island-input {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 27px;
+	padding: 4px 8px;
+	border: 0.5px solid var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.18));
+	border-radius: 7px;
+	background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, rgba(255, 255, 255, 0.04)) 82%, transparent);
+	color: var(--dsw-alias-label-primary);
+	font: inherit;
+	font-size: 11px;
+	outline: none;
+}
+
+.lg-island-input:focus {
+	border-color: var(--dsw-alias-brand-primary, #4d6bfe);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 20%, transparent);
+}
+
+.lg-island-card {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	padding: 9px 10px;
+	border: 0.5px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, rgba(255, 255, 255, 0.04)) 64%, transparent);
+}
+
+.lg-island-card-head {
+	justify-content: space-between;
+}
+
+.lg-island-metrics {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 6px;
+}
+
+.lg-island-metric {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+	padding: 5px 6px;
+	border-radius: 7px;
+	background: color-mix(in srgb, var(--dsw-alias-bg-layer-3, rgba(255, 255, 255, 0.06)) 58%, transparent);
+}
+
+.lg-island-metric span {
+	color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+	font-size: 8.5px;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.lg-island-metric strong {
+	overflow: hidden;
+	color: var(--dsw-alias-label-primary);
+	font-size: 13px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-metric small {
+	overflow: hidden;
+	color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+	font-size: 8.5px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-context {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.lg-island-bar {
+	position: relative;
+	height: 4px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--dsw-alias-bg-layer-3, rgba(255, 255, 255, 0.08)) 80%, transparent);
+}
+
+.lg-island-bar > span {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: #46c07a;
+	transition: width 0.3s ease;
+}
+
+.lg-island-bar[data-health="yellow"] > span {
+	background: #f0a03c;
+}
+
+.lg-island-bar[data-health="red"] > span {
+	background: #e05b5b;
+}
+
+.lg-island-context-text {
+	color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+	font-size: 9px;
+	font-variant-numeric: tabular-nums;
+}
+
+.lg-island-list {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.lg-island-session {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	padding: 7px 8px;
+	border: 0.5px solid transparent;
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, rgba(255, 255, 255, 0.04)) 55%, transparent);
+	cursor: pointer;
+	transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.lg-island-session:hover {
+	border-color: var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.18));
+	background: color-mix(in srgb, var(--dsw-alias-bg-layer-3, rgba(255, 255, 255, 0.08)) 66%, transparent);
+}
+
+.lg-island-session[data-current="true"] {
+	border-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #4d6bfe) 42%, transparent);
+}
+
+.lg-island-session-head {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+}
+
+.lg-island-session-title {
+	overflow: hidden;
+	flex: 1 1 auto;
+	font-size: 11px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-session-status {
+	flex: 0 0 auto;
+	color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+	font-size: 9px;
+	white-space: nowrap;
+}
+
+.lg-island-session[data-status="awaiting_approval"] .lg-island-session-status,
+.lg-island-session[data-status="awaiting_input"] .lg-island-session-status {
+	color: #f0a03c;
+}
+
+.lg-island-session[data-status="failed"] .lg-island-session-status {
+	color: #ff8d8d;
+}
+
+.lg-island-session-meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 3px 8px;
+	color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+	font-size: 9px;
+	font-variant-numeric: tabular-nums;
+}
+
+.lg-island-tool {
+	max-width: 46%;
+	overflow: hidden;
+	padding: 0 5px;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--dsw-alias-bg-layer-3, rgba(255, 255, 255, 0.08)) 66%, transparent);
+	color: var(--dsw-alias-label-secondary);
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-subagents {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	padding-left: 4px;
+}
+
+.lg-island-subagent {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 1px 5px;
+	border-radius: 5px;
+	background: color-mix(in srgb, var(--dsw-alias-bg-layer-3, rgba(255, 255, 255, 0.07)) 54%, transparent);
+	color: var(--dsw-alias-label-secondary);
+	font-size: 9px;
+}
+
+.lg-island-dot {
+	display: inline-block;
+	flex: 0 0 auto;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--dsw-alias-label-tertiary, #7b8494);
+}
+
+.lg-island-dot[data-tone="active"] {
+	background: #46c07a;
+	box-shadow: 0 0 0 3px color-mix(in srgb, #46c07a 16%, transparent);
+	animation: lg-island-dot-pulse 1.6s ease-in-out infinite;
+}
+
+.lg-island-dot[data-tone="thinking"] {
+	background: #5b9dff;
+}
+
+.lg-island-dot[data-tone="awaiting_approval"],
+.lg-island-dot[data-tone="awaiting_input"],
+.lg-island-dot[data-tone="warning"] {
+	background: #f0a03c;
+}
+
+.lg-island-dot[data-tone="failed"],
+.lg-island-dot[data-tone="error"] {
+	background: #e05b5b;
+}
+
+.lg-island-empty {
+	margin: 0;
+	padding: 12px 8px;
+	color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+	font-size: 10px;
+	text-align: center;
+}
+
+.lg-island-cards {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 7px;
+}
+
+.lg-island-cap {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.lg-island-cap-title {
+	color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+	font-size: 8.5px;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.lg-island-cap-item {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	font-size: 9.5px;
+}
+
+.lg-island-cap-name {
+	overflow: hidden;
+	flex: 1 1 auto;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-cap-line {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 3px 8px;
+	color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+	font-size: 9px;
+}
+
+.lg-island-focus-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 4px;
+	color: var(--dsw-alias-label-secondary);
+	font-size: 9.5px;
+	font-variant-numeric: tabular-nums;
+}
+
+.lg-island-panel-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+	padding-top: 6px;
+	border-top: 0.5px solid var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.12));
+	color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary));
+	font-size: 8.5px;
+}
+
+.lg-island-strict {
+	position: fixed;
+	inset: 0;
+	z-index: 2147483100;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	padding: 24px;
+	background:
+		radial-gradient(circle at 50% 30%, rgba(77, 107, 254, 0.2), transparent 52%),
+		rgba(5, 7, 11, 0.88);
+	backdrop-filter: blur(20px) saturate(0.8);
+	-webkit-backdrop-filter: blur(20px) saturate(0.8);
+	color: #f4f6fb;
+	pointer-events: auto;
+	animation: lg-island-fade-in 0.3s ease;
+}
+
+.lg-island-strict-inner {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+	max-width: 560px;
+	text-align: center;
+}
+
+.lg-island-strict-mark {
+	width: 38px;
+	height: 38px;
+	border: 2px solid rgba(255, 255, 255, 0.4);
+	border-radius: 50%;
+	box-shadow: 0 0 0 9px rgba(255, 255, 255, 0.06);
+}
+
+.lg-island-strict-mark::before {
+	content: "";
+	display: block;
+	width: 2px;
+	height: 13px;
+	margin: 7px auto 0;
+	border-radius: 2px;
+	background: rgba(255, 255, 255, 0.7);
+}
+
+.lg-island-strict h2 {
+	margin: 0;
+	font-size: 22px;
+	font-weight: 700;
+	letter-spacing: 0.01em;
+}
+
+.lg-island-strict-body {
+	max-width: 440px;
+	margin: 0;
+	color: rgba(244, 246, 251, 0.7);
+	font-size: 12.5px;
+	line-height: 1.55;
+}
+
+.lg-island-strict-list {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	box-sizing: border-box;
+	width: 100%;
+	max-height: 38vh;
+	padding: 9px;
+	overflow: auto;
+	border: 0.5px solid rgba(255, 255, 255, 0.14);
+	border-radius: 12px;
+	background: rgba(255, 255, 255, 0.05);
+	text-align: left;
+}
+
+.lg-island-strict-row {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 4px 2px;
+	font-size: 11px;
+}
+
+.lg-island-strict-name {
+	overflow: hidden;
+	flex: 1 1 auto;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-strict-status {
+	color: rgba(244, 246, 251, 0.55);
+	font-size: 9.5px;
+	white-space: nowrap;
+}
+
+.lg-island-strict-time {
+	min-width: 42px;
+	color: rgba(244, 246, 251, 0.75);
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 9.5px;
+	text-align: right;
+}
+
+.lg-island-strict-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+}
+
+.lg-island-strict .lg-island-btn {
+	border-color: rgba(255, 255, 255, 0.2);
+	background: rgba(255, 255, 255, 0.1);
+	color: #f4f6fb;
+}
+
+.lg-island-strict .lg-island-btn[data-variant="danger"] {
+	border-color: rgba(224, 91, 91, 0.6);
+	background: rgba(224, 91, 91, 0.22);
+}
+
+.lg-island-strict-foot {
+	margin: 0;
+	color: rgba(244, 246, 251, 0.42);
+	font-size: 9.5px;
+}
+
+
+/* ---------------------------------------------------------------------------
+   Dynamic Island — liquid-glass v2
+   Smoked optical glass, white specular rim, status-tinted live signal. The
+   old block above remains as the structural fallback; this layer owns the
+   final look so the island reads as one continuous piece of glass instead
+   of a gray notification pill.
+--------------------------------------------------------------------------- */
+.lg-island-root {
+	/* No local --dsw-alias-* overrides here. The island is a sibling of the
+	   app chrome and must inherit the same adaptive glass tokens, otherwise
+	   its "glass" is a private dark palette and stops following the wallpaper. */
+	top: 12px;
+	gap: 9px;
+	color: var(--island-ink, inherit);
+}
+
+.lg-island-pill {
+	position: relative;
+	isolation: isolate;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	box-sizing: border-box;
+	min-height: 40px;
+	padding: 6px 15px 6px 6px;
+	overflow: hidden;
+	border: 0;
+	border-radius: 999px;
+	background:
+		radial-gradient(120% 170% at 12% -80%, rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.04) 48%, transparent 62%),
+		linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.015) 50%, rgba(255, 255, 255, 0.055)),
+		rgba(11, 15, 23, 0.55);
+	box-shadow:
+		0 22px 54px rgba(2, 5, 11, 0.33),
+		0 4px 16px rgba(2, 5, 11, 0.17),
+		inset 0 1px 0 rgba(255, 255, 255, 0.68),
+		inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+		inset 0 0 0 0.5px rgba(255, 255, 255, 0.34);
+	backdrop-filter: blur(42px) saturate(1.85) brightness(1.03);
+	-webkit-backdrop-filter: blur(42px) saturate(1.85) brightness(1.03);
+	color: var(--island-ink);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	user-select: none;
+	transition:
+		transform 0.26s cubic-bezier(0.2, 1.3, 0.3, 1),
+		box-shadow 0.26s ease,
+		background-color 0.26s ease;
+}
+
+.lg-island-pill::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	border-radius: inherit;
+	background:
+		linear-gradient(112deg, transparent 10%, rgba(255, 255, 255, 0.2) 31%, rgba(255, 255, 255, 0.02) 43%, transparent 59%),
+		radial-gradient(100% 90% at 50% -45%, rgba(255, 255, 255, 0.3), transparent 64%);
+	opacity: 0.9;
+	pointer-events: none;
+}
+
+.lg-island-pill::after {
+	content: "";
+	position: absolute;
+	right: 13%;
+	bottom: 0;
+	left: 13%;
+	z-index: 2;
+	height: 1px;
+	background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--island-accent) 62%, transparent), transparent);
+	opacity: 0.85;
+	pointer-events: none;
+}
+
+.lg-island-pill > * {
+	position: relative;
+	z-index: 1;
+}
+
+.lg-island-pill:hover {
+	transform: translateY(-1px) scale(1.008);
+	box-shadow:
+		0 26px 64px rgba(2, 5, 11, 0.4),
+		0 6px 20px rgba(2, 5, 11, 0.2),
+		inset 0 1px 0 rgba(255, 255, 255, 0.8),
+		inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+		inset 0 0 0 0.5px rgba(255, 255, 255, 0.42),
+		0 0 30px color-mix(in srgb, var(--island-accent) 20%, transparent);
+}
+
+.lg-island-pill:active {
+	transform: translateY(0) scale(0.992);
+}
+
+.lg-island-pill:focus-visible {
+	outline: 2px solid color-mix(in srgb, var(--island-accent) 72%, white);
+	outline-offset: 3px;
+}
+
+.lg-island-pill[data-form="dormant"] {
+	min-width: 0;
+	max-width: 224px;
+	min-height: 36px;
+	padding: 4px 13px 4px 5px;
+	gap: 8px;
+}
+
+.lg-island-pill[data-form="compact"] {
+	min-width: 238px;
+	max-width: min(366px, calc(100vw - 24px));
+	min-height: 40px;
+}
+
+.lg-island-pill[data-form="dormant"] .lg-island-live {
+	width: 24px;
+	height: 24px;
+}
+
+.lg-island-pill[data-form="dormant"] .lg-island-copy {
+	max-width: 180px;
+}
+
+.lg-island-pill[data-form="dormant"] .lg-island-title {
+	color: var(--island-ink-2);
+	font-size: 11.5px;
+	font-weight: 500;
+}
+
+/* One card, not a pill above a dropdown: when the island opens the panel is
+   the island. The panel carries its own title and collapse affordance. */
+.lg-island-root[data-expanded="true"] .lg-island-pill {
+	display: none;
+}
+
+.lg-island-pill[data-status="thinking"] {
+	--island-accent: #8fb7ff;
+}
+
+.lg-island-pill[data-status="tool_running"] {
+	--island-accent: #6ee7b7;
+}
+
+.lg-island-pill[data-status="awaiting_approval"],
+.lg-island-pill[data-status="awaiting_input"] {
+	--island-accent: #ffc46b;
+}
+
+.lg-island-pill[data-status="failed"] {
+	--island-accent: #ff8f9e;
+}
+
+.lg-island-pill[data-status="completed"] {
+	--island-accent: #8fe7b8;
+}
+
+.lg-island-pill[data-status="idle"] {
+	--island-accent: #b9c6dc;
+}
+
+.lg-island-live {
+	width: 28px;
+	height: 28px;
+	border: 0;
+	background:
+		radial-gradient(circle at 34% 24%, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0.3) 27%, transparent 58%),
+		color-mix(in srgb, var(--island-accent) 17%, rgba(255, 255, 255, 0.06));
+	box-shadow:
+		inset 0 0 0 0.5px rgba(255, 255, 255, 0.42),
+		inset 0 -6px 12px rgba(0, 0, 0, 0.28),
+		0 0 20px color-mix(in srgb, var(--island-accent) 25%, transparent);
+	color: color-mix(in srgb, var(--island-accent) 42%, white);
+}
+
+.lg-island-live[data-state="offline"] {
+	background:
+		radial-gradient(circle at 34% 24%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.2) 28%, transparent 58%),
+		rgba(255, 196, 107, 0.14);
+	color: #ffd08a;
+	box-shadow:
+		inset 0 0 0 0.5px rgba(255, 255, 255, 0.36),
+		inset 0 -6px 12px rgba(0, 0, 0, 0.25),
+		0 0 18px rgba(255, 196, 107, 0.22);
+}
+
+.lg-island-offline-mark {
+	right: -2px;
+	bottom: -2px;
+	width: 7px;
+	height: 7px;
+	border: 1.5px solid rgba(16, 20, 28, 0.9);
+	background: #ffc46b;
+	box-shadow: 0 0 8px rgba(255, 196, 107, 0.72);
+}
+
+.lg-island-signal {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	width: 14px;
+	height: 13px;
+	filter: drop-shadow(0 0 5px color-mix(in srgb, var(--island-accent) 48%, transparent));
+}
+
+.lg-island-signal i {
+	display: block;
+	width: 2px;
+	height: 6px;
+	border-radius: 999px;
+	background: currentColor;
+	opacity: 0.96;
+	transform-origin: center;
+}
+
+.lg-island-signal i:nth-child(2) {
+	height: 11px;
+}
+
+.lg-island-signal i:nth-child(3) {
+	height: 8px;
+}
+
+@keyframes lg-island-signal {
+	0%, 100% { transform: scaleY(0.55); opacity: 0.62; }
+	50% { transform: scaleY(1); opacity: 1; }
+}
+
+.lg-island-pill[data-status="thinking"] .lg-island-signal i,
+.lg-island-pill[data-status="tool_running"] .lg-island-signal i {
+	animation: lg-island-signal 1.15s ease-in-out infinite;
+}
+
+.lg-island-pill[data-status="thinking"] .lg-island-signal i:nth-child(2),
+.lg-island-pill[data-status="tool_running"] .lg-island-signal i:nth-child(2) {
+	animation-delay: 0.13s;
+}
+
+.lg-island-pill[data-status="thinking"] .lg-island-signal i:nth-child(3),
+.lg-island-pill[data-status="tool_running"] .lg-island-signal i:nth-child(3) {
+	animation-delay: 0.26s;
+}
+
+.lg-island-copy {
+	gap: 2px;
+	max-width: 260px;
+}
+
+.lg-island-eyebrow {
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+	font-weight: 600;
+	letter-spacing: 0.1em;
+	line-height: 1.2;
+}
+
+.lg-island-title {
+	color: var(--island-ink);
+	font-size: 12.5px;
+	font-weight: 600;
+	letter-spacing: -0.005em;
+	line-height: 1.18;
+}
+
+.lg-island-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 20px;
+	height: 18px;
+	padding: 0 6px;
+	border: 0.5px solid rgba(255, 255, 255, 0.2);
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.12);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+	color: var(--island-ink);
+	font-size: 9.5px;
+	font-weight: 600;
+	line-height: 1;
+}
+
+.lg-island-chevron {
+	position: relative;
+	width: 9px;
+	height: 9px;
+	color: var(--island-ink-3);
+	font-size: 0;
+	line-height: 1;
+	opacity: 0.8;
+}
+
+.lg-island-chevron::before {
+	content: "";
+	position: absolute;
+	top: 1px;
+	left: 1px;
+	width: 5px;
+	height: 5px;
+	border-right: 1.2px solid currentColor;
+	border-bottom: 1.2px solid currentColor;
+	transform: rotate(45deg);
+}
+
+.lg-island-panel {
+	position: relative;
+	isolation: isolate;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	box-sizing: border-box;
+	width: min(384px, calc(100vw - 24px));
+	max-height: min(76vh, 680px);
+	padding: 12px;
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+	border: 0;
+	border-radius: 26px;
+	background:
+		radial-gradient(120% 90% at 18% -30%, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.03) 48%, transparent 62%),
+		linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.018) 46%, rgba(255, 255, 255, 0.05)),
+		rgba(10, 14, 22, 0.64);
+	box-shadow:
+		0 34px 100px rgba(1, 4, 10, 0.48),
+		0 10px 30px rgba(1, 4, 10, 0.24),
+		inset 0 1px 0 rgba(255, 255, 255, 0.6),
+		inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+		inset 0 0 0 0.5px rgba(255, 255, 255, 0.26);
+	backdrop-filter: blur(56px) saturate(1.8) brightness(1.03);
+	-webkit-backdrop-filter: blur(56px) saturate(1.8) brightness(1.03);
+	color: var(--island-ink);
+	font-size: 12px;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+	animation: lg-island-panel-in 0.38s cubic-bezier(0.18, 1.15, 0.32, 1);
+}
+
+.lg-island-panel::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	border-radius: inherit;
+	background:
+		linear-gradient(114deg, transparent 8%, rgba(255, 255, 255, 0.12) 28%, transparent 45%),
+		radial-gradient(90% 58% at 50% -32%, rgba(255, 255, 255, 0.2), transparent 72%);
+	pointer-events: none;
+}
+
+.lg-island-panel > * {
+	position: relative;
+	z-index: 1;
+}
+
+.lg-island-panel-head {
+	align-items: flex-start;
+	gap: 10px;
+	padding: 2px 3px 10px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.lg-island-brand {
+	gap: 8px;
+}
+
+.lg-island-mark {
+	width: 7px;
+	height: 7px;
+	background: #8fa9ff;
+	box-shadow:
+		0 0 0 4px rgba(127, 155, 255, 0.14),
+		0 0 14px rgba(127, 155, 255, 0.62);
+}
+
+.lg-island-brand strong {
+	font-size: 13px;
+	font-weight: 650;
+	letter-spacing: 0.005em;
+}
+
+.lg-island-brand .lg-island-mini {
+	color: var(--island-ink-3);
+	font-size: 9px;
+}
+
+.lg-island-summary {
+	gap: 5px;
+}
+
+.lg-island-chip {
+	padding: 3px 8px;
+	border: 0.5px solid rgba(255, 255, 255, 0.1);
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.06);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+	color: var(--island-ink-2);
+	font-size: 9px;
+	font-weight: 600;
+}
+
+.lg-island-chip[data-tone="active"] {
+	border-color: rgba(110, 231, 183, 0.2);
+	background: rgba(110, 231, 183, 0.12);
+	color: #8fe7b8;
+}
+
+.lg-island-chip[data-tone="warning"] {
+	border-color: rgba(255, 196, 107, 0.22);
+	background: rgba(255, 196, 107, 0.13);
+	color: #ffc46b;
+}
+
+.lg-island-link {
+	padding: 3px 8px;
+	border: 0.5px solid rgba(255, 255, 255, 0.12);
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.06);
+	color: var(--island-ink-2);
+	font-size: 9.5px;
+	font-weight: 500;
+	text-decoration: none;
+	transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.lg-island-link:hover {
+	border-color: rgba(255, 255, 255, 0.22);
+	background: rgba(255, 255, 255, 0.11);
+	color: var(--island-ink);
+	text-decoration: none;
+}
+
+.lg-island-action {
+	gap: 8px;
+	padding: 12px;
+	border: 0.5px solid rgba(255, 255, 255, 0.13);
+	border-radius: 18px;
+	background:
+		radial-gradient(120% 100% at 0% 0%, rgba(255, 196, 107, 0.14), transparent 58%),
+		linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025));
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.14),
+		0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.lg-island-action[data-tone="question"] {
+	border-color: rgba(125, 168, 255, 0.22);
+	background:
+		radial-gradient(120% 100% at 0% 0%, rgba(125, 168, 255, 0.16), transparent 58%),
+		linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025));
+}
+
+.lg-island-action[data-tone="focus"] {
+	border-color: rgba(127, 155, 255, 0.24);
+	background:
+		radial-gradient(120% 100% at 0% 0%, rgba(127, 155, 255, 0.16), transparent 58%),
+		linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025));
+}
+
+.lg-island-action-head strong,
+.lg-island-card-head strong {
+	font-size: 12px;
+	font-weight: 650;
+	letter-spacing: 0.005em;
+}
+
+.lg-island-code {
+	padding: 2px 6px;
+	border: 0.5px solid rgba(255, 255, 255, 0.08);
+	border-radius: 6px;
+	background: rgba(255, 255, 255, 0.07);
+	color: var(--island-ink-2);
+	font-size: 9px;
+}
+
+.lg-island-action-detail {
+	color: var(--island-ink-2);
+	font-size: 11.5px;
+	line-height: 1.5;
+}
+
+.lg-island-approval-reason {
+	margin: 0;
+	color: var(--island-ink);
+	font-size: 11.5px;
+	font-weight: 600;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.lg-island-approval-detail {
+	overflow: hidden;
+	border: 0.5px solid rgba(255, 255, 255, 0.1);
+	border-radius: 10px;
+	background: rgba(0, 0, 0, 0.18);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.lg-island-approval-detail-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 9px;
+	border-bottom: 0.5px solid rgba(255, 255, 255, 0.08);
+	color: var(--island-ink-3);
+	font-size: 9px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+.lg-island-approval-kind {
+	padding: 1px 5px;
+	border-radius: 4px;
+	background: rgba(255, 255, 255, 0.08);
+	color: var(--island-ink-2);
+	font-size: 8.5px;
+	letter-spacing: 0.02em;
+}
+
+.lg-island-approval-truncated {
+	margin-left: auto;
+	color: #f0a03c;
+	font-size: 8.5px;
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+.lg-island-approval-detail pre {
+	max-height: 220px;
+	margin: 0;
+	padding: 8px 10px;
+	overflow: auto;
+	overscroll-behavior: contain;
+	color: var(--island-ink);
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 10.5px;
+	line-height: 1.55;
+	white-space: pre-wrap;
+	word-break: break-word;
+	tab-size: 2;
+	scrollbar-width: thin;
+	user-select: text;
+}
+
+.lg-island-action-id {
+	color: var(--island-ink-3);
+	font-size: 9px;
+}
+
+.lg-island-btn {
+	min-height: 30px;
+	padding: 5px 12px;
+	border: 0.5px solid rgba(255, 255, 255, 0.16);
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.07);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+	color: var(--island-ink);
+	font-size: 11px;
+	font-weight: 600;
+	transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.lg-island-btn:hover {
+	border-color: rgba(255, 255, 255, 0.24);
+	background: rgba(255, 255, 255, 0.12);
+}
+
+.lg-island-btn[data-variant="primary"] {
+	border-color: rgba(255, 255, 255, 0.22);
+	background: linear-gradient(180deg, #93aaff, #5d79ff 55%, #4661e8);
+	box-shadow:
+		0 6px 18px rgba(77, 107, 254, 0.32),
+		inset 0 1px 0 rgba(255, 255, 255, 0.4);
+	color: #fff;
+}
+
+.lg-island-btn[data-variant="primary"]:hover {
+	background: linear-gradient(180deg, #a2b6ff, #6b85ff 55%, #5069ef);
+}
+
+.lg-island-btn[data-variant="danger"] {
+	border-color: rgba(255, 110, 125, 0.35);
+	background: rgba(255, 110, 125, 0.12);
+	color: #ffb0b9;
+}
+
+.lg-island-note {
+	color: var(--island-ink-3);
+	font-size: 9.5px;
+	line-height: 1.5;
+}
+
+.lg-island-warn {
+	color: #ffc46b;
+	font-size: 10px;
+}
+
+.lg-island-error {
+	color: #ff9aa5;
+	font-size: 10px;
+}
+
+.lg-island-confirm {
+	padding: 9px;
+	border: 0.5px solid rgba(255, 110, 125, 0.16);
+	border-radius: 12px;
+	background: rgba(255, 110, 125, 0.08);
+}
+
+.lg-island-question-header {
+	color: var(--island-ink-3);
+	font-size: 9px;
+	letter-spacing: 0.08em;
+}
+
+.lg-island-question-text {
+	font-size: 11.5px;
+	font-weight: 600;
+}
+
+.lg-island-option {
+	padding: 4px 9px;
+	border: 0.5px solid rgba(255, 255, 255, 0.13);
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.055);
+	color: var(--island-ink-2);
+	font-size: 10.5px;
+	transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.lg-island-option[data-on="true"] {
+	border-color: rgba(143, 169, 255, 0.55);
+	background: rgba(127, 155, 255, 0.18);
+	box-shadow: 0 0 0 1px rgba(127, 155, 255, 0.1);
+	color: #dfe8ff;
+}
+
+.lg-island-input {
+	min-height: 29px;
+	padding: 5px 9px;
+	border: 0.5px solid rgba(255, 255, 255, 0.14);
+	border-radius: 10px;
+	background: rgba(255, 255, 255, 0.055);
+	color: var(--island-ink);
+	font-size: 11px;
+}
+
+.lg-island-input::placeholder {
+	color: rgba(255, 255, 255, 0.34);
+}
+
+.lg-island-input:focus {
+	border-color: rgba(143, 169, 255, 0.65);
+	box-shadow: 0 0 0 2px rgba(127, 155, 255, 0.16);
+}
+
+.lg-island-card {
+	gap: 9px;
+	padding: 11px 12px;
+	border: 0.5px solid rgba(255, 255, 255, 0.09);
+	border-radius: 18px;
+	background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018));
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.lg-island-metrics {
+	gap: 5px;
+}
+
+.lg-island-metric {
+	gap: 2px;
+	padding: 6px 7px;
+	border: 0.5px solid rgba(255, 255, 255, 0.05);
+	border-radius: 10px;
+	background: rgba(255, 255, 255, 0.045);
+}
+
+.lg-island-metric span {
+	color: var(--island-ink-3);
+	font-size: 8px;
+	letter-spacing: 0.08em;
+}
+
+.lg-island-metric strong {
+	color: var(--island-ink);
+	font-size: 13px;
+	font-weight: 650;
+}
+
+.lg-island-metric small {
+	color: var(--island-ink-3);
+	font-size: 8px;
+}
+
+.lg-island-context-text {
+	color: var(--island-ink-3);
+	font-size: 9px;
+}
+
+.lg-island-bar {
+	height: 5px;
+	background: rgba(255, 255, 255, 0.09);
+	box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.lg-island-bar > span {
+	background: linear-gradient(90deg, #68e0ad, #8fe7b8);
+	box-shadow: 0 0 10px rgba(104, 224, 173, 0.3);
+}
+
+.lg-island-bar[data-health="yellow"] > span {
+	background: linear-gradient(90deg, #ffd08a, #ffb45e);
+	box-shadow: 0 0 10px rgba(255, 180, 94, 0.28);
+}
+
+.lg-island-bar[data-health="red"] > span {
+	background: linear-gradient(90deg, #ff9aa4, #ff6e7e);
+	box-shadow: 0 0 10px rgba(255, 110, 126, 0.3);
+}
+
+.lg-island-list {
+	gap: 6px;
+}
+
+.lg-island-session {
+	gap: 6px;
+	padding: 9px 10px;
+	border: 0.5px solid rgba(255, 255, 255, 0.06);
+	border-radius: 15px;
+	background: rgba(255, 255, 255, 0.035);
+	transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.lg-island-session:hover {
+	border-color: rgba(255, 255, 255, 0.14);
+	background: rgba(255, 255, 255, 0.075);
+}
+
+.lg-island-session[data-current="true"] {
+	border-color: rgba(127, 155, 255, 0.32);
+	background:
+		linear-gradient(90deg, rgba(127, 155, 255, 0.12), rgba(255, 255, 255, 0.035) 56%);
+}
+
+.lg-island-session-title {
+	font-size: 11.5px;
+	font-weight: 600;
+}
+
+.lg-island-session-status {
+	color: var(--island-ink-3);
+	font-size: 9px;
+}
+
+.lg-island-session-meta {
+	color: var(--island-ink-3);
+	font-size: 9px;
+	gap: 3px 8px;
+}
+
+.lg-island-tool {
+	padding: 1px 5px;
+	border-radius: 5px;
+	background: rgba(255, 255, 255, 0.07);
+	color: var(--island-ink-2);
+	font-size: 9px;
+}
+
+.lg-island-subagent {
+	padding: 2px 6px;
+	border: 0.5px solid rgba(255, 255, 255, 0.06);
+	border-radius: 6px;
+	background: rgba(255, 255, 255, 0.055);
+	color: var(--island-ink-2);
+	font-size: 9px;
+}
+
+.lg-island-dot {
+	width: 6px;
+	height: 6px;
+	background: rgba(255, 255, 255, 0.34);
+}
+
+.lg-island-dot[data-tone="active"] {
+	background: #6ee7b7;
+	box-shadow: 0 0 0 3px rgba(110, 231, 183, 0.14), 0 0 10px rgba(110, 231, 183, 0.46);
+}
+
+.lg-island-dot[data-tone="thinking"] {
+	background: #8fb7ff;
+}
+
+.lg-island-dot[data-tone="awaiting_approval"],
+.lg-island-dot[data-tone="awaiting_input"],
+.lg-island-dot[data-tone="warning"] {
+	background: #ffc46b;
+}
+
+.lg-island-dot[data-tone="failed"],
+.lg-island-dot[data-tone="error"] {
+	background: #ff8f9e;
+}
+
+.lg-island-empty {
+	color: var(--island-ink-3);
+	font-size: 10px;
+}
+
+.lg-island-cards {
+	gap: 8px;
+}
+
+.lg-island-cap-title {
+	color: var(--island-ink-3);
+	font-size: 8px;
+	letter-spacing: 0.09em;
+}
+
+.lg-island-cap-item {
+	font-size: 9.5px;
+}
+
+.lg-island-cap-line {
+	color: var(--island-ink-3);
+	font-size: 9px;
+}
+
+.lg-island-focus-row {
+	color: var(--island-ink-2);
+	font-size: 9.5px;
+}
+
+.lg-island-panel-foot {
+	padding-top: 8px;
+	border-top: 1px solid rgba(255, 255, 255, 0.08);
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+}
+
+.lg-island-strict {
+	padding: 24px;
+	background:
+		radial-gradient(circle at 50% 26%, rgba(127, 155, 255, 0.16), transparent 54%),
+		rgba(4, 7, 12, 0.74);
+	backdrop-filter: blur(30px) saturate(1.05);
+	-webkit-backdrop-filter: blur(30px) saturate(1.05);
+}
+
+.lg-island-strict-inner {
+	width: min(560px, 100%);
+	box-sizing: border-box;
+	gap: 13px;
+	padding: 30px 30px 26px;
+	border: 0.5px solid rgba(255, 255, 255, 0.16);
+	border-radius: 30px;
+	background:
+		radial-gradient(110% 90% at 18% -30%, rgba(255, 255, 255, 0.16), transparent 56%),
+		linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)),
+		rgba(12, 16, 26, 0.62);
+	box-shadow:
+		0 40px 120px rgba(0, 0, 0, 0.5),
+		inset 0 1px 0 rgba(255, 255, 255, 0.28);
+	backdrop-filter: blur(32px) saturate(1.4);
+	-webkit-backdrop-filter: blur(32px) saturate(1.4);
+}
+
+.lg-island-strict h2 {
+	font-size: 24px;
+	font-weight: 650;
+	letter-spacing: -0.01em;
+}
+
+.lg-island-strict .lg-island-strict-list {
+	border-radius: 16px;
+	background: rgba(255, 255, 255, 0.035);
+}
+
+.lg-island-strict .lg-island-strict-mark {
+	border-color: rgba(255, 255, 255, 0.5);
+	box-shadow:
+		0 0 0 9px rgba(255, 255, 255, 0.05),
+		0 0 28px rgba(127, 155, 255, 0.22);
+}
+
+/* ---------------------------------------------------------------------------
+   Dynamic Island — v3 Midnight glass
+   Cool smoked glass instead of olive translucency. The focus timer becomes the
+   one hero element; sessions get a status spine and real hierarchy; chrome is
+   quiet enough to disappear. v2 above stays as the structural fallback.
+--------------------------------------------------------------------------- */
+.lg-island-root {
+	/* Palette inherited from the active glass tokens; the adaptive frost
+	   layer below paints the island from those tokens. */
+}
+
+.lg-island-pill {
+	gap: 9px;
+	padding: 5px 13px 5px 5px;
+	background:
+		radial-gradient(120% 160% at 12% -74%, rgba(226, 238, 255, 0.3), rgba(255, 255, 255, 0.02) 46%, transparent 62%),
+		linear-gradient(180deg, rgba(52, 66, 92, 0.38), rgba(10, 14, 22, 0.14) 52%, rgba(255, 255, 255, 0.04)),
+		rgba(6, 9, 15, 0.68);
+	box-shadow:
+		0 18px 46px rgba(0, 3, 9, 0.4),
+		0 3px 12px rgba(0, 3, 9, 0.22),
+		inset 0 1px 0 rgba(255, 255, 255, 0.55),
+		inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+		inset 0 0 0 0.5px rgba(255, 255, 255, 0.22);
+	backdrop-filter: blur(46px) saturate(1.1) brightness(0.95);
+	-webkit-backdrop-filter: blur(46px) saturate(1.1) brightness(0.95);
+}
+
+.lg-island-pill::before {
+	background:
+		linear-gradient(112deg, transparent 10%, rgba(255, 255, 255, 0.16) 30%, rgba(255, 255, 255, 0.01) 43%, transparent 58%),
+		radial-gradient(100% 90% at 50% -48%, rgba(255, 255, 255, 0.22), transparent 66%);
+	opacity: 0.6;
+}
+
+.lg-island-pill::after {
+	right: 16%;
+	left: 16%;
+	opacity: 0.5;
+}
+
+.lg-island-pill:hover {
+	box-shadow:
+		0 22px 56px rgba(0, 3, 9, 0.46),
+		0 5px 18px rgba(0, 3, 9, 0.24),
+		inset 0 1px 0 rgba(255, 255, 255, 0.66),
+		inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+		inset 0 0 0 0.5px rgba(255, 255, 255, 0.3);
+}
+
+.lg-island-pill[data-form="compact"] {
+	max-width: min(390px, calc(100vw - 24px));
+}
+
+.lg-island-live {
+	width: 27px;
+	height: 27px;
+	background:
+		radial-gradient(circle at 33% 23%, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.08) 33%, transparent 58%),
+		radial-gradient(circle at 50% 72%, color-mix(in srgb, var(--island-accent) 26%, transparent), transparent 72%),
+		rgba(8, 12, 19, 0.56);
+	box-shadow:
+		inset 0 0 0 0.5px rgba(255, 255, 255, 0.28),
+		inset 0 -7px 13px rgba(0, 0, 0, 0.3),
+		0 0 15px color-mix(in srgb, var(--island-accent) 17%, transparent);
+	color: color-mix(in srgb, var(--island-accent) 26%, rgba(255, 255, 255, 0.92));
+}
+
+.lg-island-live[data-state="offline"] {
+	background:
+		radial-gradient(circle at 33% 23%, rgba(255, 255, 255, 0.52), rgba(255, 255, 255, 0.06) 33%, transparent 58%),
+		rgba(255, 196, 107, 0.12);
+	box-shadow:
+		inset 0 0 0 0.5px rgba(255, 255, 255, 0.24),
+		inset 0 -7px 13px rgba(0, 0, 0, 0.28),
+		0 0 14px rgba(255, 196, 107, 0.16);
+}
+
+.lg-island-signal {
+	width: 13px;
+	gap: 2px;
+	filter: drop-shadow(0 0 4px color-mix(in srgb, var(--island-accent) 36%, transparent));
+}
+
+.lg-island-signal i {
+	width: 1.6px;
+	opacity: 0.86;
+}
+
+.lg-island-copy {
+	max-width: 268px;
+}
+
+.lg-island-eyebrow {
+	color: var(--island-ink-3);
+	font-size: 8px;
+	font-weight: 600;
+	letter-spacing: 0.13em;
+}
+
+.lg-island-badge {
+	min-width: 17px;
+	height: 17px;
+	padding: 0 5px;
+	border: 0;
+	background: rgba(255, 255, 255, 0.08);
+	box-shadow: none;
+	color: rgba(235, 241, 252, 0.7);
+	font-size: 9px;
+	font-weight: 600;
+}
+
+.lg-island-chevron {
+	width: 8px;
+	height: 8px;
+	opacity: 0.55;
+}
+
+.lg-island-panel {
+	gap: 12px;
+	width: min(396px, calc(100vw - 24px));
+	max-height: min(66vh, 620px);
+	padding: 13px;
+	border-radius: 28px;
+	background:
+		radial-gradient(120% 80% at 16% -22%, rgba(160, 183, 232, 0.15), transparent 54%),
+		linear-gradient(162deg, rgba(38, 49, 70, 0.36), rgba(10, 14, 22, 0.2) 46%, rgba(8, 11, 17, 0.54)),
+		rgba(6, 9, 15, 0.74);
+	box-shadow:
+		0 34px 96px rgba(0, 2, 8, 0.56),
+		0 9px 28px rgba(0, 2, 8, 0.28),
+		inset 0 1px 0 rgba(255, 255, 255, 0.42),
+		inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+		inset 0 0 0 0.5px rgba(255, 255, 255, 0.16);
+	backdrop-filter: blur(64px) saturate(1.05) brightness(0.92);
+	-webkit-backdrop-filter: blur(64px) saturate(1.05) brightness(0.92);
+}
+
+.lg-island-panel::before {
+	background:
+		linear-gradient(114deg, transparent 9%, rgba(255, 255, 255, 0.085) 28%, transparent 45%),
+		radial-gradient(90% 58% at 50% -34%, rgba(255, 255, 255, 0.12), transparent 72%);
+	opacity: 0.8;
+}
+
+.lg-island-panel-head {
+	position: sticky;
+	top: 0;
+	z-index: 4;
+	align-items: center;
+	margin: -13px -13px 0;
+	padding: 14px 15px 10px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+	background: linear-gradient(180deg, rgba(8, 11, 18, 0.94) 0%, rgba(8, 11, 18, 0.78) 62%, rgba(8, 11, 18, 0) 100%);
+}
+
+.lg-island-brand {
+	align-items: center;
+	gap: 9px;
+}
+
+.lg-island-mark {
+	width: 6px;
+	height: 6px;
+	background: #aebcff;
+	box-shadow:
+		0 0 0 3px rgba(143, 169, 255, 0.12),
+		0 0 11px rgba(143, 169, 255, 0.56);
+}
+
+.lg-island-brand-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
+.lg-island-brand strong {
+	font-size: 13px;
+	font-weight: 650;
+	letter-spacing: 0.005em;
+	line-height: 1.18;
+}
+
+.lg-island-brand-sub {
+	overflow: hidden;
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+	font-weight: 500;
+	letter-spacing: 0.055em;
+	line-height: 1.2;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-brand[data-live="false"] .lg-island-mark {
+	background: #ffc46b;
+	box-shadow:
+		0 0 0 3px rgba(255, 196, 107, 0.1),
+		0 0 11px rgba(255, 196, 107, 0.5);
+}
+
+.lg-island-summary {
+	gap: 9px;
+}
+
+.lg-island-chip,
+.lg-island-chip[data-tone="active"],
+.lg-island-chip[data-tone="warning"],
+.lg-island-chip[data-tone="muted"] {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 0;
+	border: 0;
+	background: none;
+	box-shadow: none;
+	color: rgba(224, 232, 246, 0.48);
+	font-size: 9.5px;
+	font-weight: 500;
+}
+
+.lg-island-chip::before {
+	content: "";
+	width: 4px;
+	height: 4px;
+	border-radius: 50%;
+	background: currentColor;
+	opacity: 0.7;
+}
+
+.lg-island-chip[data-tone="active"] {
+	color: #8fe0bb;
+}
+
+.lg-island-chip[data-tone="warning"] {
+	color: #ffc46b;
+}
+
+.lg-island-chip[data-tone="muted"] {
+	color: rgba(224, 232, 246, 0.36);
+}
+
+.lg-island-link[data-role="collapse"] {
+	display: grid;
+	flex: 0 0 26px;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 0.5px solid rgba(255, 255, 255, 0.09);
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.045);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+	color: rgba(235, 241, 252, 0.6);
+	font-size: 0;
+	line-height: 1;
+}
+
+.lg-island-link[data-role="collapse"]::before {
+	content: "";
+	width: 5px;
+	height: 5px;
+	margin-top: 2px;
+	border-top: 1.2px solid currentColor;
+	border-left: 1.2px solid currentColor;
+	transform: rotate(45deg);
+}
+
+.lg-island-link[data-role="collapse"]:hover {
+	border-color: rgba(255, 255, 255, 0.18);
+	background: rgba(255, 255, 255, 0.09);
+	color: rgba(250, 252, 255, 0.9);
+	text-decoration: none;
+}
+
+.lg-island-section-label {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	padding: 2px 2px 0;
+	color: rgba(205, 216, 235, 0.4);
+	font-size: 8.5px;
+	font-weight: 600;
+	letter-spacing: 0.13em;
+	line-height: 1.2;
+}
+
+.lg-island-section-label::after {
+	content: "";
+	flex: 1;
+	height: 1px;
+	background: linear-gradient(90deg, rgba(255, 255, 255, 0.075), transparent);
+}
+
+.lg-island-section-count {
+	color: rgba(205, 216, 235, 0.32);
+	font-size: 8px;
+	font-weight: 500;
+	letter-spacing: 0.02em;
+}
+
+.lg-island-card {
+	gap: 10px;
+	padding: 12px 13px;
+	border: 0.5px solid rgba(255, 255, 255, 0.07);
+	border-radius: 18px;
+	background: linear-gradient(180deg, rgba(255, 255, 255, 0.048), rgba(255, 255, 255, 0.014));
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.065),
+		0 8px 24px rgba(0, 3, 9, 0.1);
+}
+
+.lg-island-card-head strong {
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.lg-island-card.lg-island-focus {
+	gap: 0;
+	padding: 13px 14px 10px;
+	border-radius: 20px;
+	background:
+		radial-gradient(120% 150% at 8% -18%, rgba(143, 169, 255, 0.16), transparent 55%),
+		linear-gradient(180deg, rgba(255, 255, 255, 0.062), rgba(255, 255, 255, 0.016));
+}
+
+.lg-island-focus-hero {
+	display: flex;
+	align-items: center;
+	gap: 13px;
+}
+
+.lg-island-ring {
+	--island-ring: #8fe0ba;
+	position: relative;
+	display: grid;
+	flex: 0 0 50px;
+	place-items: center;
+	width: 50px;
+	height: 50px;
+	border-radius: 50%;
+	background: conic-gradient(
+		from -90deg,
+		var(--island-ring) var(--island-progress, 0%),
+		rgba(255, 255, 255, 0.075) var(--island-progress, 0%)
+	);
+	box-shadow: 0 0 20px color-mix(in srgb, var(--island-ring) 14%, transparent);
+}
+
+.lg-island-ring[data-health="yellow"] {
+	--island-ring: #ffc46b;
+}
+
+.lg-island-ring[data-health="red"] {
+	--island-ring: #ff8f9e;
+}
+
+.lg-island-ring::before {
+	content: "";
+	position: absolute;
+	inset: 4px;
+	border-radius: 50%;
+	background: rgba(9, 13, 20, 0.86);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.lg-island-ring > span {
+	position: relative;
+	z-index: 1;
+	color: rgba(248, 251, 255, 0.92);
+	font-size: 13px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+}
+
+.lg-island-ring small {
+	margin-left: 1px;
+	color: rgba(224, 232, 246, 0.42);
+	font-size: 7.5px;
+	font-weight: 500;
+}
+
+.lg-island-focus-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
+.lg-island-kicker {
+	color: rgba(205, 216, 235, 0.42);
+	font-size: 8px;
+	font-weight: 600;
+	letter-spacing: 0.14em;
+	line-height: 1.2;
+}
+
+.lg-island-focus-time {
+	color: rgba(248, 251, 255, 0.96);
+	font-size: 26px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.02em;
+	line-height: 1.12;
+}
+
+.lg-island-focus-time small {
+	margin-left: 6px;
+	color: rgba(205, 216, 235, 0.38);
+	font-size: 9px;
+	font-weight: 500;
+	letter-spacing: 0.02em;
+}
+
+.lg-island-focus-sub {
+	color: rgba(224, 232, 246, 0.38);
+	font-size: 9px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.3;
+}
+
+.lg-island-focus-foot {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 10px;
+	padding-top: 9px;
+	border-top: 1px solid rgba(255, 255, 255, 0.06);
+	color: rgba(205, 216, 235, 0.38);
+	font-size: 8.5px;
+	line-height: 1.2;
+}
+
+.lg-island-focus-tag {
+	padding: 2px 6px;
+	border-radius: 999px;
+	background: rgba(255, 196, 107, 0.09);
+	color: #ffc46b;
+	font-size: 8px;
+	font-weight: 500;
+}
+
+.lg-island-focus-foot .lg-island-link {
+	margin-left: auto;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: rgba(224, 232, 246, 0.52);
+	font-size: 8.5px;
+	font-weight: 500;
+}
+
+.lg-island-focus-foot .lg-island-link:hover {
+	color: rgba(250, 252, 255, 0.9);
+	text-decoration: none;
+}
+
+.lg-island-list {
+	gap: 7px;
+}
+
+.lg-island-session {
+	position: relative;
+	gap: 7px;
+	padding: 10px 11px 10px 13px;
+	overflow: hidden;
+	border: 0.5px solid rgba(255, 255, 255, 0.055);
+	border-radius: 16px;
+	background: rgba(255, 255, 255, 0.026);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+	transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.lg-island-session::before {
+	content: "";
+	position: absolute;
+	top: 11px;
+	bottom: 11px;
+	left: 0;
+	width: 2px;
+	border-radius: 0 2px 2px 0;
+	background: var(--row-accent, rgba(255, 255, 255, 0.14));
+	opacity: 0.8;
+}
+
+.lg-island-session[data-status="thinking"] {
+	--row-accent: #8fb7ff;
+}
+
+.lg-island-session[data-status="tool_running"] {
+	--row-accent: #6ee7b7;
+}
+
+.lg-island-session[data-status="awaiting_approval"],
+.lg-island-session[data-status="awaiting_input"] {
+	--row-accent: #ffc46b;
+}
+
+.lg-island-session[data-status="failed"] {
+	--row-accent: #ff8f9e;
+}
+
+.lg-island-session[data-status="completed"] {
+	--row-accent: #8fe7b8;
+}
+
+.lg-island-session:hover {
+	border-color: rgba(255, 255, 255, 0.11);
+	background: rgba(255, 255, 255, 0.055);
+}
+
+.lg-island-session[data-current="true"] {
+	border-color: rgba(143, 169, 255, 0.22);
+	background: linear-gradient(90deg, rgba(143, 169, 255, 0.09), rgba(255, 255, 255, 0.026) 55%);
+}
+
+.lg-island-session-head {
+	gap: 7px;
+}
+
+.lg-island-session-title {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	color: rgba(248, 251, 255, 0.94);
+	font-size: 12.5px;
+	font-weight: 600;
+	letter-spacing: -0.005em;
+	line-height: 1.25;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-session .lg-island-dot {
+	width: 5px;
+	height: 5px;
+	flex: 0 0 5px;
+}
+
+.lg-island-session-status {
+	flex: 0 0 auto;
+	color: rgba(205, 216, 235, 0.38);
+	font-size: 9px;
+	white-space: nowrap;
+}
+
+.lg-island-session[data-status="failed"] .lg-island-session-status {
+	color: rgba(255, 143, 158, 0.8);
+}
+
+.lg-island-session[data-status="awaiting_approval"] .lg-island-session-status,
+.lg-island-session[data-status="awaiting_input"] .lg-island-session-status {
+	color: rgba(255, 196, 107, 0.78);
+}
+
+.lg-island-session[data-status="completed"] .lg-island-session-status {
+	color: rgba(143, 224, 187, 0.72);
+}
+
+.lg-island-session .lg-island-mini {
+	color: rgba(143, 169, 255, 0.7);
+	font-size: 8px;
+}
+
+.lg-island-session-meta {
+	gap: 3px 8px;
+	color: rgba(205, 216, 235, 0.38);
+	font-size: 9px;
+}
+
+.lg-island-tool {
+	padding: 1px 5px;
+	border-radius: 5px;
+	background: rgba(255, 255, 255, 0.05);
+	color: rgba(224, 232, 246, 0.52);
+	font-size: 8.5px;
+}
+
+.lg-island-session .lg-island-context {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.lg-island-bar {
+	height: 3px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.07);
+	box-shadow: none;
+}
+
+.lg-island-session .lg-island-bar {
+	flex: 1;
+	min-width: 0;
+}
+
+.lg-island-bar > span {
+	background: linear-gradient(90deg, #6fc9a8, #8fe0ba);
+	box-shadow: none;
+}
+
+.lg-island-bar[data-health="yellow"] > span {
+	background: linear-gradient(90deg, #eab266, #ffc46b);
+	box-shadow: none;
+}
+
+.lg-island-bar[data-health="red"] > span {
+	background: linear-gradient(90deg, #e87d8c, #ff8f9e);
+	box-shadow: none;
+}
+
+.lg-island-session .lg-island-context-text {
+	flex: 0 0 auto;
+	color: rgba(205, 216, 235, 0.36);
+	font-size: 8.5px;
+	font-variant-numeric: tabular-nums;
+}
+
+.lg-island-subagents {
+	gap: 5px;
+}
+
+.lg-island-subagent {
+	padding: 2px 6px;
+	border: 0;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.042);
+	color: rgba(224, 232, 246, 0.54);
+	font-size: 8.5px;
+}
+
+.lg-island-cards {
+	gap: 8px;
+}
+
+.lg-island-metrics {
+	gap: 6px;
+}
+
+.lg-island-metric {
+	gap: 1px;
+	padding: 8px 8px 7px;
+	border: 0;
+	border-radius: 12px;
+	background: rgba(255, 255, 255, 0.032);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+.lg-island-metric span {
+	color: rgba(205, 216, 235, 0.4);
+	font-size: 7.5px;
+	letter-spacing: 0.1em;
+}
+
+.lg-island-metric strong {
+	color: rgba(248, 251, 255, 0.94);
+	font-size: 14px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.2;
+}
+
+.lg-island-metric small {
+	color: rgba(205, 216, 235, 0.36);
+	font-size: 7.5px;
+}
+
+.lg-island-context-text {
+	color: rgba(205, 216, 235, 0.36);
+	font-size: 8.5px;
+}
+
+.lg-island-btn {
+	min-height: 28px;
+	padding: 4px 11px;
+	border: 0.5px solid rgba(255, 255, 255, 0.12);
+	background: rgba(255, 255, 255, 0.055);
+	font-size: 10.5px;
+	font-weight: 500;
+}
+
+.lg-island-btn[data-variant="primary"] {
+	border-color: rgba(255, 255, 255, 0.18);
+	background: linear-gradient(180deg, #9aafff, #627df5 56%, #5069e8);
+	box-shadow:
+		0 6px 18px rgba(77, 107, 254, 0.26),
+		inset 0 1px 0 rgba(255, 255, 255, 0.34);
+	font-weight: 600;
+}
+
+.lg-island-panel-foot {
+	padding-top: 10px;
+	border-top: 1px solid rgba(255, 255, 255, 0.06);
+	color: rgba(205, 216, 235, 0.3);
+	font-size: 8px;
+	line-height: 1.4;
+}
+
+.lg-island-empty {
+	padding: 4px 2px;
+	color: rgba(205, 216, 235, 0.36);
+	font-size: 9px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.lg-island-signal i {
+		animation: none !important;
+	}
+}
+
+@keyframes lg-island-breathe {
+	0%, 100% { transform: scaleY(0.9) translateY(0); opacity: 0.78; }
+	50% { transform: scaleY(1.08) translateY(-0.5px); opacity: 1; }
+}
+
+@keyframes lg-island-dot-pulse {
+	0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, #46c07a 14%, transparent); }
+	50% { box-shadow: 0 0 0 4px color-mix(in srgb, #46c07a 24%, transparent); }
+}
+
+@keyframes lg-island-panel-in {
+	from { opacity: 0; transform: translateY(-7px) scale(0.975); }
+	to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes lg-island-fade-in {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+
+
+/* ---------------------------------------------------------------------------
+   Dynamic Island — v4 adaptive frost
+   The island is no longer a dark notification plate. It borrows the same
+   glass tokens as the composer and the theme settings page: the plate is a
+   translucent slice of the active wallpaper, the ink follows the glass
+   polarity, and every hairline/card is derived from --dsw-alias-* so a light
+   wallpaper gives a warm white capsule while a dark one gives smoked glass.
+   Geometry and hierarchy from v3 stay untouched.
+--------------------------------------------------------------------------- */
+.lg-island-root {
+	--island-ink: var(--dsw-alias-label-primary, rgba(246, 248, 252, 0.96));
+	--island-ink-2: var(--dsw-alias-label-secondary, rgba(246, 248, 252, 0.7));
+	--island-ink-3: var(--dsw-alias-label-tertiary, rgba(246, 248, 252, 0.54));
+	--island-accent: var(--dsw-alias-brand-primary, #4d6bfe);
+	--island-hair: var(--dsw-alias-border-l2, rgba(255, 255, 255, 0.16));
+	--island-hair-soft: color-mix(in srgb, var(--island-hair) 62%, transparent);
+	/* Same frost layer as the composer and the edited-files card: bg-overlay,
+	   not the near-opaque bg-layer-3 plate. */
+	--island-glass: color-mix(in srgb, var(--dsw-alias-bg-overlay, rgba(255, 255, 255, 0.5)) 64%, transparent);
+	--island-glass-strong: color-mix(in srgb, var(--dsw-alias-bg-overlay, rgba(255, 255, 255, 0.5)) 76%, transparent);
+	--island-card: color-mix(in srgb, var(--dsw-alias-card-fill, rgba(255, 255, 255, 0.62)) 78%, transparent);
+	--island-card-strong: color-mix(in srgb, var(--dsw-alias-card-fill, rgba(255, 255, 255, 0.62)) 92%, transparent);
+	--island-sheen: rgba(255, 255, 255, 0.16);
+	--island-inner-hi: rgba(255, 255, 255, 0.34);
+	--island-shadow-color: rgba(0, 0, 0, 0.3);
+	--island-status-thinking: var(--dsw-alias-brand-primary, #4d6bfe);
+	--island-status-tool: var(--dsw-alias-state-success-primary, #2b9b74);
+	--island-status-wait: var(--dsw-alias-state-warn-primary, #b7791f);
+	--island-status-fail: var(--dsw-alias-state-error-primary, #d1435b);
+	--island-status-done: var(--dsw-alias-state-success-primary, #2b9b74);
+}
+
+/* Dark ink on a light wallpaper: deeper accents, soft grey shadow, a bright
+   top highlight. This is the pair the theme settings page uses. */
+html[data-lg-ink="dark"] .lg-island-root {
+	--island-accent: #3f5fe0;
+	--island-sheen: rgba(255, 255, 255, 0.28);
+	--island-inner-hi: rgba(255, 255, 255, 0.44);
+	--island-shadow-color: rgba(24, 27, 34, 0.17);
+	--island-status-thinking: #3d5bd9;
+	--island-status-tool: #13795b;
+	--island-status-wait: #a4650c;
+	--island-status-fail: #c23a50;
+	--island-status-done: #1f7a55;
+}
+
+/* Light ink on a dark wallpaper: the same glass, lit from inside. */
+html[data-lg-ink="light"] .lg-island-root {
+	--island-accent: #93a7ff;
+	--island-sheen: rgba(255, 255, 255, 0.08);
+	--island-inner-hi: rgba(255, 255, 255, 0.12);
+	--island-shadow-color: rgba(0, 0, 0, 0.5);
+	--island-status-thinking: #8fb7ff;
+	--island-status-tool: #6ee7b7;
+	--island-status-wait: #ffc46b;
+	--island-status-fail: #ff8f9e;
+	--island-status-done: #8fe7b8;
+}
+
+.lg-island-pill {
+	background: var(--island-glass);
+	box-shadow:
+		0 14px 36px color-mix(in srgb, var(--island-shadow-color) 72%, transparent),
+		0 2px 8px color-mix(in srgb, var(--island-shadow-color) 48%, transparent),
+		inset 0 1px 0 var(--island-inner-hi),
+		inset 0 0 0 0.5px color-mix(in srgb, var(--island-hair) 82%, transparent);
+	/* No live backdrop sampling on the always-visible pill. A 30px blur
+	   recomposited on every width/spring frame was the island's largest
+	   continuous GPU cost; the flat frost mix above keeps the same glass
+	   vocabulary without forcing a full-surface backdrop pass. */
+}
+
+.lg-island-pill::before {
+	background: linear-gradient(180deg, var(--island-sheen), transparent 34%);
+	opacity: 0.42;
+}
+
+.lg-island-pill::after {
+	opacity: 0.32;
+}
+
+.lg-island-pill:hover {
+	box-shadow:
+		0 22px 54px var(--island-shadow-color),
+		0 5px 16px color-mix(in srgb, var(--island-shadow-color) 70%, transparent),
+		inset 0 1px 0 var(--island-inner-hi),
+		inset 0 0 0 0.5px var(--island-hair);
+}
+
+.lg-island-pill[data-status="thinking"] { --island-accent: var(--island-status-thinking); }
+.lg-island-pill[data-status="tool_running"] { --island-accent: var(--island-status-tool); }
+.lg-island-pill[data-status="awaiting_approval"],
+.lg-island-pill[data-status="awaiting_input"] { --island-accent: var(--island-status-wait); }
+.lg-island-pill[data-status="failed"] { --island-accent: var(--island-status-fail); }
+.lg-island-pill[data-status="completed"] { --island-accent: var(--island-status-done); }
+.lg-island-pill[data-status="idle"] { --island-accent: var(--island-ink-3); }
+
+.lg-island-live {
+	background:
+		radial-gradient(circle at 33% 23%, var(--island-inner-hi), transparent 56%),
+		color-mix(in srgb, var(--island-accent) 12%, var(--island-card-strong));
+	box-shadow:
+		inset 0 0 0 0.5px var(--island-hair),
+		0 0 14px color-mix(in srgb, var(--island-accent) 16%, transparent);
+	color: color-mix(in srgb, var(--island-accent) 66%, var(--island-ink));
+}
+
+.lg-island-live[data-state="offline"] {
+	background:
+		radial-gradient(circle at 33% 23%, var(--island-inner-hi), transparent 58%),
+		color-mix(in srgb, var(--island-status-wait) 14%, var(--island-glass-strong));
+	box-shadow:
+		inset 0 0 0 0.5px var(--island-hair),
+		0 0 12px color-mix(in srgb, var(--island-status-wait) 16%, transparent);
+}
+
+.lg-island-signal {
+	filter: drop-shadow(0 0 4px color-mix(in srgb, var(--island-accent) 28%, transparent));
+}
+
+.lg-island-eyebrow {
+	color: var(--island-ink-3);
+}
+
+.lg-island-title {
+	color: var(--island-ink);
+}
+
+.lg-island-badge {
+	border: 0;
+	background: var(--island-card-strong);
+	box-shadow: inset 0 0 0 0.5px var(--island-hair-soft);
+	color: var(--island-ink-2);
+}
+
+.lg-island-chevron {
+	color: var(--island-ink-3);
+	opacity: 0.7;
+}
+
+.lg-island-panel {
+	background: var(--island-glass-strong);
+	box-shadow:
+		0 24px 60px color-mix(in srgb, var(--island-shadow-color) 78%, transparent),
+		0 6px 18px color-mix(in srgb, var(--island-shadow-color) 52%, transparent),
+		inset 0 1px 0 var(--island-inner-hi),
+		inset 0 0 0 0.5px color-mix(in srgb, var(--island-hair) 82%, transparent);
+	backdrop-filter: blur(18px) saturate(1.2);
+	-webkit-backdrop-filter: blur(18px) saturate(1.2);
+	color: var(--island-ink);
+	scrollbar-color: color-mix(in srgb, var(--island-ink-3) 55%, transparent) transparent;
+}
+
+.lg-island-panel::before {
+	background: linear-gradient(180deg, var(--island-sheen), transparent 18%);
+	opacity: 0.3;
+}
+
+.lg-island-panel-head {
+	border-bottom: 1px solid var(--island-hair-soft);
+	background: linear-gradient(
+		180deg,
+		var(--island-glass-strong) 0%,
+		color-mix(in srgb, var(--island-glass-strong) 82%, transparent) 66%,
+		transparent 100%
+	);
+}
+
+.lg-island-brand strong {
+	color: var(--island-ink);
+}
+
+.lg-island-brand-sub {
+	color: var(--island-ink-3);
+}
+
+.lg-island-mark {
+	background: var(--island-accent);
+	box-shadow:
+		0 0 0 3px color-mix(in srgb, var(--island-accent) 14%, transparent),
+		0 0 10px color-mix(in srgb, var(--island-accent) 46%, transparent);
+}
+
+.lg-island-brand[data-live="false"] .lg-island-mark {
+	background: var(--island-status-wait);
+	box-shadow:
+		0 0 0 3px color-mix(in srgb, var(--island-status-wait) 12%, transparent),
+		0 0 10px color-mix(in srgb, var(--island-status-wait) 42%, transparent);
+}
+
+.lg-island-chip,
+.lg-island-chip[data-tone="active"],
+.lg-island-chip[data-tone="warning"],
+.lg-island-chip[data-tone="muted"] {
+	color: var(--island-ink-3);
+}
+
+.lg-island-chip[data-tone="active"] { color: var(--island-status-tool); }
+.lg-island-chip[data-tone="warning"] { color: var(--island-status-wait); }
+.lg-island-chip[data-tone="muted"] { color: var(--island-ink-3); }
+
+.lg-island-link[data-role="collapse"] {
+	border: 0.5px solid var(--island-hair);
+	background: var(--island-card);
+	box-shadow: inset 0 1px 0 var(--island-inner-hi);
+	color: var(--island-ink-2);
+}
+
+.lg-island-link[data-role="collapse"]:hover {
+	border-color: var(--island-hair);
+	background: var(--island-card-strong);
+	color: var(--island-ink);
+}
+
+.lg-island-section-label {
+	color: var(--island-ink-3);
+}
+
+.lg-island-section-label::after {
+	background: linear-gradient(90deg, var(--island-hair-soft), transparent);
+}
+
+.lg-island-section-count {
+	color: var(--island-ink-3);
+	opacity: 0.82;
+}
+
+.lg-island-card {
+	border: 0.5px solid var(--island-hair-soft);
+	background: linear-gradient(180deg, var(--island-card-strong), var(--island-card));
+	box-shadow:
+		inset 0 1px 0 var(--island-inner-hi),
+		0 8px 20px color-mix(in srgb, var(--island-shadow-color) 38%, transparent);
+}
+
+.lg-island-card-head strong {
+	color: var(--island-ink);
+}
+
+.lg-island-card.lg-island-focus {
+	background:
+		radial-gradient(120% 150% at 8% -18%, color-mix(in srgb, var(--island-accent) 9%, transparent), transparent 55%),
+		linear-gradient(180deg, var(--island-card-strong), var(--island-card));
+}
+
+.lg-island-ring {
+	background: conic-gradient(
+		from -90deg,
+		var(--island-ring, var(--island-status-done)) var(--island-progress, 0%),
+		color-mix(in srgb, var(--island-hair) 68%, transparent) var(--island-progress, 0%)
+	);
+	box-shadow: 0 0 18px color-mix(in srgb, var(--island-ring, var(--island-status-done)) 14%, transparent);
+}
+
+.lg-island-ring[data-health="yellow"] { --island-ring: var(--island-status-wait); }
+.lg-island-ring[data-health="red"] { --island-ring: var(--island-status-fail); }
+
+.lg-island-ring::before {
+	background: var(--island-glass-strong);
+	box-shadow: inset 0 1px 0 var(--island-inner-hi);
+}
+
+.lg-island-ring > span {
+	color: var(--island-ink);
+}
+
+.lg-island-ring small {
+	color: var(--island-ink-3);
+}
+
+.lg-island-kicker {
+	color: var(--island-ink-3);
+}
+
+.lg-island-focus-time {
+	color: var(--island-ink);
+}
+
+.lg-island-focus-time small {
+	color: var(--island-ink-3);
+}
+
+.lg-island-focus-sub {
+	color: var(--island-ink-3);
+}
+
+.lg-island-focus-foot {
+	border-top: 1px solid var(--island-hair-soft);
+	color: var(--island-ink-3);
+}
+
+.lg-island-focus-tag {
+	background: color-mix(in srgb, var(--island-status-wait) 12%, transparent);
+	color: var(--island-status-wait);
+}
+
+.lg-island-focus-foot .lg-island-link {
+	color: var(--island-ink-2);
+}
+
+.lg-island-focus-foot .lg-island-link:hover {
+	color: var(--island-ink);
+}
+
+.lg-island-session {
+	border: 0.5px solid var(--island-hair-soft);
+	background: var(--island-card);
+	box-shadow: inset 0 1px 0 var(--island-inner-hi);
+}
+
+.lg-island-session::before {
+	background: var(--row-accent, var(--island-hair));
+}
+
+.lg-island-session[data-status="thinking"] { --row-accent: var(--island-status-thinking); }
+.lg-island-session[data-status="tool_running"] { --row-accent: var(--island-status-tool); }
+.lg-island-session[data-status="awaiting_approval"],
+.lg-island-session[data-status="awaiting_input"] { --row-accent: var(--island-status-wait); }
+.lg-island-session[data-status="failed"] { --row-accent: var(--island-status-fail); }
+.lg-island-session[data-status="completed"] { --row-accent: var(--island-status-done); }
+
+.lg-island-session:hover {
+	border-color: var(--island-hair);
+	background: var(--island-card-strong);
+}
+
+.lg-island-session[data-current="true"] {
+	border-color: color-mix(in srgb, var(--island-accent) 28%, var(--island-hair));
+	background:
+		linear-gradient(90deg, color-mix(in srgb, var(--island-accent) 9%, transparent), var(--island-card) 58%);
+}
+
+.lg-island-session-title {
+	color: var(--island-ink);
+}
+
+.lg-island-session-status {
+	color: var(--island-ink-3);
+}
+
+.lg-island-session[data-status="failed"] .lg-island-session-status {
+	color: var(--island-status-fail);
+}
+
+.lg-island-session[data-status="awaiting_approval"] .lg-island-session-status,
+.lg-island-session[data-status="awaiting_input"] .lg-island-session-status {
+	color: var(--island-status-wait);
+}
+
+.lg-island-session[data-status="completed"] .lg-island-session-status {
+	color: var(--island-status-done);
+}
+
+.lg-island-session .lg-island-mini {
+	color: color-mix(in srgb, var(--island-accent) 68%, var(--island-ink-2));
+}
+
+.lg-island-session-meta {
+	color: var(--island-ink-3);
+}
+
+.lg-island-tool {
+	background: var(--island-card-strong);
+	color: var(--island-ink-2);
+}
+
+.lg-island-bar {
+	background: color-mix(in srgb, var(--island-hair) 60%, transparent);
+}
+
+.lg-island-bar > span {
+	background: linear-gradient(90deg, color-mix(in srgb, var(--island-status-done) 70%, transparent), var(--island-status-done));
+}
+
+.lg-island-bar[data-health="yellow"] > span {
+	background: linear-gradient(90deg, color-mix(in srgb, var(--island-status-wait) 70%, transparent), var(--island-status-wait));
+}
+
+.lg-island-bar[data-health="red"] > span {
+	background: linear-gradient(90deg, color-mix(in srgb, var(--island-status-fail) 70%, transparent), var(--island-status-fail));
+}
+
+.lg-island-session .lg-island-context-text {
+	color: var(--island-ink-3);
+}
+
+.lg-island-subagent {
+	background: var(--island-card-strong);
+	color: var(--island-ink-2);
+}
+
+.lg-island-metric {
+	background: var(--island-card);
+	box-shadow: inset 0 1px 0 var(--island-inner-hi);
+}
+
+.lg-island-metric span {
+	color: var(--island-ink-3);
+}
+
+.lg-island-metric strong {
+	color: var(--island-ink);
+}
+
+.lg-island-metric small {
+	color: var(--island-ink-3);
+}
+
+.lg-island-context-text {
+	color: var(--island-ink-3);
+}
+
+.lg-island-btn {
+	border: 0.5px solid var(--island-hair);
+	background: var(--island-card);
+	color: var(--island-ink);
+}
+
+.lg-island-btn:hover {
+	border-color: var(--island-hair);
+	background: var(--island-card-strong);
+}
+
+.lg-island-btn[data-variant="primary"] {
+	border-color: color-mix(in srgb, var(--island-accent) 42%, var(--island-hair));
+	background: color-mix(in srgb, var(--island-accent) 22%, var(--island-card-strong));
+	box-shadow:
+		inset 0 1px 0 var(--island-inner-hi),
+		0 4px 12px color-mix(in srgb, var(--island-accent) 12%, transparent);
+	color: var(--island-ink);
+	font-weight: 600;
+}
+
+.lg-island-btn[data-variant="danger"] {
+	border-color: color-mix(in srgb, var(--island-status-fail) 42%, var(--island-hair));
+	background: color-mix(in srgb, var(--island-status-fail) 14%, var(--island-card));
+	color: var(--island-status-fail);
+}
+
+.lg-island-panel-foot {
+	border-top: 1px solid var(--island-hair-soft);
+	color: var(--island-ink-3);
+}
+
+.lg-island-empty {
+	color: var(--island-ink-3);
+}
+
+/* ---------------------------------------------------------------------------
+   Dynamic Island — liquid-glass v5 / Apple capsule behavior
+   The pill no longer disappears when the island opens: it stays as the top bar
+   of one continuous capsule and the panel unfolds beneath it. Pointer intent
+   timers and the delayed drawer unmount live in client/src/16-island.js; this
+   layer owns geometry, spring motion and idle breathing.
+--------------------------------------------------------------------------- */
+.lg-island-root {
+	--island-spring: cubic-bezier(0.18, 1.28, 0.32, 1);
+	pointer-events: auto;
+	top: 12px;
+	gap: 0;
+	width: var(--island-w, 344px);
+	max-width: calc(100vw - 20px);
+	border-radius: 28px;
+	-webkit-app-region: no-drag;
+	transition: width 0.46s var(--island-spring);
+}
+
+/* The island scales with the viewport instead of being a fixed 216/344/396
+   capsule. The whole root is already pointer-events:auto above, so widening it
+   also widens the hover/click target — no separate fixed hit rectangle. */
+.lg-island-root[data-form="dormant"] { --island-w: clamp(260px, 18vw, 400px); }
+.lg-island-root[data-form="compact"] { --island-w: clamp(340px, 24vw, 520px); }
+.lg-island-root[data-form="alert"] { --island-w: clamp(360px, 26vw, 560px); }
+.lg-island-root[data-offline="true"] { --island-w: clamp(260px, 18vw, 400px); }
+.lg-island-root[data-form="expanded"] {
+	--island-w: clamp(400px, 30vw, 640px);
+	box-shadow:
+		0 24px 60px color-mix(in srgb, var(--island-shadow-color) 78%, transparent),
+		0 6px 18px color-mix(in srgb, var(--island-shadow-color) 52%, transparent);
+}
+
+.lg-island-root .lg-island-pill {
+	width: 100%;
+	-webkit-app-region: no-drag;
+	min-width: 0;
+	max-width: none;
+	min-height: 38px;
+	transition:
+		min-height 0.46s var(--island-spring),
+		padding 0.46s var(--island-spring),
+		border-radius 0.46s var(--island-spring),
+		transform 0.22s ease;
+}
+
+.lg-island-root[data-expanded="true"] .lg-island-pill {
+	display: flex;
+	min-height: 46px;
+	padding: 7px 15px 7px 7px;
+	border-radius: 28px 28px 16px 16px;
+	background: var(--island-glass-strong);
+	box-shadow:
+		inset 0 1px 0 var(--island-inner-hi),
+		inset 0 0 0 0.5px color-mix(in srgb, var(--island-hair) 82%, transparent);
+}
+
+.lg-island-root[data-expanded="true"] .lg-island-pill:hover,
+.lg-island-root[data-expanded="true"] .lg-island-pill:active {
+	transform: none;
+}
+
+.lg-island-root[data-expanded="true"] .lg-island-pill::after {
+	opacity: 0;
+}
+
+.lg-island-root[data-expanded="false"] .lg-island-pill::before {
+	/* Static sheen: breathing a full-pill overlay repaints the capsule every
+	   animation frame even when nothing else moves. The orb carries the life. */
+	opacity: 0.46;
+}
+
+.lg-island-drawer {
+	display: grid;
+	grid-template-rows: 0fr;
+	width: 100%;
+	min-width: 0;
+	opacity: 0;
+	visibility: hidden;
+	transform: translateY(-7px) scale(0.985);
+	transform-origin: top center;
+	pointer-events: none;
+	transition:
+		grid-template-rows 0.46s var(--island-spring),
+		opacity 0.24s ease,
+		transform 0.46s var(--island-spring),
+		visibility 0s linear 0.46s;
+}
+
+.lg-island-drawer[data-open="true"] {
+	grid-template-rows: 1fr;
+	opacity: 1;
+	visibility: visible;
+	transform: none;
+	pointer-events: auto;
+	transition-delay: 0s;
+}
+
+.lg-island-drawer-inner {
+	min-height: 0;
+	overflow: hidden;
+}
+
+.lg-island-root .lg-island-panel {
+	width: 100%;
+	-webkit-app-region: no-drag;
+	min-width: 0;
+	max-width: none;
+	margin-top: -1px;
+	padding: 12px 13px 13px;
+	border: 0.5px solid color-mix(in srgb, var(--island-hair) 82%, transparent);
+	border-top: 0;
+	border-radius: 16px 16px 28px 28px;
+	background: var(--island-glass-strong);
+	box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--island-inner-hi) 32%, transparent);
+	backdrop-filter: blur(18px) saturate(1.2);
+	-webkit-backdrop-filter: blur(18px) saturate(1.2);
+	animation: none;
+}
+
+.lg-island-root .lg-island-panel-head {
+	display: none;
+}
+
+.lg-island-live[data-state="on"] {
+	animation: lg-island-orb-breathe 4.2s ease-in-out infinite;
+}
+
+/* Low-frame-budget fallback: drop only the expensive live backdrop pass.
+   Motion stays on purpose. Disabling the spring made the island snap open,
+   which reads as broken rather than fast; the capsule is already blur-free,
+   so the glass cost left here is the panel's backdrop sampling. */
+.lg-island-root[data-lowfx="true"] .lg-island-pill,
+.lg-island-root[data-lowfx="true"] .lg-island-panel {
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Dynamic Island v6 — compositor-first geometry
+   Width and grid-row animation relaid out the capsule and panel every frame,
+   which is what turned the spring into a slideshow on a wallpaper-heavy page.
+   The root keeps its expanded width; the visible capsule grows with a
+   transform and the panel is revealed with clip-path. Expanding changes no
+   layout. The panel stays mounted, so moving the pointer down from the bar
+   into it is still inside the same hover root and cannot collapse it.
+--------------------------------------------------------------------------- */
+.lg-island-root:not([data-offline="true"]) {
+	--island-expanded-w: min(640px, calc(100vw - 20px));
+	--island-compact-w: min(344px, calc(100vw - 20px));
+	width: var(--island-expanded-w);
+	height: 46px;
+	gap: 0;
+	transition: none;
+	pointer-events: none;
+	overflow: visible;
+}
+
+.lg-island-root:not([data-offline="true"])[data-form="expanded"] {
+	box-shadow: none;
+}
+
+/* Collapsed: the compact capsule is its own layer and fades while the wide
+   skin grows underneath it. Its box never changes size. */
+.lg-island-root:not([data-offline="true"]) > .lg-island-pill.lg-island-compact {
+	position: relative;
+	z-index: 3;
+	width: var(--island-compact-w);
+	max-width: 100%;
+	height: 38px;
+	min-height: 38px;
+	margin: 4px auto 0;
+	padding: 6px 15px 6px 6px;
+	border-radius: 999px;
+	background: var(--island-glass);
+	-webkit-backdrop-filter: blur(30px) saturate(1.34);
+	backdrop-filter: blur(30px) saturate(1.34);
+	box-shadow:
+		0 14px 36px color-mix(in srgb, var(--island-shadow-color) 72%, transparent),
+		0 2px 8px color-mix(in srgb, var(--island-shadow-color) 48%, transparent),
+		inset 0 1px 0 var(--island-inner-hi),
+		inset 0 0 0 0.5px color-mix(in srgb, var(--island-hair) 82%, transparent);
+	transition:
+		opacity 0.18s ease,
+		transform 0.42s var(--island-spring);
+	opacity: 1;
+	transform: none;
+}
+
+.lg-island-root:not([data-offline="true"])[data-expanded="true"] > .lg-island-pill.lg-island-compact {
+	display: flex;
+	height: 38px;
+	min-height: 38px;
+	padding: 6px 15px 6px 6px;
+	border-radius: 999px;
+	background: transparent;
+	box-shadow: none;
+	opacity: 0;
+	transform: translateY(-2px) scale(0.985);
+	pointer-events: none;
+	transition:
+		opacity 0.16s ease 0.12s,
+		transform 0.42s var(--island-spring);
+}
+
+/* While the wide skin grows, the compact title remains centred on top of it
+   and cross-fades into the left-aligned expanded title. Without this the
+   capsule is briefly a blank white bar between the two title layers. */
+.lg-island-root:not([data-offline="true"])[data-expanded="true"] > .lg-island-pill.lg-island-compact::before {
+	opacity: 0;
+}
+
+/* Expanded top bar: transparent button over a skin that is always laid out at
+   full width. Only transform changes, so no text reflows during the spring. */
+.lg-island-root:not([data-offline="true"]) > .lg-island-expanded {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	width: 100%;
+	height: 46px;
+	min-height: 46px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 28px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	user-select: none;
+	-webkit-app-region: no-drag;
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+	transition: opacity 0.18s ease;
+}
+
+.lg-island-root:not([data-offline="true"])[data-expanded="false"] > .lg-island-expanded {
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	transition:
+		opacity 0.18s ease,
+		visibility 0s linear 0.46s;
+}
+
+.lg-island-root:not([data-offline="true"]) .lg-island-expanded-skin {
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	display: block;
+	width: 100%;
+	height: 100%;
+	min-height: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 28px 28px 16px 16px;
+	background: var(--island-glass-strong);
+	-webkit-backdrop-filter: blur(30px) saturate(1.34);
+	backdrop-filter: blur(30px) saturate(1.34);
+	box-shadow:
+		0 14px 36px color-mix(in srgb, var(--island-shadow-color) 72%, transparent),
+		0 2px 8px color-mix(in srgb, var(--island-shadow-color) 48%, transparent),
+		inset 0 1px 0 var(--island-inner-hi),
+		inset 0 0 0 0.5px color-mix(in srgb, var(--island-hair) 82%, transparent);
+	pointer-events: none;
+	transform-origin: center;
+	transform: scaleX(0.5375) scaleY(0.8261);
+	transition: transform 0.46s var(--island-spring);
+}
+
+.lg-island-root:not([data-offline="true"])[data-expanded="true"] .lg-island-expanded-skin {
+	transform: none;
+}
+
+.lg-island-root:not([data-offline="true"]) .lg-island-expanded-content {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	height: 46px;
+	padding: 7px 15px 7px 7px;
+	box-sizing: border-box;
+	opacity: 0;
+	transform: translateY(2px);
+	pointer-events: none;
+	transition:
+		opacity 0.18s ease 0.16s,
+		transform 0.34s var(--island-spring) 0.16s;
+}
+
+.lg-island-root:not([data-offline="true"])[data-expanded="true"] .lg-island-expanded-content {
+	opacity: 1;
+	transform: none;
+}
+
+.lg-island-root:not([data-offline="true"])[data-expanded="false"] .lg-island-expanded-content {
+	transition:
+		opacity 0.1s ease,
+		transform 0.18s ease;
+}
+
+.lg-island-root:not([data-offline="true"]) .lg-island-expanded-content .lg-island-chevron {
+	transform: rotate(180deg);
+}
+
+/* The panel is absolutely positioned under the bar. No grid-row animation:
+   clip-path reveals it and it keeps a fixed, scrollable height. */
+.lg-island-root:not([data-offline="true"]) > .lg-island-drawer {
+	position: absolute;
+	top: 46px;
+	left: 0;
+	z-index: 0;
+	display: block;
+	width: 100%;
+	min-width: 0;
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	transform: translateY(-10px) scale(0.988);
+	transform-origin: top center;
+	clip-path: inset(0 0 100% 0);
+	transition:
+		opacity 0.2s ease,
+		transform 0.46s var(--island-spring),
+		clip-path 0.46s var(--island-spring),
+		visibility 0s linear 0.46s;
+}
+
+.lg-island-root:not([data-offline="true"]) > .lg-island-drawer[data-open="true"] {
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+	transform: none;
+	clip-path: inset(0 0 0 0);
+	transition-delay: 0s;
+}
+
+.lg-island-root:not([data-offline="true"]) > .lg-island-drawer .lg-island-drawer-inner {
+	min-height: 0;
+	overflow: visible;
+	display: block;
+}
+
+.lg-island-root:not([data-offline="true"]) .lg-island-panel {
+	width: 100%;
+	max-height: min(68vh, 620px);
+	overflow-y: auto;
+	overflow-x: hidden;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	-webkit-backdrop-filter: blur(30px) saturate(1.34);
+	backdrop-filter: blur(30px) saturate(1.34);
+}
+
+@keyframes lg-island-sheen-breathe {
+	0%, 100% { opacity: 0.34; }
+	50% { opacity: 0.54; }
+}
+
+@keyframes lg-island-orb-breathe {
+	0%, 100% {
+		transform: scale(1);
+		box-shadow:
+			inset 0 0 0 0.5px var(--island-hair),
+			0 0 14px color-mix(in srgb, var(--island-accent) 16%, transparent);
+	}
+	50% {
+		transform: scale(1.045);
+		box-shadow:
+			inset 0 0 0 0.5px var(--island-hair),
+			0 0 22px color-mix(in srgb, var(--island-accent) 28%, transparent);
+	}
+}
+
+.lg-island-root[data-offline="true"] .lg-island-pill {
+	background: color-mix(in srgb, var(--island-glass) 82%, rgba(255, 120, 120, 0.08));
+}
+
+.lg-island-action-time {
+	margin-left: 7px;
+	color: var(--island-ink-3);
+	font-variant-numeric: tabular-nums;
+}
+
+.lg-island-action-time[data-expired="true"] {
+	color: #ffc46b;
+}
+
+.lg-island-strict-pending {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	box-sizing: border-box;
+	width: 100%;
+	max-height: min(38vh, 420px);
+	padding: 2px;
+	overflow: auto;
+	text-align: left;
+}
+
+.lg-island-strict-pending .lg-island-action {
+	border-radius: 16px;
+	color: #f4f6fb;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.lg-island-root,
+	.lg-island-root .lg-island-pill,
+	.lg-island-drawer,
+	.lg-island-root .lg-island-panel {
+		transition: none;
+	}
+	.lg-island-root .lg-island-pill::before,
+	.lg-island-live[data-state="on"] {
+		animation: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.lg-island-pill,
+	.lg-island-whale,
+	.lg-island-chevron,
+	.lg-island-dot,
+	.lg-island-panel,
+	.lg-island-strict {
+		animation: none;
+		transition: none;
+	}
+}
+
+/* ---- dsh-context（上下文洞察）适配 ---- */
+/*
+ * dsh-context 用 body[data-ds-dark-theme] 是否存在决定自己的明暗分支。主题引擎
+ * 不写这个属性（只改写 --dsw-alias-* 令牌），插件于是永远走浅色分支，把
+ * .lc-ov-page 画成不透明浅灰 #f1f3f5；引擎的墨色（ink）却是白字——白字白底，
+ * 对比度只有 1.04。这里把插件自己消费的 --lc-* 变量钉在引擎的实时令牌上：
+ * 声明落在插件根节点自身，胜过从 body 继承来的浅色值，也不受两边样式表插入
+ * 顺序影响；ink 翻转时画布、轨道、细线一起跟着翻。
+ */
+.lc-ov-page,
+.lc-root {
+	--lc-canvas: var(--dsw-alias-bg-base);
+	--lc-control-track: var(--dsw-alias-bg-layer-2);
+	--lc-subpanel-bg: var(--dsw-alias-bg-layer-2);
+	--lc-list-stripe: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
+	--lc-line-fine: 0.5px solid color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent);
+	--lc-line-strong: 0.5px solid color-mix(in srgb, var(--dsw-alias-label-primary) 20%, transparent);
+	--lc-line-dashed: 0.5px dashed color-mix(in srgb, var(--dsw-alias-label-primary) 14%, transparent);
+}
+
+/* ---------------------------------------------------------------------------
+   Dynamic Island v7 — independent optical material
+   The island follows the theme engine's two backgrounds without borrowing its
+   glass budget: "liquid" samples the built-in liquid-glass wallpaper with a
+   refractive accent wash, "frost" is the island's own static frost for WE,
+   elysia and custom wallpapers. All values come from islandMaterial settings,
+   so changing the wallpaper module never silently repaints the capsule.
+--------------------------------------------------------------------------- */
+.lg-island-root[data-material] {
+	/* The pane is the island's own material: a fixed deep tint, not the page's
+	   overlay token. The theme engine's overlay is translucent and can be light
+	   (the actual WE wallpaper session made it cream), which turned the capsule
+	   into a light pane with white labels. A fixed tint keeps the material
+	   independent of the page and the labels readable. The configured alpha is
+	   the final pane alpha; the backdrop blur does the glass work. */
+	--island-glass: rgb(18 22 31 / var(--island-glass-pct, 66%));
+	--island-glass-strong: rgb(18 22 31 / var(--island-glass-strong-pct, 76%));
+	/* The theme's label token follows the page; the island's ink must follow
+	   the island's dark material instead. */
+	--island-ink: rgba(246, 248, 252, 0.96);
+	--island-ink-2: rgba(246, 248, 252, 0.7);
+	--island-ink-3: rgba(246, 248, 252, 0.54);
+	/* One filter definition keeps capsule, skin and panel optically identical.
+	   The variables are emitted by islandMaterialConfig in 16-island.js. */
+	--island-material-filter: blur(var(--island-material-blur, 30px))
+		saturate(var(--island-material-saturation, 1.34))
+		brightness(var(--island-material-brightness, 1.02));
+}
+
+/* Fill and backdrop pass: compact capsule stays at the user's opacity, the
+   expanded skin and panel get a slightly denser version so text keeps its
+   contrast over a bright wallpaper. */
+.lg-island-root[data-material]:not([data-offline="true"]) > .lg-island-pill.lg-island-compact {
+	background-color: var(--island-glass);
+}
+
+.lg-island-root[data-material]:not([data-offline="true"]) .lg-island-expanded-skin,
+.lg-island-root[data-material]:not([data-offline="true"]) .lg-island-panel {
+	background-color: var(--island-glass-strong);
+}
+
+.lg-island-root[data-material]:not([data-offline="true"])[data-expanded="true"] > .lg-island-pill.lg-island-compact {
+	background-color: transparent;
+	background-image: none;
+}
+
+.lg-island-root[data-material]:not([data-offline="true"]) > .lg-island-pill.lg-island-compact,
+.lg-island-root[data-material]:not([data-offline="true"]) .lg-island-expanded-skin,
+.lg-island-root[data-material]:not([data-offline="true"]) .lg-island-panel {
+	-webkit-backdrop-filter: var(--island-material-filter);
+	backdrop-filter: var(--island-material-filter);
+}
+
+/* Liquid: a cool accent wash on the left, a faint counter-light on the right,
+   and one diagonal specular. It reads as a thick refractive slab without
+   adding a second backdrop pass or a moving shader behind the text. */
+.lg-island-root[data-material="liquid"]:not([data-offline="true"]) > .lg-island-pill.lg-island-compact,
+.lg-island-root[data-material="liquid"]:not([data-offline="true"]) .lg-island-expanded-skin,
+.lg-island-root[data-material="liquid"]:not([data-offline="true"]) .lg-island-panel {
+	background-image:
+		radial-gradient(130% 180% at 6% -60%, color-mix(in srgb, var(--island-accent) 20%, transparent), transparent 52%),
+		radial-gradient(110% 160% at 92% 140%, color-mix(in srgb, var(--island-accent) 9%, transparent), transparent 62%),
+		linear-gradient(118deg, transparent 20%, var(--island-hi-soft) 48%, transparent 74%);
+	background-repeat: no-repeat;
+}
+
+/* Frost: the island's own built-in frosted pane. The grain is baked into an
+   inline SVG with the user's alpha, so grain=0 is a clean glass and grain=.6
+   is a visible paper-like frost. No external texture or runtime canvas. */
+.lg-island-root[data-material="frost"]:not([data-offline="true"]) > .lg-island-pill.lg-island-compact,
+.lg-island-root[data-material="frost"]:not([data-offline="true"]) .lg-island-expanded-skin,
+.lg-island-root[data-material="frost"]:not([data-offline="true"]) .lg-island-panel {
+	background-image:
+		var(--island-noise),
+		radial-gradient(120% 100% at 50% -40%, var(--island-hi-soft), transparent 64%);
+	background-size: 180px 180px, auto;
+	background-repeat: repeat, no-repeat;
+	background-blend-mode: soft-light, normal;
+}
+
+/* Specular layer. Liquid gets the long diagonal streak and a strong top-left
+   bloom; frost gets a quieter, wider bloom so the grain stays the texture. */
+.lg-island-root[data-material="liquid"] .lg-island-pill::before,
+.lg-island-root[data-material="liquid"] .lg-island-panel::before {
+	background:
+		linear-gradient(112deg, transparent 8%, var(--island-hi) 30%, transparent 48%),
+		radial-gradient(100% 90% at 50% -45%, var(--island-hi-soft), transparent 66%);
+	opacity: 0.9;
+}
+
+.lg-island-root[data-material="frost"] .lg-island-pill::before,
+.lg-island-root[data-material="frost"] .lg-island-panel::before {
+	background:
+		radial-gradient(110% 100% at 50% -42%, var(--island-hi-soft), transparent 70%),
+		linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 36%);
+	opacity: 0.62;
+}
+
+/* Liquid edge: a cool hairline instead of the neutral border. Frost edge:
+   a slightly brighter white rim, like a real frosted pane catching light. */
+.lg-island-root[data-material="liquid"]:not([data-offline="true"]) > .lg-island-pill.lg-island-compact,
+.lg-island-root[data-material="liquid"]:not([data-offline="true"]) .lg-island-expanded-skin,
+.lg-island-root[data-material="liquid"]:not([data-offline="true"]) .lg-island-panel {
+	box-shadow:
+		0 16px 42px color-mix(in srgb, var(--island-shadow-color) 70%, transparent),
+		0 3px 12px color-mix(in srgb, var(--island-shadow-color) 44%, transparent),
+		inset 0 1px 0 var(--island-inner-hi),
+		inset 0 0 0 0.5px color-mix(in srgb, var(--island-accent) 22%, var(--island-hair));
+}
+
+.lg-island-root[data-material="frost"]:not([data-offline="true"]) > .lg-island-pill.lg-island-compact,
+.lg-island-root[data-material="frost"]:not([data-offline="true"]) .lg-island-expanded-skin,
+.lg-island-root[data-material="frost"]:not([data-offline="true"]) .lg-island-panel {
+	box-shadow:
+		0 18px 44px color-mix(in srgb, var(--island-shadow-color) 66%, transparent),
+		0 3px 10px color-mix(in srgb, var(--island-shadow-color) 42%, transparent),
+		inset 0 1px 0 color-mix(in srgb, var(--island-inner-hi) 82%, transparent),
+		inset 0 0 0 0.5px color-mix(in srgb, #fff 24%, var(--island-hair));
+}
+
+/* The offline capsule has no .lg-island-compact wrapper but still belongs to
+   the same material family. */
+.lg-island-root[data-material][data-offline="true"] > .lg-island-pill {
+	background-color: var(--island-glass);
+	-webkit-backdrop-filter: var(--island-material-filter);
+	backdrop-filter: var(--island-material-filter);
+}
+
+/* Low-frame fallback wins over the material block: the style stays, the live
+   backdrop pass goes. */
+.lg-island-root[data-material][data-lowfx="true"] > .lg-island-pill,
+.lg-island-root[data-material][data-lowfx="true"] .lg-island-expanded-skin,
+.lg-island-root[data-material][data-lowfx="true"] .lg-island-panel {
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Dynamic Island v2 — interior console
+   The v6 shell owns the capsule and drawer geometry; this block only restyles
+   the panel interior. A large inset scrim raises local contrast without
+   replacing the v7 material layer, so the material still shows through at the
+   edges while card text no longer reads the page underneath. All cards and
+   actions from the old panel are preserved; the new surface only groups them.
+--------------------------------------------------------------------------- */
+.lg-island-root[data-material]:not([data-offline="true"]) .lg-island-panel.lg-island-panel-v2 {
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+	box-sizing: border-box;
+	width: 100%;
+	max-height: min(70vh, 640px);
+	padding: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	border: 0.5px solid rgba(255, 255, 255, 0.12);
+	border-top: 0;
+	border-radius: 16px 16px 28px 28px;
+	background-color: var(--island-glass-strong);
+	/* Keep the v7 liquid/frost images underneath, but paint a deep local
+	   scrim above them. Inset shadows sit below the content, so labels stay
+	   crisp while the page behind the panel recedes. */
+	box-shadow:
+		inset 0 0 0 1000px rgba(5, 8, 13, 0.46),
+		0 30px 80px rgba(0, 0, 0, 0.52),
+		0 4px 18px rgba(0, 0, 0, 0.34),
+		inset 0 1px 0 rgba(255, 255, 255, 0.18);
+	color: var(--island-ink);
+	font-size: 12px;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+/* The fixed dark pane needs its own readable accents: the theme's status
+   tokens can follow a light wallpaper and turn dark inside the island. */
+/* No blur means no optical separation; raise the local scrim so low-FPS
+   sessions do not read the page through the console. */
+.lg-island-root[data-material][data-lowfx="true"] .lg-island-panel.lg-island-panel-v2 {
+	box-shadow:
+		inset 0 0 0 1000px rgba(5, 8, 13, 0.58),
+		0 30px 80px rgba(0, 0, 0, 0.52),
+		0 4px 18px rgba(0, 0, 0, 0.34),
+		inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.lg-island-token {
+	flex: 0 0 auto;
+	padding: 0 1px;
+	color: var(--island-ink-3, rgba(246, 248, 252, 0.54));
+	font-size: 10px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.01em;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 {
+	--island-accent: #9db7ff;
+	--island-status-thinking: #9db7ff;
+	--island-status-tool: #6ee7b7;
+	--island-status-wait: #ffc46b;
+	--island-status-fail: #ff8f9e;
+	--island-status-done: #8fe7b8;
+}
+
+.lg-island-panel-v2,
+.lg-island-panel-v2 * {
+	box-sizing: border-box;
+}
+
+.lg-island-panel-v2 button {
+	font-family: inherit;
+}
+
+.lg-island-panel-v2 .li2-head {
+	position: sticky;
+	top: 0;
+	z-index: 4;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex: 0 0 auto;
+	padding: 12px 16px 10px;
+	border-bottom: 0.5px solid rgba(255, 255, 255, 0.08);
+	border-radius: 16px 16px 0 0;
+	background: linear-gradient(180deg, rgba(8, 12, 18, 0.94), rgba(8, 12, 18, 0.82));
+}
+
+.lg-island-panel-v2 .li2-brand {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-brand-orb {
+	flex: 0 0 auto;
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+	background: var(--island-status-tool);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--island-status-tool) 16%, transparent);
+}
+
+.lg-island-panel-v2 .li2-brand[data-live="false"] .li2-brand-orb {
+	background: var(--island-status-wait);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--island-status-wait) 16%, transparent);
+}
+
+.lg-island-panel-v2 .li2-brand-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-brand-name {
+	color: var(--island-ink);
+	font-size: 13px;
+	font-weight: 700;
+	letter-spacing: 0.01em;
+	line-height: 1.15;
+}
+
+.lg-island-panel-v2 .li2-brand-sub {
+	overflow: hidden;
+	color: var(--island-ink-3);
+	font-size: 9.5px;
+	line-height: 1.2;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-head-stats {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 0 0 auto;
+}
+
+.lg-island-panel-v2 .li2-stat {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 4px;
+	padding: 3px 7px;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.06);
+	color: var(--island-ink-2);
+	font-size: 9px;
+	line-height: 1.35;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-stat b {
+	color: var(--island-ink);
+	font-size: 10.5px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+.lg-island-panel-v2 .li2-stat[data-tone="warn"] {
+	background: rgba(255, 196, 107, 0.12);
+	color: #ffd08c;
+}
+
+.lg-island-panel-v2 .li2-stat[data-tone="warn"] b {
+	color: #ffd08c;
+}
+
+.lg-island-panel-v2 .li2-close {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0.5px solid transparent;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--island-ink-3);
+	font-size: 16px;
+	line-height: 1;
+	cursor: pointer;
+	appearance: none;
+	transition: background 0.16s ease, color 0.16s ease;
+}
+
+.lg-island-panel-v2 .li2-close:hover {
+	border-color: rgba(255, 255, 255, 0.08);
+	background: rgba(255, 255, 255, 0.08);
+	color: var(--island-ink);
+}
+
+.lg-island-panel-v2 .li2-body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	flex: 0 0 auto;
+	padding: 12px 16px 14px;
+}
+
+.lg-island-panel-v2 .li2-modes {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 3px;
+	border: 0.5px solid rgba(255, 255, 255, 0.09);
+	border-radius: 11px;
+	background: rgba(255, 255, 255, 0.035);
+}
+
+.lg-island-panel-v2 .li2-modes-label {
+	margin: 0 auto 0 7px;
+	color: var(--island-ink-3);
+	font-size: 9px;
+	font-weight: 700;
+	letter-spacing: 0.09em;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-mode {
+	flex: 0 0 auto;
+	padding: 5px 10px;
+	border: 0.5px solid transparent;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--island-ink-3);
+	font-size: 10.5px;
+	font-weight: 600;
+	line-height: 1.2;
+	cursor: pointer;
+	appearance: none;
+	transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.lg-island-panel-v2 .li2-mode:hover {
+	background: rgba(255, 255, 255, 0.06);
+	color: var(--island-ink-2);
+}
+
+.lg-island-panel-v2 .li2-mode[data-active="true"] {
+	border-color: rgba(157, 183, 255, 0.28);
+	background: rgba(157, 183, 255, 0.16);
+	color: #e6edff;
+}
+
+.lg-island-panel-v2 .li2-section {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-section-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-section-title {
+	color: var(--island-ink-3);
+	font-size: 9px;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	line-height: 1.3;
+	text-transform: uppercase;
+}
+
+.lg-island-panel-v2 .li2-section-count {
+	color: var(--island-ink-3);
+	font-size: 9px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.3;
+}
+
+.lg-island-panel-v2 .li2-section-head--decision .li2-section-title,
+.lg-island-panel-v2 .li2-section-count[data-tone="warn"] {
+	color: #ffc46b;
+}
+
+/* ---- featured active session ---- */
+.lg-island-panel-v2 .li2-now {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	width: 100%;
+	padding: 12px 14px 12px 16px;
+	overflow: hidden;
+	border: 0.5px solid rgba(255, 255, 255, 0.1);
+	border-radius: 16px;
+	background: linear-gradient(135deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.018));
+	color: var(--island-ink);
+	text-align: left;
+	cursor: pointer;
+	appearance: none;
+	transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.lg-island-panel-v2 .li2-now:hover {
+	border-color: rgba(255, 255, 255, 0.18);
+	background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.028));
+}
+
+.lg-island-panel-v2 .li2-now::before {
+	content: "";
+	position: absolute;
+	top: 13px;
+	bottom: 13px;
+	left: 0;
+	width: 3px;
+	border-radius: 0 3px 3px 0;
+	background: var(--island-status-thinking);
+}
+
+.lg-island-panel-v2 .li2-now[data-status="tool_running"]::before {
+	background: var(--island-status-tool);
+}
+
+.lg-island-panel-v2 .li2-now[data-status="failed"]::before,
+.lg-island-panel-v2 .li2-now[data-status="cancelled"]::before {
+	background: var(--island-status-fail);
+}
+
+.lg-island-panel-v2 .li2-now[data-status="awaiting_approval"]::before,
+.lg-island-panel-v2 .li2-now[data-status="awaiting_input"]::before {
+	background: var(--island-status-wait);
+}
+
+.lg-island-panel-v2 .li2-now-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.lg-island-panel-v2 .li2-now-kicker {
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	line-height: 1.3;
+	text-transform: uppercase;
+}
+
+.lg-island-panel-v2 .li2-now-status {
+	color: color-mix(in srgb, var(--island-accent) 66%, white);
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 1.3;
+}
+
+.lg-island-panel-v2 .li2-now-title {
+	display: -webkit-box;
+	overflow: hidden;
+	color: var(--island-ink);
+	font-size: 16px;
+	font-weight: 650;
+	letter-spacing: -0.01em;
+	line-height: 1.3;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.lg-island-panel-v2 .li2-now-meta {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	flex-wrap: wrap;
+	overflow: hidden;
+	color: var(--island-ink-2);
+	font-size: 10px;
+	line-height: 1.35;
+}
+
+.lg-island-panel-v2 .li2-now-tool {
+	padding: 1px 5px;
+	border-radius: 5px;
+	background: rgba(255, 255, 255, 0.07);
+	color: var(--island-ink);
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 9.5px;
+}
+
+.lg-island-panel-v2 .li2-now-context {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--island-ink-3);
+	font-size: 9px;
+}
+
+.lg-island-panel-v2 .li2-now-context-bar {
+	flex: 1 1 auto;
+	height: 3px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.1);
+}
+
+.lg-island-panel-v2 .li2-now-context-bar i {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: var(--island-accent);
+}
+
+/* ---- compact focus strip (the reminder keeps the full action card) ---- */
+.lg-island-panel-v2 .li2-focus {
+	display: grid;
+	grid-template-columns: 34px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 10px;
+	padding: 9px 12px;
+	border: 0.5px solid rgba(255, 255, 255, 0.08);
+	border-radius: 14px;
+	background: rgba(255, 255, 255, 0.035);
+}
+
+.lg-island-panel-v2 .li2-focus[data-health="green"] {
+	--li2-focus-color: #6ee7b7;
+}
+
+.lg-island-panel-v2 .li2-focus[data-health="yellow"] {
+	--li2-focus-color: #ffc46b;
+}
+
+.lg-island-panel-v2 .li2-focus[data-health="red"] {
+	--li2-focus-color: #ff8f9e;
+}
+
+.lg-island-panel-v2 .li2-focus-ring {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	border-radius: 50%;
+	background: conic-gradient(var(--li2-focus-color) var(--li2-progress), rgba(255, 255, 255, 0.12) 0);
+}
+
+.lg-island-panel-v2 .li2-focus-ring::after {
+	content: "";
+	position: absolute;
+	inset: 3px;
+	border-radius: 50%;
+	background: #0b1017;
+}
+
+.lg-island-panel-v2 .li2-focus-ring span {
+	position: relative;
+	z-index: 1;
+	color: var(--island-ink);
+	font-size: 9px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+.lg-island-panel-v2 .li2-focus-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-focus-kicker {
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	line-height: 1.3;
+	text-transform: uppercase;
+}
+
+.lg-island-panel-v2 .li2-focus-time {
+	color: var(--island-ink);
+	font-size: 14px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.25;
+}
+
+.lg-island-panel-v2 .li2-focus-time small {
+	margin-left: 4px;
+	color: var(--island-ink-3);
+	font-size: 9px;
+	font-weight: 500;
+}
+
+.lg-island-panel-v2 .li2-focus-sub {
+	overflow: hidden;
+	color: var(--island-ink-3);
+	font-size: 9.5px;
+	line-height: 1.3;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-focus-restart {
+	padding: 4px 6px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--island-ink-2);
+	font-size: 9.5px;
+	cursor: pointer;
+	appearance: none;
+}
+
+.lg-island-panel-v2 .li2-focus-restart:hover {
+	background: rgba(255, 255, 255, 0.08);
+	color: var(--island-ink);
+}
+
+/* ---- session rows ---- */
+.lg-island-panel-v2 .li2-session-list {
+	display: flex;
+	flex-direction: column;
+	border-top: 0.5px solid rgba(255, 255, 255, 0.07);
+}
+
+/* Scroll mode is a single tray of conversation cards: every row is a card,
+   the panel (not a nested box) is the scroll surface, and clicking a card
+   switches to that session. */
+.lg-island-panel-v2 .li2-session-list--cards {
+	gap: 7px;
+	padding: 2px 0 1px;
+	border-top: 0;
+}
+
+.lg-island-panel-v2 .li2-session-list--cards .li2-session {
+	padding: 9px 10px;
+	border: 0.5px solid rgba(255, 255, 255, 0.085);
+	border-bottom: 0.5px solid rgba(255, 255, 255, 0.085);
+	border-radius: 12px;
+	background: linear-gradient(180deg, rgba(255, 255, 255, 0.052), rgba(255, 255, 255, 0.028));
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+	transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.lg-island-panel-v2 .li2-session-list--cards .li2-session:hover {
+	border-color: rgba(157, 183, 255, 0.22);
+	background: linear-gradient(180deg, rgba(157, 183, 255, 0.11), rgba(255, 255, 255, 0.04));
+}
+
+.lg-island-panel-v2 .li2-session-list--cards .li2-session:last-child {
+	border-bottom: 0.5px solid rgba(255, 255, 255, 0.085);
+}
+
+.lg-island-panel-v2 .li2-session-list--cards .li2-session-rail {
+	height: 28px;
+}
+
+/* ---- scroll deck: one full-height conversation card per viewport ---- */
+.lg-island-panel-v2 .li2-deck-section {
+	gap: 8px;
+}
+
+.lg-island-panel-v2 .li2-deck {
+	position: relative;
+	height: clamp(232px, 29vh, 244px);
+	padding: 1px 2px 10px;
+	overflow: hidden;
+	overscroll-behavior: contain;
+}
+
+.lg-island-panel-v2 .li2-deck[data-tall="true"] {
+	height: clamp(300px, 44vh, 368px);
+}
+
+.lg-island-panel-v2 .li2-deck-stage {
+	position: relative;
+	height: 100%;
+	perspective: 980px;
+	perspective-origin: 50% 50%;
+	transform-style: preserve-3d;
+}
+
+.lg-island-panel-v2 .li2-deck-face {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	opacity: 0.28;
+	transform: translate3d(0, 58%, -90px) rotateX(-62deg) scale(0.9);
+	transform-origin: 50% 50%;
+	backface-visibility: hidden;
+	pointer-events: none;
+	will-change: transform, opacity, filter;
+	transition: none;
+}
+
+.lg-island-panel-v2 .li2-deck-card {
+	position: relative;
+	display: flex;
+	flex: 0 0 auto;
+	flex-direction: column;
+	gap: 6px;
+	width: 100%;
+	height: 100%;
+	min-height: 100%;
+	padding: 10px 13px 8px 16px;
+	overflow: hidden;
+	border: 0.5px solid rgba(255, 255, 255, 0.115);
+	border-radius: 15px;
+	background:
+		radial-gradient(120% 90% at 8% 0%, rgba(157, 183, 255, 0.11), transparent 54%),
+		linear-gradient(145deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.022));
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.055),
+		0 8px 24px rgba(0, 0, 0, 0.14);
+	color: var(--island-ink);
+	text-align: left;
+	cursor: pointer;
+	scroll-snap-align: start;
+	scroll-snap-stop: always;
+	appearance: none;
+	transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.lg-island-panel-v2 .li2-deck-card > * {
+	flex-shrink: 0;
+}
+
+.lg-island-panel-v2 .li2-deck-card:hover {
+	border-color: rgba(157, 183, 255, 0.3);
+	background:
+		radial-gradient(120% 90% at 8% 0%, rgba(157, 183, 255, 0.16), transparent 56%),
+		linear-gradient(145deg, rgba(255, 255, 255, 0.095), rgba(255, 255, 255, 0.03));
+}
+
+.lg-island-panel-v2 .li2-deck-card::before {
+	content: "";
+	position: absolute;
+	top: 12px;
+	bottom: 12px;
+	left: 0;
+	width: 3px;
+	border-radius: 0 3px 3px 0;
+	background: var(--island-status-thinking);
+}
+
+.lg-island-panel-v2 .li2-deck-card[data-status="tool_running"]::before {
+	background: var(--island-status-tool);
+}
+
+.lg-island-panel-v2 .li2-deck-card[data-status="failed"]::before,
+.lg-island-panel-v2 .li2-deck-card[data-status="cancelled"]::before {
+	background: var(--island-status-fail);
+}
+
+.lg-island-panel-v2 .li2-deck-card[data-status="awaiting_approval"]::before,
+.lg-island-panel-v2 .li2-deck-card[data-status="awaiting_input"]::before {
+	background: var(--island-status-wait);
+}
+
+.lg-island-panel-v2 .li2-deck-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-deck-index {
+	flex: 0 0 auto;
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	line-height: 1.3;
+}
+
+.lg-island-panel-v2 .li2-deck-head .lg-island-dot {
+	width: 6px;
+	height: 6px;
+	flex: 0 0 auto;
+}
+
+.lg-island-panel-v2 .li2-deck-status {
+	overflow: hidden;
+	color: var(--island-ink-2);
+	font-size: 9.5px;
+	font-weight: 600;
+	line-height: 1.3;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-deck-head-tokens {
+	flex: 0 0 auto;
+	margin-left: auto;
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.3;
+}
+
+.lg-island-panel-v2 .li2-deck-title {
+	overflow: hidden;
+	color: var(--island-ink);
+	font-size: 15px;
+	font-weight: 650;
+	letter-spacing: -0.01em;
+	line-height: 1.25;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-deck-summary {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	overflow: hidden;
+	min-width: 0;
+	color: var(--island-ink-3);
+	font-size: 9.5px;
+	line-height: 1.3;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-deck-turn {
+	flex: 0 0 auto;
+}
+
+.lg-island-panel-v2 .li2-deck-now {
+	overflow: hidden;
+	flex: 0 1 auto;
+	padding: 1px 5px;
+	border-radius: 5px;
+	background: rgba(255, 255, 255, 0.075);
+	color: var(--island-ink);
+	font-family: inherit;
+	font-size: 9px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+}
+
+.lg-island-panel-v2 .li2-deck-sub {
+	overflow: hidden;
+	min-width: 0;
+	text-overflow: ellipsis;
+}
+
+.lg-island-panel-v2 .li2-deck-context {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.3;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-deck-bar {
+	flex: 1 1 auto;
+	height: 3px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.1);
+}
+
+.lg-island-panel-v2 .li2-deck-bar i {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: var(--island-accent);
+}
+
+.lg-island-panel-v2 .li2-deck-metrics {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	overflow: hidden;
+	border: 0.5px solid rgba(255, 255, 255, 0.075);
+	border-radius: 9px;
+	background: rgba(255, 255, 255, 0.022);
+}
+
+.lg-island-panel-v2 .li2-deck-metrics > span {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+	padding: 5px 7px;
+	border-right: 0.5px solid rgba(255, 255, 255, 0.065);
+}
+
+.lg-island-panel-v2 .li2-deck-metrics > span:last-child {
+	border-right: 0;
+}
+
+.lg-island-panel-v2 .li2-deck-metrics small {
+	overflow: hidden;
+	color: var(--island-ink-3);
+	font-size: 8px;
+	font-weight: 500;
+	line-height: 1.2;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-deck-metrics b {
+	overflow: hidden;
+	color: var(--island-ink);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 650;
+	line-height: 1.2;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-deck-steps {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.lg-island-panel-v2 .li2-deck-step,
+.lg-island-panel-v2 .li2-deck-approval {
+	display: grid;
+	grid-template-columns: 42px minmax(0, 1fr);
+	gap: 6px;
+	align-items: start;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-deck-label {
+	padding-top: 1px;
+	color: var(--island-ink-3);
+	font-size: 8px;
+	font-weight: 650;
+	letter-spacing: 0.05em;
+	line-height: 1.3;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-deck-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-deck-copy b {
+	overflow: hidden;
+	color: var(--island-ink-2);
+	font-family: inherit;
+	font-size: 9.5px;
+	font-weight: 600;
+	line-height: 1.3;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-deck-copy small {
+	overflow: hidden;
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+	line-height: 1.3;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-deck-step--now .li2-deck-copy b {
+	color: color-mix(in srgb, var(--island-accent) 70%, white);
+}
+
+.lg-island-panel-v2 .li2-deck-approval .li2-deck-copy b {
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.lg-island-panel-v2 .li2-deck-approval {
+	padding: 5px 7px;
+	border: 0.5px solid rgba(255, 255, 255, 0.07);
+	border-radius: 8px;
+	background: rgba(255, 255, 255, 0.025);
+}
+
+.lg-island-panel-v2 .li2-deck-approval[data-pending="true"] {
+	border-color: rgba(255, 196, 107, 0.26);
+	background: rgba(255, 196, 107, 0.07);
+}
+
+.lg-island-panel-v2 .li2-deck-approval[data-pending="true"] .li2-deck-label {
+	color: #ffc46b;
+}
+
+.lg-island-panel-v2 .li2-deck-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: auto;
+	padding-top: 1px;
+	color: var(--island-ink-3);
+	font-size: 8px;
+	line-height: 1.3;
+}
+
+.lg-island-panel-v2 .li2-deck-hint {
+	flex: 0 0 auto;
+	color: var(--island-ink-3);
+}
+
+@media (max-width: 430px) {
+	.lg-island-panel-v2 .li2-deck {
+		height: clamp(238px, 31vh, 252px);
+	}
+
+	.lg-island-panel-v2 .li2-deck[data-tall="true"] {
+		height: clamp(300px, 52vh, 390px);
+	}
+
+	.lg-island-panel-v2 .li2-deck-card {
+		padding-right: 10px;
+	}
+
+	.lg-island-panel-v2 .li2-deck-metrics > span {
+		padding: 5px 5px;
+	}
+}
+
+
+
+/* ---- console strip: clock, date, peak, balance, weather, usage ---- */
+.lg-island-panel-v2 .li2-head.li2-console {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 12px;
+	padding: 9px 14px 9px 16px;
+}
+
+.lg-island-panel-v2 .li2-console-main {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-console-clock {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-console-clock b {
+	color: var(--island-ink);
+	font-size: 25px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+	letter-spacing: -0.025em;
+	line-height: 1;
+}
+
+.lg-island-panel-v2 .li2-console-date {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	overflow: hidden;
+	color: var(--island-ink-3);
+	font-size: 9px;
+	line-height: 1.3;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-console-date span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.lg-island-panel-v2 .li2-console-date em {
+	color: var(--island-ink-3);
+	font-style: normal;
+	opacity: 0.82;
+}
+
+.lg-island-panel-v2 .li2-console-chips {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	flex-wrap: wrap;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-chip {
+	overflow: hidden;
+	max-width: 150px;
+	padding: 2px 7px;
+	border: 0.5px solid rgba(255, 255, 255, 0.07);
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.045);
+	color: var(--island-ink-2);
+	font-size: 8.5px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.5;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-chip--peak[data-peak="true"] {
+	border-color: rgba(255, 196, 107, 0.24);
+	background: rgba(255, 196, 107, 0.08);
+	color: #ffc46b;
+}
+
+.lg-island-panel-v2 .li2-chip--peak[data-peak="false"] {
+	border-color: rgba(121, 211, 176, 0.22);
+	background: rgba(121, 211, 176, 0.07);
+	color: #8ad9bb;
+}
+
+.lg-island-panel-v2 .li2-console-sub {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-weather {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	overflow: hidden;
+	max-width: 150px;
+	color: var(--island-ink-2);
+	font-size: 9px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.3;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-weather i {
+	font-size: 12px;
+	font-style: normal;
+	line-height: 1;
+}
+
+.lg-island-panel-v2 .li2-live {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	overflow: hidden;
+	max-width: 150px;
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+	line-height: 1.3;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-live i {
+	width: 5px;
+	height: 5px;
+	flex: 0 0 auto;
+	border-radius: 50%;
+	background: var(--island-status-tool);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--island-status-tool) 14%, transparent);
+}
+
+.lg-island-panel-v2 .li2-live[data-live="false"] i {
+	background: var(--island-status-wait);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--island-status-wait) 14%, transparent);
+}
+
+.lg-island-panel-v2 .li2-console .li2-close {
+	flex: 0 0 auto;
+}
+
+/* ---- step diff: opened by clicking 上一步 / 这一步 ---- */
+.lg-island-panel-v2 .li2-deck-step[data-detail="true"] {
+	padding: 3px 5px;
+	margin: -3px -5px;
+	border-radius: 7px;
+	cursor: zoom-in;
+	transition: background 0.15s ease;
+}
+
+.lg-island-panel-v2 .li2-deck-step[data-detail="true"]:hover,
+.lg-island-panel-v2 .li2-deck-step[data-detail="true"]:focus-visible {
+	background: rgba(157, 183, 255, 0.1);
+	outline: none;
+}
+
+.lg-island-panel-v2 .li2-deck-step[data-detail="true"] .li2-deck-copy small {
+	text-decoration: underline dotted rgba(157, 183, 255, 0.5);
+	text-underline-offset: 2px;
+}
+
+.lg-island-panel-v2 .li2-deck-diff {
+	position: absolute;
+	inset: 0;
+	z-index: 6;
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	padding: 9px 11px 8px;
+	border-radius: inherit;
+	background: linear-gradient(180deg, rgba(11, 15, 23, 0.98), rgba(8, 11, 17, 0.995));
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+	cursor: default;
+}
+
+.lg-island-panel-v2 .li2-deck-diff-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-deck-diff-head > div {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-deck-diff-head b {
+	color: var(--island-ink);
+	font-size: 10px;
+	font-weight: 650;
+	line-height: 1.3;
+}
+
+.lg-island-panel-v2 .li2-deck-diff-head small {
+	overflow: hidden;
+	color: var(--island-ink-3);
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 8px;
+	line-height: 1.3;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-deck-diff-close {
+	display: grid;
+	place-items: center;
+	flex: 0 0 auto;
+	width: 18px;
+	height: 18px;
+	padding: 0;
+	border: 0.5px solid rgba(255, 255, 255, 0.08);
+	border-radius: 6px;
+	background: rgba(255, 255, 255, 0.05);
+	color: var(--island-ink-3);
+	font-size: 12px;
+	line-height: 1;
+	cursor: pointer;
+	appearance: none;
+}
+
+.lg-island-panel-v2 .li2-deck-diff-close:hover {
+	color: var(--island-ink);
+	background: rgba(255, 255, 255, 0.12);
+}
+
+.lg-island-panel-v2 .li2-deck-diff-body {
+	flex: 1 1 auto;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	margin: 0 -4px;
+	padding: 0 4px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 8px;
+	line-height: 1.6;
+	scrollbar-width: thin;
+}
+
+.lg-island-panel-v2 .li2-diff-line {
+	display: grid;
+	grid-template-columns: 10px minmax(0, 1fr);
+	gap: 4px;
+	min-width: 0;
+	color: var(--island-ink-2);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.lg-island-panel-v2 .li2-diff-line[data-type="add"] {
+	background: rgba(88, 196, 142, 0.12);
+	color: #b9e9d0;
+}
+
+.lg-island-panel-v2 .li2-diff-line[data-type="del"] {
+	background: rgba(255, 107, 107, 0.11);
+	color: #ffc2c2;
+}
+
+.lg-island-panel-v2 .li2-diff-line[data-type="same"] {
+	color: var(--island-ink-3);
+}
+
+.lg-island-panel-v2 .li2-diff-line[data-type="gap"] {
+	justify-content: center;
+	color: var(--island-ink-3);
+	opacity: 0.55;
+}
+
+.lg-island-panel-v2 .li2-diff-mark {
+	text-align: center;
+	font-weight: 700;
+	user-select: none;
+}
+
+.lg-island-panel-v2 .li2-diff-line code {
+	font: inherit;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.lg-island-panel-v2 .li2-deck-diff-foot {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex: 0 0 auto;
+	color: var(--island-ink-3);
+	font-size: 8px;
+	line-height: 1.3;
+}
+
+.lg-island-panel-v2 .li2-deck-diff-foot [data-type="add"] {
+	color: #8ad9bb;
+}
+
+.lg-island-panel-v2 .li2-deck-diff-foot [data-type="del"] {
+	color: #ff9f9f;
+}
+
+@media (max-width: 720px) {
+	.lg-island-panel-v2 .li2-head.li2-console {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 6px;
+	}
+
+	.lg-island-panel-v2 .li2-console-sub {
+		justify-content: flex-end;
+	}
+
+	.lg-island-panel-v2 .li2-console-clock b {
+		font-size: 22px;
+	}
+}
+
+@media (max-width: 430px) {
+	.lg-island-panel-v2 .li2-console-chips {
+		gap: 4px;
+	}
+
+	.lg-island-panel-v2 .li2-chip {
+		max-width: 118px;
+		font-size: 8px;
+	}
+}
+
+.lg-island-panel-v2 .li2-session {
+	display: grid;
+	grid-template-columns: 3px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 8px 3px;
+	border: 0;
+	border-bottom: 0.5px solid rgba(255, 255, 255, 0.065);
+	border-radius: 0;
+	background: transparent;
+	color: var(--island-ink);
+	text-align: left;
+	cursor: pointer;
+	appearance: none;
+}
+
+.lg-island-panel-v2 .li2-session:hover {
+	background: rgba(255, 255, 255, 0.035);
+}
+
+.lg-island-panel-v2 .li2-session:last-child {
+	border-bottom: 0;
+}
+
+.lg-island-panel-v2 .li2-session-rail {
+	width: 3px;
+	height: 24px;
+	border-radius: 999px;
+	background: var(--island-ink-3);
+	justify-self: start;
+}
+
+.lg-island-panel-v2 .li2-session[data-status="thinking"] .li2-session-rail {
+	background: var(--island-status-thinking);
+}
+
+.lg-island-panel-v2 .li2-session[data-status="tool_running"] .li2-session-rail {
+	background: var(--island-status-tool);
+}
+
+.lg-island-panel-v2 .li2-session[data-status="failed"] .li2-session-rail,
+.lg-island-panel-v2 .li2-session[data-status="cancelled"] .li2-session-rail {
+	background: var(--island-status-fail);
+}
+
+.lg-island-panel-v2 .li2-session[data-status="awaiting_approval"] .li2-session-rail,
+.lg-island-panel-v2 .li2-session[data-status="awaiting_input"] .li2-session-rail {
+	background: var(--island-status-wait);
+}
+
+.lg-island-panel-v2 .li2-session-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-session-line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-session-title {
+	overflow: hidden;
+	min-width: 0;
+	color: var(--island-ink);
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1.3;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-tag {
+	flex: 0 0 auto;
+	padding: 0 5px;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.08);
+	color: var(--island-ink-2);
+	font-size: 8px;
+	font-weight: 500;
+	line-height: 1.5;
+}
+
+.lg-island-panel-v2 .li2-tag[data-tone="accent"] {
+	background: rgba(157, 183, 255, 0.16);
+	color: #c4d3ff;
+}
+
+.lg-island-panel-v2 .li2-session-meta {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	overflow: hidden;
+	color: var(--island-ink-3);
+	font-size: 9.5px;
+	line-height: 1.3;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-session-status {
+	color: var(--island-ink-2);
+}
+
+.lg-island-panel-v2 .li2-session[data-status="tool_running"] .li2-session-status {
+	color: var(--island-status-tool);
+}
+
+.lg-island-panel-v2 .li2-session[data-status="thinking"] .li2-session-status {
+	color: var(--island-status-thinking);
+}
+
+.lg-island-panel-v2 .li2-session-tool {
+	overflow: hidden;
+	max-width: 150px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 9px;
+	text-overflow: ellipsis;
+}
+
+.lg-island-panel-v2 .li2-session-ctx {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 3px;
+	min-width: 38px;
+	color: var(--island-ink-3);
+	font-size: 9px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.2;
+}
+
+.lg-island-panel-v2 .li2-ctx-bar {
+	width: 38px;
+	height: 3px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.1);
+}
+
+.lg-island-panel-v2 .li2-ctx-bar i {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: var(--island-accent);
+}
+
+.lg-island-panel-v2 .li2-idle-toggle {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 7px 3px 2px;
+	border: 0;
+	background: transparent;
+	color: var(--island-ink-3);
+	font-size: 9.5px;
+	text-align: left;
+	cursor: pointer;
+	appearance: none;
+}
+
+.lg-island-panel-v2 .li2-idle-toggle:hover {
+	color: var(--island-ink-2);
+}
+
+.lg-island-panel-v2 .li2-idle-mark {
+	width: 10px;
+	font-size: 12px;
+	line-height: 1;
+	text-align: center;
+}
+
+.lg-island-panel-v2 .li2-idle-action {
+	margin-left: auto;
+	color: var(--island-ink-3);
+	font-size: 9px;
+}
+
+.lg-island-panel-v2 .li2-session-list--idle {
+	margin-top: 2px;
+	border-top: 0.5px solid rgba(255, 255, 255, 0.05);
+}
+
+.lg-island-panel-v2 .li2-empty {
+	margin: 0;
+	padding: 10px 3px;
+	color: var(--island-ink-3);
+	font-size: 10px;
+}
+
+/* ---- decision cards: keep every control, reduce their visual weight ---- */
+.lg-island-panel-v2 .li2-decisions {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.lg-island-panel-v2 .lg-island-action {
+	gap: 7px;
+	padding: 11px 12px;
+	border: 0.5px solid rgba(255, 196, 107, 0.3);
+	border-radius: 14px;
+	background: linear-gradient(135deg, rgba(240, 160, 60, 0.1), rgba(240, 160, 60, 0.02)), rgba(20, 24, 32, 0.86);
+	color: var(--island-ink);
+}
+
+.lg-island-panel-v2 .lg-island-action[data-tone="question"] {
+	border-color: rgba(157, 183, 255, 0.32);
+	background: linear-gradient(135deg, rgba(91, 157, 255, 0.1), rgba(91, 157, 255, 0.02)), rgba(20, 24, 32, 0.86);
+}
+
+.lg-island-panel-v2 .lg-island-action[data-tone="focus"] {
+	border-color: rgba(157, 183, 255, 0.32);
+	background: linear-gradient(135deg, rgba(93, 126, 255, 0.12), rgba(93, 126, 255, 0.02)), rgba(20, 24, 32, 0.86);
+}
+
+.lg-island-panel-v2 .lg-island-action-head strong,
+.lg-island-panel-v2 .lg-island-card-head strong {
+	color: var(--island-ink);
+	font-size: 11.5px;
+}
+
+.lg-island-panel-v2 .lg-island-action-detail {
+	color: var(--island-ink-2);
+	font-size: 11px;
+	line-height: 1.5;
+}
+
+.lg-island-panel-v2 .lg-island-action-id {
+	color: var(--island-ink-3);
+	font-size: 9px;
+}
+
+.lg-island-panel-v2 .lg-island-note {
+	color: var(--island-ink-3);
+	font-size: 9.5px;
+}
+
+.lg-island-panel-v2 .lg-island-question-text {
+	color: var(--island-ink);
+	font-size: 11.5px;
+}
+
+.lg-island-panel-v2 .lg-island-question-header {
+	color: var(--island-ink-3);
+	font-size: 9px;
+}
+
+.lg-island-panel-v2 .lg-island-btn,
+.lg-island-panel-v2 .lg-island-option {
+	color: var(--island-ink);
+}
+
+.lg-island-panel-v2 .lg-island-btn {
+	min-height: 26px;
+	padding: 4px 9px;
+	border-color: rgba(255, 255, 255, 0.16);
+	background: rgba(255, 255, 255, 0.07);
+	font-size: 10.5px;
+}
+
+.lg-island-panel-v2 .lg-island-btn:hover {
+	border-color: rgba(255, 255, 255, 0.26);
+	background: rgba(255, 255, 255, 0.11);
+}
+
+.lg-island-panel-v2 .lg-island-btn[data-variant="primary"] {
+	border-color: transparent;
+	background: #6f8dff;
+	color: #fff;
+}
+
+.lg-island-panel-v2 .lg-island-btn[data-variant="danger"] {
+	border-color: rgba(255, 143, 158, 0.5);
+	background: rgba(224, 91, 91, 0.15);
+	color: #ffb3b3;
+}
+
+.lg-island-panel-v2 .lg-island-option {
+	border-color: rgba(255, 255, 255, 0.14);
+	background: rgba(255, 255, 255, 0.06);
+	font-size: 10px;
+}
+
+.lg-island-panel-v2 .lg-island-option[data-on="true"] {
+	border-color: #9db7ff;
+	background: rgba(157, 183, 255, 0.18);
+	color: #d5e0ff;
+}
+
+.lg-island-panel-v2 .lg-island-input {
+	border-color: rgba(255, 255, 255, 0.16);
+	background: rgba(0, 0, 0, 0.22);
+	color: var(--island-ink);
+}
+
+.lg-island-panel-v2 .lg-island-input::placeholder {
+	color: var(--island-ink-3);
+}
+
+.lg-island-panel-v2 .lg-island-input:focus {
+	border-color: #9db7ff;
+	box-shadow: 0 0 0 2px rgba(157, 183, 255, 0.16);
+}
+
+/* ---- runtime tabs replace the stacked runtime cards ---- */
+.lg-island-panel-v2 .li2-runtime {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.lg-island-panel-v2 .li2-tabs {
+	display: flex;
+	gap: 2px;
+	padding: 3px;
+	border: 0.5px solid rgba(255, 255, 255, 0.07);
+	border-radius: 11px;
+	background: rgba(0, 0, 0, 0.22);
+}
+
+.lg-island-panel-v2 .li2-tab {
+	flex: 1 1 0;
+	min-width: 0;
+	height: 26px;
+	padding: 0 6px;
+	overflow: hidden;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--island-ink-3);
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 26px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+	appearance: none;
+	transition: background 0.16s ease, color 0.16s ease;
+}
+
+.lg-island-panel-v2 .li2-tab:hover {
+	color: var(--island-ink-2);
+}
+
+.lg-island-panel-v2 .li2-tab[data-active="true"] {
+	background: rgba(255, 255, 255, 0.09);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+	color: var(--island-ink);
+}
+
+.lg-island-panel-v2 .li2-runtime-body {
+	min-height: 148px;
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-card {
+	gap: 6px;
+	padding: 10px 11px;
+	border-color: rgba(255, 255, 255, 0.07);
+	border-radius: 14px;
+	background: rgba(255, 255, 255, 0.035);
+	color: var(--island-ink);
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-card-head {
+	justify-content: flex-end;
+	min-height: 0;
+	margin: 0;
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-card-head > strong {
+	display: none;
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-metrics {
+	gap: 6px;
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-metric {
+	gap: 1px;
+	padding: 7px 8px;
+	border-radius: 9px;
+	background: rgba(255, 255, 255, 0.035);
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-metric span {
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+	letter-spacing: 0.06em;
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-metric strong {
+	color: var(--island-ink);
+	font-size: 14px;
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-metric small {
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-context-text {
+	color: var(--island-ink-3);
+	font-size: 9px;
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-bar {
+	background: rgba(255, 255, 255, 0.1);
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-bar > span {
+	background: var(--island-accent);
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-cap-title {
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-cap-item {
+	color: var(--island-ink-2);
+	font-size: 10px;
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-cap-line {
+	color: var(--island-ink-3);
+	font-size: 9px;
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-note {
+	color: var(--island-ink-3);
+	font-size: 9px;
+}
+
+.lg-island-panel-v2 .li2-runtime-body .lg-island-error {
+	color: #ffb3b3;
+	font-size: 10px;
+}
+
+/* ---- footer ---- */
+.lg-island-panel-v2 .li2-foot {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 10px;
+	flex: 0 0 auto;
+	padding: 9px 16px 12px;
+	border-top: 0.5px solid rgba(255, 255, 255, 0.07);
+	color: var(--island-ink-3);
+	font-size: 9px;
+	line-height: 1.35;
+}
+
+.lg-island-panel-v2 .li2-foot-host {
+	color: var(--island-ink-2);
+}
+
+.lg-island-panel-v2 .li2-foot-focus {
+	margin-left: auto;
+	color: var(--island-ink-3);
+}
+
+@media (max-width: 430px) {
+	.lg-island-panel-v2 .li2-head {
+		padding: 10px 12px 8px;
+	}
+
+	.lg-island-panel-v2 .li2-body {
+		padding: 10px 12px 12px;
+	}
+
+	.lg-island-panel-v2 .li2-brand-sub {
+		max-width: 130px;
+	}
+
+	.lg-island-panel-v2 .li2-stat {
+		padding: 3px 6px;
+	}
+
+	.lg-island-panel-v2 .li2-now-title {
+		font-size: 15px;
+	}
+
+	.lg-island-panel-v2 .li2-session {
+		grid-template-columns: 3px minmax(0, 1fr);
+	}
+
+	.lg-island-panel-v2 .li2-session-ctx {
+		display: none;
+	}
+
+	.lg-island-panel-v2 .li2-runtime-body .lg-island-metrics {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.lg-island-panel-v2 .li2-close,
+	.lg-island-panel-v2 .li2-now,
+	.lg-island-panel-v2 .li2-tab {
+		transition: none;
+	}
+}
+
+.lg-island-root[data-material][data-lowfx="true"] .lg-island-panel {
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+
+
+/* ---- v8 console: the concept's large clock, date block, stat stack ---- */
+.lg-island-panel-v2 .li2-head.li2-console {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 7px;
+	padding: 11px 14px 8px 17px;
+	overflow: visible;
+}
+
+.lg-island-panel-v2 .li2-console-main {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 14px;
+	width: 100%;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-console-clock {
+	display: flex;
+	align-items: flex-end;
+	gap: 11px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-console-clock > b {
+	flex: 0 0 auto;
+	color: var(--island-ink);
+	font-size: 38px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 300;
+	letter-spacing: -0.045em;
+	line-height: 0.86;
+	text-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.lg-island-panel-v2 .li2-console-date {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: baseline;
+	gap: 0;
+	min-width: 0;
+	padding: 0 0 2px;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--island-ink-2);
+	cursor: pointer;
+	font-family: inherit;
+	text-align: left;
+	transition: background 0.15s ease;
+}
+
+.lg-island-panel-v2 .li2-console-date:hover,
+.lg-island-panel-v2 .li2-console-date:focus-visible {
+	background: rgba(255, 255, 255, 0.055);
+	outline: none;
+}
+
+.lg-island-panel-v2 .li2-console-date span {
+	overflow: hidden;
+	font-size: 10.5px;
+	line-height: 1.25;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-console-date .li2-console-week {
+	color: var(--island-ink-3);
+	font-size: 9.5px;
+	font-weight: 500;
+}
+
+.lg-island-panel-v2 .li2-console-date em {
+	grid-column: 1 / -1;
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+	font-style: normal;
+	opacity: 0.9;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-console-stat {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 4px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-console-chips {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 5px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-chip {
+	max-width: none;
+	font-size: 8.5px;
+}
+
+.lg-island-panel-v2 .li2-chip--balance {
+	border-color: rgba(255, 255, 255, 0.09);
+	background: rgba(255, 255, 255, 0.038);
+}
+
+.lg-island-panel-v2 .li2-console-weather-row {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-console-used {
+	overflow: hidden;
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.2;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 button.li2-weather {
+	max-width: none;
+	padding: 2px 7px;
+	border: 0.5px solid rgba(255, 255, 255, 0.075);
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.045);
+	color: var(--island-ink-2);
+	cursor: pointer;
+	font-family: inherit;
+	font-size: 9px;
+	transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.lg-island-panel-v2 button.li2-weather:hover,
+.lg-island-panel-v2 button.li2-weather:focus-visible {
+	border-color: rgba(157, 183, 255, 0.3);
+	background: rgba(157, 183, 255, 0.1);
+	outline: none;
+}
+
+.lg-island-panel-v2 .li2-weather em {
+	color: var(--island-ink-3);
+	font-size: 8px;
+	font-style: normal;
+}
+
+.lg-island-panel-v2 .li2-weather--none {
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+}
+
+.lg-island-panel-v2 .li2-console-sub {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	min-width: 0;
+	padding-top: 1px;
+}
+
+.lg-island-panel-v2 .li2-calendar,
+.lg-island-panel-v2 .li2-forecast {
+	position: absolute;
+	top: calc(100% + 6px);
+	left: 12px;
+	z-index: 30;
+	width: min(330px, calc(100% - 24px));
+	padding: 11px 11px 9px;
+	border: 0.5px solid rgba(255, 255, 255, 0.14);
+	border-radius: 15px;
+	background: rgba(13, 18, 27, 0.94);
+	box-shadow:
+		0 18px 50px rgba(0, 0, 0, 0.55),
+		0 2px 10px rgba(0, 0, 0, 0.32),
+		inset 0 1px 0 rgba(255, 255, 255, 0.1);
+	-webkit-backdrop-filter: blur(26px) saturate(1.2);
+	backdrop-filter: blur(26px) saturate(1.2);
+	animation: li2-pop 0.16s ease-out;
+}
+
+@keyframes li2-pop {
+	from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+	to { opacity: 1; transform: none; }
+}
+
+.lg-island-panel-v2 .li2-cal-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 7px;
+}
+
+.lg-island-panel-v2 .li2-cal-head b {
+	color: var(--island-ink);
+	font-size: 12px;
+	font-weight: 650;
+	letter-spacing: -0.01em;
+}
+
+.lg-island-panel-v2 .li2-cal-nav {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: 7px;
+	background: rgba(255, 255, 255, 0.05);
+	color: var(--island-ink-2);
+	cursor: pointer;
+	font-family: inherit;
+	font-size: 14px;
+	line-height: 1;
+	transition: background 0.15s ease;
+}
+
+.lg-island-panel-v2 .li2-cal-nav:hover {
+	background: rgba(255, 255, 255, 0.11);
+}
+
+.lg-island-panel-v2 .li2-cal-week {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	gap: 1px;
+	margin-bottom: 2px;
+	color: var(--island-ink-3);
+	font-size: 7.5px;
+	text-align: center;
+}
+
+.lg-island-panel-v2 .li2-cal-grid {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	gap: 1px;
+}
+
+.lg-island-panel-v2 .li2-cal-day {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0;
+	height: 31px;
+	min-width: 0;
+	padding: 2px 0 1px;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--island-ink-2);
+	cursor: pointer;
+	font-family: inherit;
+	transition: background 0.12s ease, color 0.12s ease;
+}
+
+.lg-island-panel-v2 .li2-cal-day:hover {
+	background: rgba(255, 255, 255, 0.07);
+}
+
+.lg-island-panel-v2 .li2-cal-day b {
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 500;
+	line-height: 1.05;
+}
+
+.lg-island-panel-v2 .li2-cal-day small {
+	overflow: hidden;
+	max-width: 100%;
+	color: var(--island-ink-3);
+	font-size: 6px;
+	line-height: 1.05;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-cal-day[data-outside="true"] {
+	opacity: 0.3;
+}
+
+.lg-island-panel-v2 .li2-cal-day[data-weekend="true"] b {
+	color: #ffc46b;
+}
+
+.lg-island-panel-v2 .li2-cal-day[data-today="true"] {
+	box-shadow: inset 0 0 0 1px rgba(157, 183, 255, 0.55);
+}
+
+.lg-island-panel-v2 .li2-cal-day[data-selected="true"] {
+	background: rgba(157, 183, 255, 0.22);
+	color: #fff;
+	box-shadow: inset 0 0 0 1px rgba(157, 183, 255, 0.4);
+}
+
+.lg-island-panel-v2 .li2-cal-day[data-selected="true"] small {
+	color: rgba(255, 255, 255, 0.7);
+}
+
+.lg-island-panel-v2 .li2-cal-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: 7px;
+	padding-top: 6px;
+	border-top: 0.5px solid rgba(255, 255, 255, 0.08);
+	color: var(--island-ink-3);
+	font-size: 8px;
+}
+
+.lg-island-panel-v2 .li2-cal-today {
+	padding: 2px 6px;
+	border: 0;
+	border-radius: 6px;
+	background: rgba(157, 183, 255, 0.12);
+	color: #b9cbff;
+	cursor: pointer;
+	font-family: inherit;
+	font-size: 8.5px;
+}
+
+.lg-island-panel-v2 .li2-forecast {
+	left: auto;
+	right: 12px;
+	width: min(348px, calc(100% - 24px));
+	padding: 11px 12px 9px;
+}
+
+.lg-island-panel-v2 .li2-forecast-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 3px;
+}
+
+.lg-island-panel-v2 .li2-forecast-head b {
+	display: block;
+	color: var(--island-ink);
+	font-size: 12px;
+	font-weight: 650;
+	line-height: 1.3;
+}
+
+.lg-island-panel-v2 .li2-forecast-head small {
+	display: block;
+	margin-top: 1px;
+	color: var(--island-ink-3);
+	font-size: 8px;
+}
+
+.lg-island-panel-v2 .li2-forecast-now {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	padding: 7px 2px 8px;
+	border-bottom: 0.5px solid rgba(255, 255, 255, 0.08);
+}
+
+.lg-island-panel-v2 .li2-forecast-now > i {
+	flex: 0 0 auto;
+	font-size: 24px;
+	font-style: normal;
+	line-height: 1;
+}
+
+.lg-island-panel-v2 .li2-forecast-now > b {
+	flex: 0 0 auto;
+	color: var(--island-ink);
+	font-size: 26px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 300;
+	letter-spacing: -0.04em;
+	line-height: 1;
+}
+
+.lg-island-panel-v2 .li2-forecast-now > div {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.lg-island-panel-v2 .li2-forecast-now span {
+	overflow: hidden;
+	color: var(--island-ink-2);
+	font-size: 8.5px;
+	line-height: 1.3;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-forecast-now small {
+	overflow: hidden;
+	color: var(--island-ink-3);
+	font-size: 8px;
+	line-height: 1.3;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-forecast-days {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	margin-top: 5px;
+}
+
+.lg-island-panel-v2 .li2-forecast-day {
+	display: grid;
+	grid-template-columns: 56px 22px 34px 30px minmax(0, 1fr);
+	align-items: center;
+	gap: 3px;
+	padding: 4px 5px;
+	border-radius: 7px;
+	color: var(--island-ink-2);
+	font-variant-numeric: tabular-nums;
+}
+
+.lg-island-panel-v2 .li2-forecast-day[data-today="true"] {
+	background: rgba(255, 255, 255, 0.045);
+}
+
+.lg-island-panel-v2 .li2-forecast-day i {
+	font-size: 13px;
+	font-style: normal;
+	line-height: 1;
+	text-align: center;
+}
+
+.lg-island-panel-v2 .li2-forecast-name {
+	overflow: hidden;
+	color: var(--island-ink-2);
+	font-size: 9px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-forecast-day b {
+	font-size: 10px;
+	font-weight: 600;
+	text-align: right;
+}
+
+.lg-island-panel-v2 .li2-forecast-day small {
+	color: var(--island-ink-3);
+	font-size: 9px;
+	text-align: right;
+}
+
+.lg-island-panel-v2 .li2-forecast-day em {
+	overflow: hidden;
+	color: #9db7ff;
+	font-size: 8px;
+	font-style: normal;
+	text-align: right;
+	white-space: nowrap;
+}
+
+.lg-island-panel-v2 .li2-forecast-empty {
+	padding: 14px 4px;
+	color: var(--island-ink-3);
+	font-size: 9px;
+	text-align: center;
+}
+
+.lg-island-panel-v2 .li2-deck-head-left {
+	flex: 0 0 auto;
+	color: var(--island-ink-3);
+	font-size: 8.5px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.3;
+}
+
+.lg-island-panel-v2 .li2-deck-metrics {
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+@media (max-width: 430px) {
+	.lg-island-panel-v2 .li2-head.li2-console {
+		padding: 9px 11px 7px 13px;
+	}
+
+	.lg-island-panel-v2 .li2-console-main {
+		gap: 9px;
+	}
+
+	.lg-island-panel-v2 .li2-console-clock {
+		gap: 8px;
+	}
+
+	.lg-island-panel-v2 .li2-console-clock > b {
+		font-size: 30px;
+	}
+
+	.lg-island-panel-v2 .li2-console-date span {
+		font-size: 9.5px;
+	}
+
+	.lg-island-panel-v2 .li2-console-date .li2-console-week {
+		font-size: 8.5px;
+	}
+
+	.lg-island-panel-v2 .li2-console-used {
+		display: none;
+	}
+
+	.lg-island-panel-v2 .li2-calendar,
+	.lg-island-panel-v2 .li2-forecast {
+		left: 8px;
+		right: 8px;
+		width: auto;
+	}
+
+	.lg-island-panel-v2 .li2-deck-metrics > span {
+		padding: 5px 4px;
+	}
+
+	.lg-island-panel-v2 .li2-deck-metrics small {
+		font-size: 7.5px;
+	}
+
+	/* dsh-claude-style adapter: while the skin's stamp is on <body>, its
+	   wallpaper protocol paints the canvas-colour mask on body::after over our
+	   wallpaper layers (see 22-claude-style.js). Our sheen owns the same
+	   pseudo-element; stand it down so the mask owns it alone and sits directly
+	   on the wallpaper. */
+	html[data-lg-claude-style="on"] body::after {
+		display: none !important;
+	}
+}
+
 `;
 
 		/**
@@ -3689,6 +14764,7 @@ html[data-lg-mode="dark"] .lg-we-app {
 		const FRAGMENT_SHADER = String.raw`
 precision highp float;
 uniform vec2 uRes;
+uniform vec2 uJitter;
 uniform vec2 uScreen;
 uniform vec2 uWin;
 uniform float uScale;
@@ -3708,8 +14784,13 @@ uniform float uFit;
 uniform vec2 uPan;
 uniform vec2 uFlip;
 
+// Sin-free hash (Dave Hoskins' hash12). The old sin() version ran four times per
+// noise tap and thirty-two times per pixel with both warp octaves; on an Iris Xe
+// the transcendental units, not the texture path, were the frame-time wall.
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
 }
 
 float noise(vec2 p) {
@@ -3738,7 +14819,7 @@ void main() {
 	// picture behind the window matches the wallpaper around it instead of
 	// being stretched over the window rectangle. Everything is computed in CSS
 	// pixels so dynamic resolution scaling cannot shift the picture.
-	vec2 fragCss = frag / uScale;
+	vec2 fragCss = (frag + uJitter) / uScale;
 	vec2 screenUv = (uWin + fragCss) / uScreen;
 	vec2 screenDev = uScreen * uDpr;
 	// Wallpaper Engine's alignment property: 0 cover, 1 contain, 2 stretch,
@@ -4523,6 +15604,633 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				}
 			};
 		}
+		/**
+		 * Post-process upscaler / anti-aliasing for the liquid-glass pass.
+		 *
+		 * All modes consume one scene texture rendered at (possibly) a lower
+		 * internal resolution and write the full-resolution canvas. The WebGL
+		 * context is still WebGL1: no compute shaders, no storage textures.
+		 *
+		 * Modes:
+		 *   bilinear  - one tap, cheapest
+		 *   bicubic   - 4x4 Catmull-Rom
+		 *   lanczos   - 4x4 Lanczos-2
+		 *   fsr1      - AMD FidelityFX FSR1: 12-tap EASU + RCAS (MIT-licensed port)
+		 *   taau      - temporal accumulation with 3x3 neighbourhood clamp
+		 *   checker   - checkerboard reconstruction
+		 *   neural    - WebGL edge-sharpen fallback, not a neural network
+		 *
+		 * There is no hardware MSAA here. The legacy "msaa" setting means SSAA:
+		 * 10-webgl.js renders at 2x/4x and this module box-resolves it. WebGL1
+		 * cannot attach a multisampled renderbuffer to an FBO without vendor
+		 * extensions; SSAA is the portable equivalent.
+		 */
+		function createUpscaler(gl) {
+			const POST_VERT = "attribute vec2 aPos; varying vec2 vUv; void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }";
+			const QUAD = new Float32Array([-1, -1, 3, -1, -1, 3]);
+			const buffer = gl.createBuffer();
+			gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+			gl.bufferData(gl.ARRAY_BUFFER, QUAD, gl.STATIC_DRAW);
+
+			const SPATIAL_FRAG = String.raw`
+precision mediump float;
+uniform sampler2D uTex;
+uniform vec2 uSrcSize;
+uniform vec2 uOutSize;
+uniform int uMode;
+varying vec2 vUv;
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+vec4 cubic(float v) {
+	vec4 n = vec4(1.0, 2.0, 3.0, 4.0) - v;
+	vec4 s = n * n * n;
+	float x = s.x;
+	float y = s.y - 4.0 * s.x;
+	float z = s.z - 4.0 * s.y + 6.0 * s.x;
+	float w = 6.0 - x - y - z;
+	return vec4(x, y, z, w) * (1.0 / 6.0);
+}
+float lanczos(float x) {
+	x = abs(x);
+	if (x < 0.0001) return 1.0;
+	if (x >= 2.0) return 0.0;
+	float px = 3.14159265 * x;
+	return 2.0 * sin(px) * sin(px * 0.5) / (px * px);
+}
+vec3 bicubic(vec2 uv) {
+	vec2 texSize = uSrcSize;
+	vec2 t = uv * texSize - 0.5;
+	vec2 f = fract(t);
+	vec2 base = (floor(t) + 0.5) / texSize;
+	vec2 o = 1.0 / texSize;
+	vec4 wx = cubic(f.x);
+	vec4 wy = cubic(f.y);
+	vec3 s00 = texture2D(uTex, base + vec2(-o.x, -o.y)).rgb;
+	vec3 s10 = texture2D(uTex, base + vec2(0.0, -o.y)).rgb;
+	vec3 s20 = texture2D(uTex, base + vec2(o.x, -o.y)).rgb;
+	vec3 s30 = texture2D(uTex, base + vec2(2.0 * o.x, -o.y)).rgb;
+	vec3 s01 = texture2D(uTex, base + vec2(-o.x, 0.0)).rgb;
+	vec3 s11 = texture2D(uTex, base).rgb;
+	vec3 s21 = texture2D(uTex, base + vec2(o.x, 0.0)).rgb;
+	vec3 s31 = texture2D(uTex, base + vec2(2.0 * o.x, 0.0)).rgb;
+	vec3 s02 = texture2D(uTex, base + vec2(-o.x, o.y)).rgb;
+	vec3 s12 = texture2D(uTex, base + vec2(0.0, o.y)).rgb;
+	vec3 s22 = texture2D(uTex, base + vec2(o.x, o.y)).rgb;
+	vec3 s32 = texture2D(uTex, base + vec2(2.0 * o.x, o.y)).rgb;
+	vec3 s03 = texture2D(uTex, base + vec2(-o.x, 2.0 * o.y)).rgb;
+	vec3 s13 = texture2D(uTex, base + vec2(0.0, 2.0 * o.y)).rgb;
+	vec3 s23 = texture2D(uTex, base + vec2(o.x, 2.0 * o.y)).rgb;
+	vec3 s33 = texture2D(uTex, base + vec2(2.0 * o.x, 2.0 * o.y)).rgb;
+	vec3 row0 = s00 * wx.x + s10 * wx.y + s20 * wx.z + s30 * wx.w;
+	vec3 row1 = s01 * wx.x + s11 * wx.y + s21 * wx.z + s31 * wx.w;
+	vec3 row2 = s02 * wx.x + s12 * wx.y + s22 * wx.z + s32 * wx.w;
+	vec3 row3 = s03 * wx.x + s13 * wx.y + s23 * wx.z + s33 * wx.w;
+	vec3 acc = row0 * wy.x + row1 * wy.y + row2 * wy.z + row3 * wy.w;
+	return acc;
+}
+vec3 lanczos2(vec2 uv) {
+	vec2 texSize = uSrcSize;
+	vec2 t = uv * texSize - 0.5;
+	vec2 f = fract(t);
+	vec2 base = (floor(t) + 0.5) / texSize;
+	vec2 o = 1.0 / texSize;
+	float w00 = lanczos(-1.0 - f.x) * lanczos(-1.0 - f.y);
+	float w10 = lanczos(0.0 - f.x) * lanczos(-1.0 - f.y);
+	float w20 = lanczos(1.0 - f.x) * lanczos(-1.0 - f.y);
+	float w30 = lanczos(2.0 - f.x) * lanczos(-1.0 - f.y);
+	float w01 = lanczos(-1.0 - f.x) * lanczos(0.0 - f.y);
+	float w11 = lanczos(0.0 - f.x) * lanczos(0.0 - f.y);
+	float w21 = lanczos(1.0 - f.x) * lanczos(0.0 - f.y);
+	float w31 = lanczos(2.0 - f.x) * lanczos(0.0 - f.y);
+	float w02 = lanczos(-1.0 - f.x) * lanczos(1.0 - f.y);
+	float w12 = lanczos(0.0 - f.x) * lanczos(1.0 - f.y);
+	float w22 = lanczos(1.0 - f.x) * lanczos(1.0 - f.y);
+	float w32 = lanczos(2.0 - f.x) * lanczos(1.0 - f.y);
+	float w03 = lanczos(-1.0 - f.x) * lanczos(2.0 - f.y);
+	float w13 = lanczos(0.0 - f.x) * lanczos(2.0 - f.y);
+	float w23 = lanczos(1.0 - f.x) * lanczos(2.0 - f.y);
+	float w33 = lanczos(2.0 - f.x) * lanczos(2.0 - f.y);
+	vec3 s00 = texture2D(uTex, base + vec2(-o.x, -o.y)).rgb;
+	vec3 s10 = texture2D(uTex, base + vec2(0.0, -o.y)).rgb;
+	vec3 s20 = texture2D(uTex, base + vec2(o.x, -o.y)).rgb;
+	vec3 s30 = texture2D(uTex, base + vec2(2.0 * o.x, -o.y)).rgb;
+	vec3 s01 = texture2D(uTex, base + vec2(-o.x, 0.0)).rgb;
+	vec3 s11 = texture2D(uTex, base).rgb;
+	vec3 s21 = texture2D(uTex, base + vec2(o.x, 0.0)).rgb;
+	vec3 s31 = texture2D(uTex, base + vec2(2.0 * o.x, 0.0)).rgb;
+	vec3 s02 = texture2D(uTex, base + vec2(-o.x, o.y)).rgb;
+	vec3 s12 = texture2D(uTex, base + vec2(0.0, o.y)).rgb;
+	vec3 s22 = texture2D(uTex, base + vec2(o.x, o.y)).rgb;
+	vec3 s32 = texture2D(uTex, base + vec2(2.0 * o.x, o.y)).rgb;
+	vec3 s03 = texture2D(uTex, base + vec2(-o.x, 2.0 * o.y)).rgb;
+	vec3 s13 = texture2D(uTex, base + vec2(0.0, 2.0 * o.y)).rgb;
+	vec3 s23 = texture2D(uTex, base + vec2(o.x, 2.0 * o.y)).rgb;
+	vec3 s33 = texture2D(uTex, base + vec2(2.0 * o.x, 2.0 * o.y)).rgb;
+	vec3 acc = s00 * w00 + s10 * w10 + s20 * w20 + s30 * w30
+		+ s01 * w01 + s11 * w11 + s21 * w21 + s31 * w31
+		+ s02 * w02 + s12 * w12 + s22 * w22 + s32 * w32
+		+ s03 * w03 + s13 * w13 + s23 * w23 + s33 * w33;
+	float wsum = w00 + w10 + w20 + w30 + w01 + w11 + w21 + w31
+		+ w02 + w12 + w22 + w32 + w03 + w13 + w23 + w33;
+	return acc / max(wsum, 0.0001);
+}
+vec3 checker(vec2 uv) {
+	vec2 px = 1.0 / uSrcSize;
+	vec3 c = texture2D(uTex, uv).rgb;
+	vec3 a = texture2D(uTex, uv + vec2(px.x, px.y)).rgb;
+	vec3 b = texture2D(uTex, uv + vec2(-px.x, -px.y)).rgb;
+	vec3 d = texture2D(uTex, uv + vec2(px.x, -px.y)).rgb;
+	vec3 e = texture2D(uTex, uv + vec2(-px.x, px.y)).rgb;
+	float phase = mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0);
+	vec3 diag = phase < 0.5 ? (a + b) * 0.5 : (d + e) * 0.5;
+	return c * 0.4 + diag * 0.6;
+}
+vec3 neural(vec2 uv) {
+	vec2 px = 1.0 / uSrcSize;
+	vec3 c = texture2D(uTex, uv).rgb;
+	vec3 n = texture2D(uTex, uv + vec2(0.0, px.y)).rgb;
+	vec3 s = texture2D(uTex, uv - vec2(0.0, px.y)).rgb;
+	vec3 w = texture2D(uTex, uv - vec2(px.x, 0.0)).rgb;
+	vec3 e = texture2D(uTex, uv + vec2(px.x, 0.0)).rgb;
+	vec3 avg = (n + s + w + e) * 0.25;
+	float edge = clamp(length(c - avg) * 4.0, 0.0, 1.0);
+	vec3 sharp = c + (c - avg) * (0.55 + 0.55 * edge);
+	// Keep the result inside the local cross range: no halos on flat sky.
+	vec3 mn = min(min(n, s), min(w, e));
+	vec3 mx = max(max(n, s), max(w, e));
+	return clamp(sharp, mn, mx);
+}
+vec3 boxDown(vec2 uv) {
+	vec2 px = 1.0 / uSrcSize;
+	float ratio = uSrcSize.x / max(uOutSize.x, 1.0);
+	// True box resolve for supersampling: one output pixel averages the exact
+	// 2x2 / 4x4 block of source texels. A single bilinear tap only used the
+	// centre four texels of a 4x4 block, i.e. 4x render with 2x filtering.
+	if (ratio >= 3.0) {
+		vec3 acc = vec3(0.0);
+		for (int y = 0; y < 4; y++) {
+			for (int x = 0; x < 4; x++) {
+				vec2 o = (vec2(float(x), float(y)) - 1.5) * px;
+				acc += texture2D(uTex, uv + o).rgb;
+			}
+		}
+		return acc * 0.0625;
+	}
+	if (ratio >= 1.75) {
+		vec3 acc = vec3(0.0);
+		acc += texture2D(uTex, uv - px * 0.5).rgb;
+		acc += texture2D(uTex, uv + vec2(px.x, -px.y) * 0.5).rgb;
+		acc += texture2D(uTex, uv + vec2(-px.x, px.y) * 0.5).rgb;
+		acc += texture2D(uTex, uv + px * 0.5).rgb;
+		return acc * 0.25;
+	}
+	return texture2D(uTex, uv).rgb;
+}
+void main() {
+	vec2 uv = vUv;
+	if (uMode == 1) {
+		gl_FragColor = vec4(bicubic(uv), 1.0);
+	} else if (uMode == 2) {
+		gl_FragColor = vec4(lanczos2(uv), 1.0);
+	} else if (uMode == 5) {
+		gl_FragColor = vec4(checker(uv), 1.0);
+	} else if (uMode == 6) {
+		gl_FragColor = vec4(neural(uv), 1.0);
+	} else {
+		gl_FragColor = vec4(boxDown(uv), 1.0);
+	}
+}
+`;
+
+			const EASU_FRAG = String.raw`
+precision highp float;
+// AMD FidelityFX FSR1 EASU, 12-tap, GLSL ES 1.00 port.
+// Copyright (c) 2021 Advanced Micro Devices, Inc. MIT licensed.
+// See NOTICE for the full attribution.
+uniform sampler2D uTex;
+uniform vec2 uSrcSize;
+varying vec2 vUv;
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+void easuTap(inout vec3 aC, inout float aW, vec2 off, vec2 dir, vec2 len2, float lob, float clp, vec3 c) {
+	vec2 v = vec2(off.x * dir.x + off.y * dir.y, off.x * (-dir.y) + off.y * dir.x);
+	v *= len2;
+	float d2 = min(dot(v, v), clp);
+	float wB = (2.0 / 5.0) * d2 - 1.0;
+	float wA = lob * d2 - 1.0;
+	wB *= wB;
+	wA *= wA;
+	wB = (25.0 / 16.0) * wB - (25.0 / 16.0 - 1.0);
+	float w = wB * wA;
+	aC += c * w;
+	aW += w;
+}
+void easuSet(inout vec2 dir, inout float len, float w, float lA, float lB, float lC, float lD, float lE) {
+	float dc = lD - lC;
+	float cb = lC - lB;
+	float lenX = max(abs(dc), abs(cb));
+	lenX = 1.0 / max(lenX, 1.0 / 32768.0);
+	float dirX = lD - lB;
+	dir.x += dirX * w;
+	lenX = clamp(abs(dirX) * lenX, 0.0, 1.0);
+	lenX *= lenX;
+	len += lenX * w;
+	float ec = lE - lC;
+	float ca = lC - lA;
+	float lenY = max(abs(ec), abs(ca));
+	lenY = 1.0 / max(lenY, 1.0 / 32768.0);
+	float dirY = lE - lA;
+	dir.y += dirY * w;
+	lenY = clamp(abs(dirY) * lenY, 0.0, 1.0);
+	lenY *= lenY;
+	len += lenY * w;
+}
+void main() {
+	vec2 srcPix = vUv * uSrcSize - 0.5;
+	vec2 fp = floor(srcPix);
+	vec2 pp = srcPix - fp;
+	vec2 px = 1.0 / uSrcSize;
+	vec2 p0 = (fp + 0.5) * px;
+	vec3 b = texture2D(uTex, p0 + vec2(0.0, -px.y)).rgb;
+	vec3 c = texture2D(uTex, p0 + vec2(px.x, -px.y)).rgb;
+	vec3 e = texture2D(uTex, p0 + vec2(-px.x, 0.0)).rgb;
+	vec3 f = texture2D(uTex, p0).rgb;
+	vec3 g = texture2D(uTex, p0 + vec2(px.x, 0.0)).rgb;
+	vec3 h = texture2D(uTex, p0 + vec2(2.0 * px.x, 0.0)).rgb;
+	vec3 i = texture2D(uTex, p0 + vec2(-px.x, px.y)).rgb;
+	vec3 j = texture2D(uTex, p0 + vec2(0.0, px.y)).rgb;
+	vec3 k = texture2D(uTex, p0 + vec2(px.x, px.y)).rgb;
+	vec3 l = texture2D(uTex, p0 + vec2(2.0 * px.x, px.y)).rgb;
+	vec3 n = texture2D(uTex, p0 + vec2(0.0, 2.0 * px.y)).rgb;
+	vec3 o = texture2D(uTex, p0 + vec2(px.x, 2.0 * px.y)).rgb;
+	float bL = luma(b), cL = luma(c), eL = luma(e), fL = luma(f), gL = luma(g);
+	float hL = luma(h), iL = luma(i), jL = luma(j), kL = luma(k), lL = luma(l);
+	float nL = luma(n), oL = luma(o);
+	vec2 dir = vec2(0.0);
+	float len = 0.0;
+	easuSet(dir, len, (1.0 - pp.x) * (1.0 - pp.y), bL, eL, fL, gL, jL);
+	easuSet(dir, len, pp.x * (1.0 - pp.y), cL, fL, gL, hL, kL);
+	easuSet(dir, len, (1.0 - pp.x) * pp.y, fL, iL, jL, kL, nL);
+	easuSet(dir, len, pp.x * pp.y, gL, jL, kL, lL, oL);
+	vec2 dir2 = dir * dir;
+	float dirR = dir2.x + dir2.y;
+	bool zro = dirR < (1.0 / 32768.0);
+	dirR = inversesqrt(max(dirR, 1.0 / 32768.0));
+	dirR = zro ? 1.0 : dirR;
+	dir.x = zro ? 1.0 : dir.x;
+	dir *= dirR;
+	len *= 0.5;
+	len *= len;
+	float stretch = dot(dir, dir) / max(abs(dir.x), abs(dir.y));
+	vec2 len2 = vec2(1.0 + (stretch - 1.0) * len, 1.0 - 0.5 * len);
+	float lob = 0.5 + ((1.0 / 4.0 - 0.04) - 0.5) * len;
+	float clp = 1.0 / lob;
+	vec3 min4 = min(min(f, h), min(j, k));
+	vec3 max4 = max(max(f, h), max(j, k));
+	vec3 aC = vec3(0.0);
+	float aW = 0.0;
+	easuTap(aC, aW, vec2(0.0, -1.0) - pp, dir, len2, lob, clp, b);
+	easuTap(aC, aW, vec2(1.0, -1.0) - pp, dir, len2, lob, clp, c);
+	easuTap(aC, aW, vec2(-1.0, 1.0) - pp, dir, len2, lob, clp, i);
+	easuTap(aC, aW, vec2(0.0, 1.0) - pp, dir, len2, lob, clp, j);
+	easuTap(aC, aW, vec2(0.0, 0.0) - pp, dir, len2, lob, clp, f);
+	easuTap(aC, aW, vec2(-1.0, 0.0) - pp, dir, len2, lob, clp, e);
+	easuTap(aC, aW, vec2(1.0, 1.0) - pp, dir, len2, lob, clp, k);
+	easuTap(aC, aW, vec2(2.0, 1.0) - pp, dir, len2, lob, clp, l);
+	easuTap(aC, aW, vec2(2.0, 0.0) - pp, dir, len2, lob, clp, h);
+	easuTap(aC, aW, vec2(1.0, 0.0) - pp, dir, len2, lob, clp, g);
+	easuTap(aC, aW, vec2(1.0, 2.0) - pp, dir, len2, lob, clp, o);
+	easuTap(aC, aW, vec2(0.0, 2.0) - pp, dir, len2, lob, clp, n);
+	gl_FragColor = vec4(clamp(aC / max(aW, 1.0 / 32768.0), min4, max4), 1.0);
+}
+`;
+
+			const RCAS_FRAG = String.raw`
+precision highp float;
+// AMD FidelityFX FSR1 RCAS (contrast-adaptive sharpening), GLSL ES 1.00 port.
+// Copyright (c) 2021 Advanced Micro Devices, Inc. MIT licensed.
+uniform sampler2D uTex;
+uniform vec2 uSrcSize;
+uniform float uSharp;
+varying vec2 vUv;
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+void main() {
+	vec2 px = 1.0 / uSrcSize;
+	vec3 b = texture2D(uTex, vUv + vec2(0.0, -px.y)).rgb;
+	vec3 d = texture2D(uTex, vUv + vec2(-px.x, 0.0)).rgb;
+	vec3 e = texture2D(uTex, vUv).rgb;
+	vec3 f = texture2D(uTex, vUv + vec2(px.x, 0.0)).rgb;
+	vec3 h = texture2D(uTex, vUv + vec2(0.0, px.y)).rgb;
+	float bL = luma(b), dL = luma(d), eL = luma(e), fL = luma(f), hL = luma(h);
+	vec3 mn4 = min(min(b, d), min(f, h));
+	vec3 mx4 = max(max(b, d), max(f, h));
+	vec3 hitMin = min(mn4, e) / max(4.0 * mx4, vec3(1.0 / 32768.0));
+	vec3 denom = min(4.0 * mn4 - 4.0, vec3(-1.0 / 32768.0));
+	vec3 hitMax = (vec3(1.0) - max(mx4, e)) / denom;
+	vec3 lobe3 = max(-hitMin, hitMax);
+	float lobe = max(-(0.25 - 1.0 / 16.0), min(max(max(lobe3.r, lobe3.g), lobe3.b), 0.0)) * uSharp;
+	float rcpL = 1.0 / (4.0 * lobe + 1.0);
+	gl_FragColor = vec4((lobe * (b + d + h + f) + e) * rcpL, 1.0);
+}
+`;
+
+			const TAAU_FRAG = String.raw`
+precision mediump float;
+uniform sampler2D uTex;
+uniform sampler2D uHist;
+uniform vec2 uSrcSize;
+uniform vec2 uOutSize;
+uniform float uBlend;
+varying vec2 vUv;
+void main() {
+	vec2 px = 1.0 / uOutSize;
+	vec3 c = texture2D(uTex, vUv).rgb;
+	vec3 h = texture2D(uHist, vUv).rgb;
+	vec3 mn = c;
+	vec3 mx = c;
+	for (int j = -1; j <= 1; j++) {
+		for (int i = -1; i <= 1; i++) {
+			vec3 n = texture2D(uTex, vUv + vec2(float(i), float(j)) * px).rgb;
+			mn = min(mn, n);
+			mx = max(mx, n);
+		}
+	}
+	h = clamp(h, mn, mx);
+	gl_FragColor = vec4(mix(h, c, uBlend), 1.0);
+}
+`;
+
+			const COPY_FRAG = String.raw`
+precision mediump float;
+uniform sampler2D uTex;
+varying vec2 vUv;
+void main() { gl_FragColor = vec4(texture2D(uTex, vUv).rgb, 1.0); }
+`;
+
+			function program(frag) {
+				try {
+					const p = gl.createProgram();
+					gl.attachShader(p, compileShader(gl, gl.VERTEX_SHADER, POST_VERT));
+					gl.attachShader(p, compileShader(gl, gl.FRAGMENT_SHADER, frag));
+					gl.linkProgram(p);
+					if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+						console.warn("[liquid-glass] upscaler link:", gl.getProgramInfoLog(p));
+						gl.deleteProgram(p);
+						return null;
+					}
+					return { p, aPos: gl.getAttribLocation(p, "aPos") };
+				} catch (error) {
+					console.warn("[liquid-glass] upscaler compile:", error);
+					return null;
+				}
+			}
+
+			const spatial = program(SPATIAL_FRAG);
+			const easu = program(EASU_FRAG);
+			const rcas = program(RCAS_FRAG);
+			const taau = program(TAAU_FRAG);
+			const copy = program(COPY_FRAG);
+			const uniforms = {};
+			const loc = (entry, name) => (entry ? gl.getUniformLocation(entry.p, name) : null);
+			if (spatial) {
+				uniforms.spatial = {
+					tex: loc(spatial, "uTex"), src: loc(spatial, "uSrcSize"), out: loc(spatial, "uOutSize"), mode: loc(spatial, "uMode")
+				};
+			}
+			if (easu) uniforms.easu = { tex: loc(easu, "uTex"), src: loc(easu, "uSrcSize") };
+			if (rcas) uniforms.rcas = { tex: loc(rcas, "uTex"), src: loc(rcas, "uSrcSize"), sharp: loc(rcas, "uSharp") };
+			if (taau) uniforms.taau = { tex: loc(taau, "uTex"), hist: loc(taau, "uHist"), src: loc(taau, "uSrcSize"), out: loc(taau, "uOutSize"), blend: loc(taau, "uBlend") };
+			if (copy) uniforms.copy = { tex: loc(copy, "uTex") };
+
+			let temp = null;
+			let histA = null;
+			let histB = null;
+			let histValid = false;
+			// Live wallpapers invalidate history every frame: a 0.16 blend leaves
+			// 84% of the previous video frame on screen (visible ghosting/judder).
+			// The caller flips this whenever a video/animation source attaches.
+			let liveMotion = false;
+			let outWidth = 0;
+			let outHeight = 0;
+			let options = { mode: "off" };
+			let frames = 0;
+			let lastMode = "off";
+
+			function free(target) {
+				if (!target) return null;
+				gl.deleteFramebuffer(target.fbo);
+				gl.deleteTexture(target.tex);
+				return null;
+			}
+
+			function target(current, width, height) {
+				if (current && current.width === width && current.height === height) return current;
+				if (current) {
+					gl.deleteFramebuffer(current.fbo);
+					gl.deleteTexture(current.tex);
+				}
+				const tex = gl.createTexture();
+				gl.bindTexture(gl.TEXTURE_2D, tex);
+				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+				const fbo = gl.createFramebuffer();
+				gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+				gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+				gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+				return { tex, fbo, width, height };
+			}
+
+			function use(entry) {
+				gl.useProgram(entry.p);
+				gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+				if (entry.aPos >= 0) {
+					gl.enableVertexAttribArray(entry.aPos);
+					gl.vertexAttribPointer(entry.aPos, 2, gl.FLOAT, false, 0, 0);
+				}
+			}
+
+			function draw(entry, targetFbo, width, height) {
+				gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo);
+				gl.viewport(0, 0, width, height);
+				use(entry);
+				gl.drawArrays(gl.TRIANGLES, 0, 3);
+			}
+
+			function resetHistory() {
+				histValid = false;
+				histA = free(histA);
+				histB = free(histB);
+			}
+
+			function setOptions(next) {
+				if (!next || typeof next !== "object") return;
+				if (typeof next.mode === "string") options.mode = next.mode;
+			}
+
+			/** Live video must not accumulate temporal history; see liveMotion. */
+			function setLiveMotion(value) {
+				const next = Boolean(value);
+				if (next === liveMotion) return;
+				liveMotion = next;
+				resetHistory();
+			}
+
+			/** Reset when the output size changes: stale history is a smear. */
+			function prepare(width, height) {
+				if (width === outWidth && height === outHeight) return;
+				outWidth = width;
+				outHeight = height;
+				temp = free(temp);
+				histA = free(histA);
+				histB = free(histB);
+				histValid = false;
+			}
+
+			/**
+			 * Draw one scene texture to the default framebuffer.
+			 * scene: { tex, width, height }; outW/outH: canvas backing size.
+			 */
+			function render(scene, outW, outH) {
+				if (!scene || !scene.tex || !outW || !outH) return false;
+				prepare(outW, outH);
+				const mode = options.mode || "off";
+				lastMode = mode;
+				gl.disable(gl.BLEND);
+				gl.disable(gl.DEPTH_TEST);
+				if (mode === "off" || mode === "bilinear") {
+					if (!spatial) return false;
+					use(spatial);
+					gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+					gl.viewport(0, 0, outW, outH);
+					gl.activeTexture(gl.TEXTURE0);
+					gl.bindTexture(gl.TEXTURE_2D, scene.tex);
+					gl.uniform1i(uniforms.spatial.tex, 0);
+					gl.uniform2f(uniforms.spatial.src, scene.width, scene.height);
+					gl.uniform2f(uniforms.spatial.out, outW, outH);
+					gl.uniform1i(uniforms.spatial.mode, mode === "off" ? 0 : 0);
+					gl.drawArrays(gl.TRIANGLES, 0, 3);
+				} else if (mode === "fsr1") {
+					if (!easu || !rcas) return false;
+					temp = target(temp, outW, outH);
+					use(easu);
+					gl.bindFramebuffer(gl.FRAMEBUFFER, temp.fbo);
+					gl.viewport(0, 0, outW, outH);
+					gl.activeTexture(gl.TEXTURE0);
+					gl.bindTexture(gl.TEXTURE_2D, scene.tex);
+					gl.uniform1i(uniforms.easu.tex, 0);
+					gl.uniform2f(uniforms.easu.src, scene.width, scene.height);
+					gl.drawArrays(gl.TRIANGLES, 0, 3);
+					use(rcas);
+					gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+					gl.viewport(0, 0, outW, outH);
+					gl.activeTexture(gl.TEXTURE0);
+					gl.bindTexture(gl.TEXTURE_2D, temp.tex);
+					gl.uniform1i(uniforms.rcas.tex, 0);
+					gl.uniform2f(uniforms.rcas.src, outW, outH);
+					gl.uniform1f(uniforms.rcas.sharp, 0.8);
+					gl.drawArrays(gl.TRIANGLES, 0, 3);
+				} else if (mode === "taau" && liveMotion) {
+					// A moving video has no coherent sub-pixel history. Temporal
+					// accumulation would blend 84% of the previous frame in, which reads
+					// as a permanent smear and makes every cut look like a hitch. Pay for
+					// one bilinear tap on motion instead of twelve temporal taps plus a
+					// copy; the glass hides the difference anyway.
+					if (!spatial) return false;
+					use(spatial);
+					gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+					gl.viewport(0, 0, outW, outH);
+					gl.activeTexture(gl.TEXTURE0);
+					gl.bindTexture(gl.TEXTURE_2D, scene.tex);
+					gl.uniform1i(uniforms.spatial.tex, 0);
+					gl.uniform2f(uniforms.spatial.src, scene.width, scene.height);
+					gl.uniform2f(uniforms.spatial.out, outW, outH);
+					gl.uniform1i(uniforms.spatial.mode, 0);
+					gl.drawArrays(gl.TRIANGLES, 0, 3);
+				} else if (mode === "taau") {
+					if (!taau || !spatial || !copy) return false;
+					if (!histA) histA = target(histA, outW, outH);
+					if (!histB) histB = target(histB, outW, outH);
+					if (!histValid) {
+						use(spatial);
+						gl.bindFramebuffer(gl.FRAMEBUFFER, histA.fbo);
+						gl.viewport(0, 0, outW, outH);
+						gl.activeTexture(gl.TEXTURE0);
+						gl.bindTexture(gl.TEXTURE_2D, scene.tex);
+						gl.uniform1i(uniforms.spatial.tex, 0);
+						gl.uniform2f(uniforms.spatial.src, scene.width, scene.height);
+						gl.uniform2f(uniforms.spatial.out, outW, outH);
+						gl.uniform1i(uniforms.spatial.mode, 0);
+						gl.drawArrays(gl.TRIANGLES, 0, 3);
+						histValid = true;
+					} else {
+						use(taau);
+						gl.bindFramebuffer(gl.FRAMEBUFFER, histB.fbo);
+						gl.viewport(0, 0, outW, outH);
+						gl.activeTexture(gl.TEXTURE0);
+						gl.bindTexture(gl.TEXTURE_2D, scene.tex);
+						gl.activeTexture(gl.TEXTURE1);
+						gl.bindTexture(gl.TEXTURE_2D, histA.tex);
+						gl.uniform1i(uniforms.taau.tex, 0);
+						gl.uniform1i(uniforms.taau.hist, 1);
+						gl.uniform2f(uniforms.taau.src, scene.width, scene.height);
+						gl.uniform2f(uniforms.taau.out, outW, outH);
+						gl.uniform1f(uniforms.taau.blend, 0.16);
+						gl.drawArrays(gl.TRIANGLES, 0, 3);
+						const swap = histA;
+						histA = histB;
+						histB = swap;
+					}
+					// Present the history buffer. A separate copy avoids relying on
+					// implicit feedback loops between the FBO and the canvas.
+					use(copy);
+					gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+					gl.viewport(0, 0, outW, outH);
+					gl.activeTexture(gl.TEXTURE0);
+					gl.bindTexture(gl.TEXTURE_2D, histA.tex);
+					gl.uniform1i(uniforms.copy.tex, 0);
+					gl.drawArrays(gl.TRIANGLES, 0, 3);
+				} else {
+					if (!spatial) return false;
+					const modeMap = { bicubic: 1, lanczos: 2, checker: 5, neural: 6 };
+					const modeId = modeMap[mode] ?? 0;
+					use(spatial);
+					gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+					gl.viewport(0, 0, outW, outH);
+					gl.activeTexture(gl.TEXTURE0);
+					gl.bindTexture(gl.TEXTURE_2D, scene.tex);
+					gl.uniform1i(uniforms.spatial.tex, 0);
+					gl.uniform2f(uniforms.spatial.src, scene.width, scene.height);
+					gl.uniform2f(uniforms.spatial.out, outW, outH);
+					gl.uniform1i(uniforms.spatial.mode, modeId);
+					gl.drawArrays(gl.TRIANGLES, 0, 3);
+				}
+				gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+				frames += 1;
+				return true;
+			}
+
+			function dispose() {
+				temp = free(temp);
+				histA = free(histA);
+				histB = free(histB);
+				for (const entry of [spatial, easu, rcas, taau, copy]) {
+					if (entry) gl.deleteProgram(entry.p);
+				}
+				gl.deleteBuffer(buffer);
+			}
+
+			return {
+				setOptions,
+				setLiveMotion,
+				render,
+				resetHistory,
+				dispose,
+				stats() {
+					return { mode: lastMode, frames, out: [outWidth, outHeight], history: histValid };
+				}
+			};
+		}
 		function createLiquidCanvas(options = {}) {
 			const onFault = typeof options.onFault === "function" ? options.onFault : () => {};
 			const onInk = typeof options.onInk === "function" ? options.onInk : null;
@@ -4563,6 +16271,13 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 			// The canvas stays transparent until the first wallpaper frame is on
 			// screen, so startup never flashes a black pane.
 			let shown = false;
+			function reveal() {
+				if (shown) return;
+				shown = true;
+				// Inline !important: a stylesheet that parks the canvas with
+				// opacity:0 !important must never keep a painted frame invisible.
+				canvas.style.setProperty("opacity", "1", "important");
+			}
 			let running = false;
 			let frame = 0;
 			let lastRenderAt = 0;
@@ -4608,6 +16323,7 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 
 			const uniforms = {
 				res: gl.getUniformLocation(program, "uRes"),
+				jitter: gl.getUniformLocation(program, "uJitter"),
 				screen: gl.getUniformLocation(program, "uScreen"),
 				win: gl.getUniformLocation(program, "uWin"),
 				scale: gl.getUniformLocation(program, "uScale"),
@@ -4653,6 +16369,16 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 			}
 
 			let texture = null;
+			// Upscaler / AA stage. `off` keeps the legacy direct-to-canvas path.
+			// The scene is rendered into `sceneTarget` only when a mode is active.
+			const upscale = { mode: "off", scale: 1, msaa: 1 };
+			const upscaler = typeof createUpscaler === "function" ? createUpscaler(gl) : null;
+			let sceneTarget = null;
+			const JITTER = [
+				[0, 0], [-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25],
+				[-0.375, 0], [0.375, 0], [0, -0.375], [0, 0.375]
+			];
+			let jitterIndex = 0;
 			/** Blurred copy of the wallpaper: { tex, fbo, width, height }. */
 			let blurTarget = null;
 			/** Ping-pong partner for multi-pass blur; always a scratch buffer. */
@@ -4668,11 +16394,21 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 			// instead of freezing on the first decoded frame.
 			let liveSource = null;
 			let liveTimer = 0;
+			let inkTimer = 0;
 			let liveCanvas = null;
 			let lastUploadAt = 0;
 			let lastLiveTime = -1;
 			// Fallback cadence only: sources with a frame clock drive their own uploads.
 			const LIVE_INTERVAL = 33;
+			// Motion wallpapers cap the post-process canvas below the static 1.5x DPR.
+			// A live frame invalidates every backdrop-filter in the window, and the
+			// compositor blurs those regions from the canvas at its backing size. At
+			// 1.5x DPR one 1680x1119 FSR frame plus the UI blurs sat right at the
+			// 33 ms budget; the video is already soft glass, so 1x (with a 1.4 MP
+			// absolute ceiling for large windows) is visually indistinguishable and
+			// leaves real headroom. Static wallpapers keep full DPR sharpness.
+			const LIVE_UPSCALE_DPR = 1;
+			const LIVE_UPSCALE_PIXELS = 1400000;
 			const clock = { start: performance.now() };
 			const mouse = { x: 0, y: 0 };
 			let lastMouseAt = 0;
@@ -4690,7 +16426,16 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 			}
 
 			function resize() {
-				const ratio = dpr() * SCALES[scaleIndex];
+				// With an upscaler active the low internal resolution lives in
+				// sceneTarget, not in the canvas. For live motion, however, the
+				// post-process output itself is the expensive surface: cap it so FSR
+				// and the compositor's backdrop blurs do not run at full DPR.
+				const liveUpscale = upscale.mode !== "off" && Boolean(liveSource);
+				const outputDpr = liveUpscale ? Math.min(dpr(), LIVE_UPSCALE_DPR) : dpr();
+				const pixelCap = liveUpscale
+					? Math.sqrt(LIVE_UPSCALE_PIXELS / Math.max(1, window.innerWidth * window.innerHeight))
+					: Infinity;
+				const ratio = Math.min(outputDpr, pixelCap) * (upscale.mode === "off" ? SCALES[scaleIndex] : 1);
 				const width = Math.max(1, Math.round(window.innerWidth * ratio));
 				const height = Math.max(1, Math.round(window.innerHeight * ratio));
 				if (canvas.width !== width || canvas.height !== height) {
@@ -4754,6 +16499,8 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 			function stopLiveWallpaper() {
 				if (liveTimer) clearInterval(liveTimer);
 				liveTimer = 0;
+				if (inkTimer) clearInterval(inkTimer);
+				inkTimer = 0;
 				if (liveSource) liveSource.stopFrames?.();
 				if (liveSource) liveSource.dispose();
 				liveSource = null;
@@ -4774,21 +16521,32 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				const element = liveSource.element;
 				if (element && typeof element.currentTime === "number") {
 					if (element.currentTime === lastLiveTime) return;
+					// A looping <video> decodes one near-black frame when it wraps to 0:00.
+					// Uploading it paints the whole glass black for ~110 ms — the "blink" on
+					// every loop. The timestamp makes that frame cheap to identify; the old
+					// per-frame colour probe cost a GPU readback on every upload.
+					const wrapped = lastLiveTime > 0.5 && element.currentTime < 0.15;
 					lastLiveTime = element.currentTime;
+					if (wrapped) return;
 				}
 				lastUploadAt = now;
 				const liveFrame = liveWallpaperFrame(liveSource, liveCanvas);
 				if (!liveFrame) return;
-				// A looping <video> decodes one near-black frame when it wraps to 0:00.
-				// Uploading it paints the whole glass black for ~110 ms — the "blink" on
-				// every loop. Skip that single frame; isBlackSwap() only fires on a dark
-				// frame right after a lit one and gives up after two tries, so a genuinely
-				// dark wallpaper is never stuck.
-				const liveSample = measureInk(liveFrame, 10);
-				if (liveSample && isBlackSwap(liveSample)) return;
 				gl.bindTexture(gl.TEXTURE_2D, texture.handle);
 				gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-				gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, liveFrame);
+				// A scene canvas is resized after the player reports the scene aspect.
+				// texSubImage2D would leave the old rows in place, so a size change has
+				// to reallocate the texture before uploading the new frame.
+				if (texture.width !== liveFrame.width || texture.height !== liveFrame.height) {
+					gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, liveFrame);
+					texture.width = liveFrame.width;
+					texture.height = liveFrame.height;
+				} else {
+					// DOM-source overload: width/height are only valid on the
+					// ArrayBufferView overload. Passing the canvas to the typed-array
+					// form throws and silently stops every live upload.
+					gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, liveFrame);
+				}
 				renderBlur();
 				lastRenderAt = 0;
 				schedule(true);
@@ -4805,7 +16563,22 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				// the compositor keeps presenting the (off-screen) video, which is not
 				// guaranteed. Both paths land in the same throttled upload.
 				liveTimer = setInterval(uploadLiveWallpaper, LIVE_INTERVAL);
+				// 2 Hz, not 4 Hz: measureInk forces a 2D canvas readback, and on a live
+				// video that sync lands in the middle of the frame loop. Text ink does not
+				// need four probes a second; the color transition is animated anyway.
+				inkTimer = setInterval(sampleLiveInk, 500);
 				if (source.onFrame) source.onFrame(uploadLiveWallpaper);
+			}
+
+			/**
+			 * Colour probes are far slower than one texture upload (getImageData forces a
+			 * pipeline sync), so live ink is sampled on its own 2 Hz clock. The canvas
+			 * already holds the newest uploaded frame; nothing is drawn twice.
+			 */
+			function sampleLiveInk() {
+				if (!liveCanvas || perf.paused.size) return;
+				const sample = measureInk(liveCanvas, 10);
+				if (sample && !isBlackSwap(sample)) onInk?.(sample);
 			}
 
 			/** Free one blur target (idempotent). */
@@ -4924,15 +16697,50 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 			}
 
 			function render(now) {
-				const ratio = resize();
-				gl.uniform2f(uniforms.res, canvas.width, canvas.height);
+				resize();
+				const outputW = canvas.width;
+				const outputH = canvas.height;
+				const active = Boolean(upscaler && (upscale.mode !== "off" || upscale.msaa > 1));
+				// Tell the post pass whether the source is moving video/animation. It
+				// disables temporal accumulation and resets stale history on transitions.
+				if (upscaler) upscaler.setLiveMotion?.(Boolean(liveSource));
+				// Internal resolution: upscale scale times the SSAA factor. The
+				// pixel budget keeps a 4K + 4x request from allocating a 8K
+				// RGBA texture on an iGPU.
+				const adaptive = upscale.mode === "off" ? 1 : SCALES[scaleIndex];
+				// Upscaling and SSAA are mutually exclusive. (The setting key is
+				// still "msaa" for compatibility; this is SSAA, not hardware MSAA.)
+				// Never multiply them: FSR1 at 65% plus 4x SSAA would render at
+				// 2.6x and then "upscale" to a smaller output, a downscale.
+				let factor =
+					upscale.mode === "off"
+						? Math.max(1, Math.min(4, upscale.msaa || 1))
+						: Math.max(0.125, Math.min(1, (upscale.scale || 1) * adaptive));
+				const budget = 16000000;
+				if (outputW * outputH * factor * factor > budget) {
+					factor = Math.max(0.25, Math.sqrt(budget / Math.max(1, outputW * outputH)));
+				}
+				const internalW = active ? Math.max(1, Math.round(outputW * factor)) : outputW;
+				const internalH = active ? Math.max(1, Math.round(outputH * factor)) : outputH;
+				const drawScale = internalW / Math.max(1, window.innerWidth);
+				const jitter = active && upscale.mode === "taau" ? JITTER[jitterIndex++ % JITTER.length] : [0, 0];
+
+				// Re-bind the main program: the post pass leaves its own program
+				// and vertex attribute state current.
+				gl.useProgram(program);
+				gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+				gl.enableVertexAttribArray(aPos);
+				gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+				gl.uniform2f(uniforms.res, internalW, internalH);
+				gl.uniform2f(uniforms.jitter, jitter[0], jitter[1]);
+				gl.uniform1f(uniforms.scale, drawScale);
 				gl.uniform1f(uniforms.time, (now - clock.start) / 1000);
 				gl.uniform1f(uniforms.sat, params.sat);
 				gl.uniform1f(uniforms.dim, params.dim);
 				gl.uniform1f(uniforms.flow, params.flow);
-			gl.uniform1f(uniforms.fit, params.fit);
-			gl.uniform2f(uniforms.pan, params.pan[0], params.pan[1]);
-			gl.uniform2f(uniforms.flip, params.flip[0], params.flip[1]);
+				gl.uniform1f(uniforms.fit, params.fit);
+				gl.uniform2f(uniforms.pan, params.pan[0], params.pan[1]);
+				gl.uniform2f(uniforms.flip, params.flip[0], params.flip[1]);
 				gl.uniform1f(uniforms.beat, onBeat ? Math.max(0, Math.min(1, Number(onBeat()) || 0)) : 0);
 				// Ripple only while the pointer is actually moving: a parked cursor
 				// skips the sin/exp pair for the whole screen.
@@ -4940,7 +16748,6 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				const geo = geometry();
 				gl.uniform2f(uniforms.screen, geo.screenW, geo.screenH);
 				gl.uniform2f(uniforms.win, geo.left, geo.winBottom);
-				gl.uniform1f(uniforms.scale, geo.scale);
 				gl.uniform1f(uniforms.dpr, geo.dpr);
 				gl.uniform2f(
 					uniforms.mouse,
@@ -4950,7 +16757,14 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				// The blurred prepass is the display source, so the shader samples it
 				// instead of the raw wallpaper — no compositor blur on top.
 				const source = blurTarget || texture;
-				if (source) {
+				const paint = (width, height, scale) => {
+					gl.useProgram(program);
+					gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+					gl.enableVertexAttribArray(aPos);
+					gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+					gl.uniform2f(uniforms.res, width, height);
+					gl.uniform1f(uniforms.scale, scale);
+					if (!source) return;
 					gl.activeTexture(gl.TEXTURE0);
 					gl.bindTexture(gl.TEXTURE_2D, blurTarget ? blurTarget.tex : texture.handle);
 					gl.uniform1i(uniforms.tex, 0);
@@ -4969,14 +16783,29 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						gl.uniform1i(uniforms.prev, 1);
 					}
 					gl.activeTexture(gl.TEXTURE0);
+					gl.drawArrays(gl.TRIANGLES, 0, 3);
+				};
+				if (active) {
+					sceneTarget = makeTarget(sceneTarget, internalW, internalH);
+					gl.bindFramebuffer(gl.FRAMEBUFFER, sceneTarget.fbo);
+					gl.viewport(0, 0, internalW, internalH);
+					paint(internalW, internalH, drawScale);
+					gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+					const ok = upscaler.render(sceneTarget, outputW, outputH);
+					if (!ok) {
+						// A shader compile failure must not leave a black canvas:
+						// fall back to the native path for the rest of the session.
+						upscale.mode = "off";
+						upscale.msaa = 1;
+						gl.viewport(0, 0, outputW, outputH);
+						paint(outputW, outputH, outputW / Math.max(1, window.innerWidth));
+					}
+				} else {
+					gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+					gl.viewport(0, 0, outputW, outputH);
+					paint(outputW, outputH, outputW / Math.max(1, window.innerWidth));
 				}
-				gl.drawArrays(gl.TRIANGLES, 0, 3);
-				if (!shown && source) {
-					shown = true;
-					// Inline !important: a stylesheet that parks the canvas with
-					// opacity:0 !important must never keep a painted frame invisible.
-					canvas.style.setProperty("opacity", "1", "important");
-				}
+				if (source) reveal();
 				perf.frames += 1;
 				lastRenderAt = now;
 			}
@@ -5114,6 +16943,78 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 			 * Pull a single frame out of a video wallpaper. Range support on the
 			 * host route means only the beginning + the seek target are fetched.
 			 */
+			/** Upload the first frame of a live source and start its upload clock. */
+			function startLiveSource(live) {
+				const canvas = document.createElement("canvas");
+				const liveFrame = liveWallpaperFrame(live, canvas);
+				if (!liveFrame) return false;
+				// A video may open on a black frame; that is a transient
+				// state, not a failed capture, so it must not refuse the
+				// wallpaper. Only skip its ink vote until it has content.
+				const liveSample = measureInk(liveFrame);
+				if (!isBlackSwap(liveSample)) onInk?.(liveSample);
+				const liveHandle = gl.createTexture();
+				gl.bindTexture(gl.TEXTURE_2D, liveHandle);
+				gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, liveFrame);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+				if (params.blur <= 0.5 && texture && snapshotTexture(texture.handle, texture.width, texture.height)) {
+					blendStart = performance.now();
+				}
+				if (texture) gl.deleteTexture(texture.handle);
+				texture = { handle: liveHandle, width: liveFrame.width, height: liveFrame.height };
+				textureError = "";
+				// The shader still runs under a paused rAF; reveal from the data path
+				// too so a wallpaper set while the window is hidden is visible on return.
+				reveal();
+				renderBlur();
+				startLiveWallpaper(live, canvas);
+				if (running) {
+					lastRenderAt = 0;
+					schedule(true);
+				}
+				return true;
+			}
+
+			/**
+			 * Use another WebGL2 canvas (for example the WebWallGL scene player) as
+			 * the live wallpaper source. The texture keeps the canvas resolution, so
+			 * the caller should size its stage to the scene aspect ratio first.
+			 */
+			async function setWallpaperCanvas(sourceCanvas) {
+				const request = ++textureRequest;
+				try {
+					stopLiveWallpaper();
+					if (!sourceCanvas || !sourceCanvas.width || !sourceCanvas.height) {
+						throw new Error("canvas wallpaper has no pixels yet");
+					}
+					const live = {
+						kind: "canvas",
+						element: sourceCanvas,
+						ready: Promise.resolve(true),
+						onFrame: null,
+						stopFrames() {},
+						dispose() {}
+					};
+					if (!startLiveSource(live)) throw new Error("canvas wallpaper has no frame");
+					if (request !== textureRequest) return false;
+					return true;
+				} catch (error) {
+					textureError = String(error?.message ?? error);
+					console.warn("[liquid-glass] canvas wallpaper failed", error);
+					return false;
+				}
+			}
+
+			/** Detach a live canvas/video source without replacing the current texture. */
+			function clearWallpaperSource() {
+				textureRequest++;
+				stopLiveWallpaper();
+			}
+
 			async function setWallpaper(url, kind = "image") {
 				const request = ++textureRequest;
 				try {
@@ -5128,36 +17029,9 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 							if (request !== textureRequest) return;
 							throw new Error("live wallpaper failed to decode");
 						}
-						const canvas = document.createElement("canvas");
-						const liveFrame = liveWallpaperFrame(live, canvas);
-						if (!liveFrame) {
+						if (!startLiveSource(live)) {
 							live.dispose();
 							throw new Error("live wallpaper has no frame");
-						}
-						// A video may open on a black frame; that is a transient
-						// state, not a failed capture, so it must not refuse the
-						// wallpaper. Only skip its ink vote until it has content.
-						const liveSample = measureInk(liveFrame);
-						if (!isBlackSwap(liveSample)) onInk?.(liveSample);
-						const liveHandle = gl.createTexture();
-						gl.bindTexture(gl.TEXTURE_2D, liveHandle);
-						gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-						gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, liveFrame);
-						gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-						gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-						gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-						gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-						if (params.blur <= 0.5 && texture && snapshotTexture(texture.handle, texture.width, texture.height)) {
-							blendStart = performance.now();
-						}
-						if (texture) gl.deleteTexture(texture.handle);
-						texture = { handle: liveHandle, width: liveFrame.width, height: liveFrame.height };
-						textureError = "";
-						renderBlur();
-						startLiveWallpaper(live, canvas);
-						if (running) {
-							lastRenderAt = 0;
-							schedule(true);
 						}
 						return true;
 					}
@@ -5218,20 +17092,25 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					if (texture) gl.deleteTexture(texture.handle);
 					texture = { handle, width: sourceWidth, height: sourceHeight };
 					textureError = "";
+					reveal();
 					renderBlur();
 					if (running) {
 						lastRenderAt = 0;
 						schedule(true);
 					}
+					return true;
 				} catch (error) {
 					textureError = String(error?.message ?? error);
 					console.warn("[liquid-glass] wallpaper texture failed", error);
+					return false;
 				}
 			}
 
 			return {
 				canvas,
 				setWallpaper,
+				setWallpaperCanvas,
+				clearWallpaperSource,
 				setParams(next) {
 					if (typeof next.sat === "number") params.sat = next.sat;
 					if (typeof next.dim === "number") params.dim = next.dim;
@@ -5260,6 +17139,32 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				setAutoScale(value) {
 					perf.autoScale = Boolean(value);
 					if (!perf.autoScale) setScale(0);
+				},
+				setUpscale(next) {
+					if (!next || typeof next !== "object") return;
+					const modes = ["off", "bilinear", "bicubic", "lanczos", "fsr1", "taau", "checker", "neural"];
+					const wantsMode = typeof next.mode === "string" && modes.includes(next.mode);
+					const wantsMsaa = Number.isFinite(next.msaa) && [1, 2, 4].includes(Number(next.msaa));
+					let nextMode = wantsMode ? next.mode : upscale.mode;
+					let nextMsaa = wantsMsaa ? Number(next.msaa) : upscale.msaa;
+					// Last line of defence for stale callers or older persisted
+					// settings: an explicit upscaler choice wins and forces AA to 1x.
+					if (nextMode !== "off" && nextMsaa > 1) {
+						if (wantsMode) nextMsaa = 1;
+						else if (wantsMsaa) nextMode = "off";
+						else nextMsaa = 1;
+					}
+					upscale.mode = nextMode;
+					upscale.msaa = nextMsaa;
+					if (Number.isFinite(next.scale)) upscale.scale = Math.max(0.25, Math.min(1, Number(next.scale)));
+					if (upscaler) {
+						upscaler.setOptions({ mode: upscale.mode });
+						if (upscale.mode !== "taau") upscaler.resetHistory();
+					}
+					if (upscale.mode === "off" && upscale.msaa === 1) sceneTarget = freeTarget(sceneTarget);
+					resize();
+					lastRenderAt = 0;
+					schedule(true);
 				},
 				setPaused(reason, paused) {
 					const key = String(reason || "manual");
@@ -5337,7 +17242,18 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						ms: Math.round((perf.ms || 0) * 10) / 10,
 						frameGap: Math.round((perf.frameGap || 0) * 10) / 10,
 						texErr: textureError || null,
-						canvases: document.querySelectorAll("canvas").length
+						upscale: { mode: upscale.mode, scale: upscale.scale, msaa: upscale.msaa, history: upscaler ? upscaler.stats().history : false },
+						canvases: document.querySelectorAll("canvas").length,
+						// Renderer-process JS heap, in MB. The rest of the renderer's
+						// footprint is DOM, decoded images and GPU buffers; separating
+						// the two stops a wallpaper plugin being blamed for the chat.
+						mem: performance.memory
+							? {
+									used: Math.round(performance.memory.usedJSHeapSize / 1048576),
+									total: Math.round(performance.memory.totalJSHeapSize / 1048576),
+									limit: Math.round(performance.memory.jsHeapSizeLimit / 1048576)
+								}
+							: null
 					};
 				},
 				start,
@@ -5354,6 +17270,8 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					if (blurTargetB) {
 						blurTargetB = freeTarget(blurTargetB);
 					}
+					sceneTarget = freeTarget(sceneTarget);
+					if (upscaler) upscaler.dispose();
 					if (prevBlur) {
 						gl.deleteTexture(prevBlur.tex);
 						prevBlur = null;
@@ -5416,6 +17334,3968 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				children
 			);
 		}
+/* WebWallGL codec: LZ4 and Wallpaper Engine TEX containers.
+ *
+ * The renderer is deliberately split from the scene model: this file has no
+ * DOM and no WebGL calls, so the same parsers can be exercised in Node and the
+ * browser. Every number read here is little endian, as in the package format.
+ */
+const WWGL = (window.__DSH_WWGL = window.__DSH_WWGL || {});
+WWGL.version = '0.1.0';
+
+/** @param {Uint8Array} src @param {number} size */
+WWGL.lz4 = function lz4(src, size) {
+  const dst = new Uint8Array(size);
+  let ip = 0;
+  let op = 0;
+  const end = src.length;
+  while (ip < end) {
+    const token = src[ip++];
+    let literals = token >>> 4;
+    if (literals === 15) {
+      for (;;) {
+        const extra = src[ip++];
+        literals += extra;
+        if (extra !== 255) break;
+      }
+    }
+    if (op + literals > size || ip + literals > end) throw new Error('lz4: literal run out of bounds');
+    for (let i = 0; i < literals; i++) dst[op++] = src[ip++];
+    if (ip >= end) break;
+    const offset = src[ip] | (src[ip + 1] << 8);
+    ip += 2;
+    if (!offset || offset > op) throw new Error('lz4: bad match offset');
+    let match = (token & 15) + 4;
+    if (match === 19) {
+      for (;;) {
+        const extra = src[ip++];
+        match += extra;
+        if (extra !== 255) break;
+      }
+    }
+    if (op + match > size) throw new Error('lz4: match overruns output');
+    for (let i = 0; i < match; i++) dst[op] = dst[op - offset], op++;
+  }
+  if (op !== size) throw new Error('lz4: expected ' + size + ' bytes, produced ' + op);
+  return dst;
+};
+
+const TEX_FORMATS = {
+  0: { name: 'rgba', bytes: 4 },
+  4: { name: 'dxt5', bytes: 1, block: 16, fourCC: 'DXT5' },
+  6: { name: 'dxt3', bytes: 1, block: 16, fourCC: 'DXT3' },
+  7: { name: 'dxt1', bytes: 1, block: 8, fourCC: 'DXT1' },
+  8: { name: 'rg', bytes: 2 },
+  9: { name: 'r', bytes: 1 }
+};
+
+function u32(bytes, offset) {
+  return (bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
+}
+
+function i32(bytes, offset) {
+  return bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24);
+}
+
+/** @param {ArrayBuffer|Uint8Array} input */
+WWGL.parseTex = function parseTex(input) {
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  const text = (start, length) => String.fromCharCode.apply(null, bytes.subarray(start, start + length));
+  if (text(0, 8) !== 'TEXV0005') throw new Error('not a TEXV0005 texture');
+  if (text(9, 8) !== 'TEXI0001') throw new Error('unsupported TEXI block at byte 9');
+  const formatId = i32(bytes, 18);
+  const format = TEX_FORMATS[formatId] || { name: 'unknown(' + formatId + ')', bytes: 0 };
+  const flags = i32(bytes, 22);
+  const width = i32(bytes, 26);
+  const height = i32(bytes, 30);
+  const frameWidth = i32(bytes, 34);
+  const frameHeight = i32(bytes, 38);
+  const tint = u32(bytes, 42);
+  const magic = text(46, 4);
+  if (magic !== 'TEXB') throw new Error('missing TEXB block at byte 46');
+  const version = text(50, 4);
+  if (!/^000[1-4]$/.test(version)) throw new Error('unsupported TEXB version ' + version);
+  // TEXB0004 condition variants insert a NUL-terminated JSON condition before
+  // the encoded payload. The image itself is still a plain PNG/JPEG stream.
+  if (version === '0004' && bytes[79] === 0x7b) {
+    let nul = 79;
+    const limit = Math.min(bytes.length, 79 + 8192);
+    while (nul < limit && bytes[nul] !== 0) nul++;
+    const scanEnd = Math.min(bytes.length - 8, nul + 65536);
+    for (let i = nul + 1; i < scanEnd; i++) {
+      const png = bytes[i] === 0x89 && bytes[i + 1] === 0x50 && bytes[i + 2] === 0x4e && bytes[i + 3] === 0x47;
+      const jpg = bytes[i] === 0xff && bytes[i + 1] === 0xd8 && bytes[i + 2] === 0xff;
+      if (!png && !jpg) continue;
+      const mime = png ? 'image/png' : 'image/jpeg';
+      const mipWidth = frameWidth || width;
+      const mipHeight = frameHeight || height;
+      return {
+        version,
+        formatId,
+        format: format.name,
+        bytesPerPixel: format.bytes,
+        blockBytes: format.block || 0,
+        flags,
+        width,
+        height,
+        frameWidth: mipWidth,
+        frameHeight: mipHeight,
+        tint,
+        conditional: text(79, nul - 79),
+        mips: [{
+          width: mipWidth,
+          height: mipHeight,
+          compression: 0,
+          rawSize: 0,
+          storedSize: bytes.length - i,
+          data: bytes.subarray(i),
+          jpeg: mime === 'image/jpeg',
+          encoded: true,
+          mime
+        }]
+      };
+    }
+  }
+  let pointer = 55;
+  const header = [];
+  let mipCount = 0;
+  let compressed = 0;
+  if (version === '0001') {
+    header.push(i32(bytes, pointer), i32(bytes, pointer + 4), i32(bytes, pointer + 8), i32(bytes, pointer + 12), i32(bytes, pointer + 16));
+    pointer += 20;
+    mipCount = 1;
+  } else if (version === '0002') {
+    header.push(i32(bytes, pointer), i32(bytes, pointer + 4), i32(bytes, pointer + 8), i32(bytes, pointer + 12), i32(bytes, pointer + 16), i32(bytes, pointer + 20), i32(bytes, pointer + 24));
+    pointer += 28;
+    mipCount = -1;
+  } else if (version === '0003') {
+    mipCount = i32(bytes, pointer + 8);
+    header.push(i32(bytes, pointer), i32(bytes, pointer + 4), mipCount, width, height, i32(bytes, pointer + 20), i32(bytes, pointer + 24), i32(bytes, pointer + 28));
+    pointer += 32;
+  } else {
+    mipCount = i32(bytes, pointer + 12);
+    header.push(i32(bytes, pointer), i32(bytes, pointer + 4), i32(bytes, pointer + 8), mipCount, width, height, i32(bytes, pointer + 24), i32(bytes, pointer + 28), i32(bytes, pointer + 32));
+    pointer += 36;
+  }
+  if (version === '0001') {
+    compressed = 0;
+  } else if (version === '0002') {
+    compressed = header[4];
+  } else if (version === '0003') {
+    compressed = header[5];
+  } else {
+    compressed = header[6];
+  }
+
+  /** @typedef {{ width:number,height:number,compression:number,rawSize:number,storedSize:number,data:Uint8Array,jpeg:boolean,encoded:boolean,mime:string }} Mip */
+  /** @type {Mip[]} */
+  const mips = [];
+  let index = 0;
+  for (;;) {
+    let w;
+    let h;
+    let comp;
+    let raw;
+    let stored;
+    if (index === 0) {
+      if (version === '0001') {
+        w = header[2];
+        h = header[3];
+        comp = 0;
+        raw = header[4];
+        stored = header[4];
+      } else if (version === '0002') {
+        w = header[2];
+        h = header[3];
+        comp = compressed;
+        raw = header[5];
+        stored = header[6];
+      } else if (version === '0003') {
+        w = header[3];
+        h = header[4];
+        comp = compressed;
+        raw = header[6];
+        stored = header[7];
+      } else {
+        w = header[4];
+        h = header[5];
+        comp = compressed;
+        raw = header[7];
+        stored = header[8];
+      }
+    } else {
+      if (pointer + 20 > bytes.length) break;
+      w = i32(bytes, pointer);
+      h = i32(bytes, pointer + 4);
+      comp = i32(bytes, pointer + 8);
+      raw = i32(bytes, pointer + 12);
+      stored = i32(bytes, pointer + 16);
+      pointer += 20;
+      if (!w || !h || w < 0 || h < 0 || stored < 0) break;
+    }
+    if (mipCount >= 0 && index >= mipCount) break;
+    const end = pointer + stored;
+    if (stored < 0 || end > bytes.length) throw new Error('texture mip ' + index + ' is truncated');
+    const payload = bytes.subarray(pointer, end);
+    pointer = end;
+    let data = payload;
+    let encoded = false;
+    let mime = '';
+    if (comp === 1) {
+      data = WWGL.lz4(payload, raw);
+    } else if (raw === 0 && stored >= 8) {
+      if (payload[0] === 0xff && payload[1] === 0xd8) {
+        encoded = true;
+        mime = 'image/jpeg';
+      } else if (payload[0] === 0x89 && payload[1] === 0x50 && payload[2] === 0x4e && payload[3] === 0x47) {
+        encoded = true;
+        mime = 'image/png';
+      }
+    }
+    if (comp === 0 && !encoded && raw > 0 && stored !== raw && stored > 0) {
+      // Some old packages store the raw payload size but pad/truncate the data.
+      data = payload.subarray(0, Math.min(stored, raw));
+    }
+    mips.push({ width: w, height: h, compression: comp, rawSize: raw, storedSize: stored, data, jpeg: mime === 'image/jpeg', encoded, mime });
+    index++;
+    if (mipCount < 0 && pointer >= bytes.length) break;
+    if (mipCount >= 0 && index >= mipCount) break;
+  }
+  if (!mips.length) throw new Error('texture contains no mips');
+  return {
+    version,
+    formatId,
+    format: format.name,
+    bytesPerPixel: format.bytes,
+    blockBytes: format.block || 0,
+    flags,
+    width,
+    height,
+    frameWidth: frameWidth || width,
+    frameHeight: frameHeight || height,
+    tint,
+    mips
+  };
+};
+
+/** Decode one block-compressed image into straight RGBA8. */
+function decodeDxt(data, width, height, kind) {
+  const out = new Uint8Array(width * height * 4);
+  const blockSize = kind === 'dxt1' ? 8 : 16;
+  const cols = Math.max(1, Math.ceil(width / 4));
+  const rows = Math.max(1, Math.ceil(height / 4));
+  let src = 0;
+  const color = new Uint8Array(16);
+  const alpha = new Uint8Array(16);
+  for (let by = 0; by < rows; by++) {
+    for (let bx = 0; bx < cols; bx++) {
+      if (src + blockSize > data.length) break;
+      let colorAt = 0;
+      if (kind === 'dxt3') {
+        for (let i = 0; i < 8; i++) {
+          const byte = data[src + i];
+          alpha[i * 2] = (byte & 15) * 17;
+          alpha[i * 2 + 1] = (byte >>> 4) * 17;
+        }
+        colorAt = 8;
+      } else if (kind === 'dxt5') {
+        const a0 = data[src];
+        const a1 = data[src + 1];
+        let bits = 0;
+        for (let i = 0; i < 6; i++) bits += data[src + 2 + i] * Math.pow(256, i);
+        const palette = [a0, a1, 0, 0, 0, 0, 0, 0];
+        if (a0 > a1) {
+          for (let i = 1; i <= 6; i++) palette[i + 1] = ((7 - i) * a0 + i * a1) / 7;
+        } else {
+          for (let i = 1; i <= 4; i++) palette[i + 1] = ((5 - i) * a0 + i * a1) / 5;
+          palette[6] = 0;
+          palette[7] = 255;
+        }
+        for (let i = 0; i < 16; i++) alpha[i] = palette[Math.floor(bits / Math.pow(8, i)) & 7];
+        colorAt = 8;
+      }
+      const c0 = data[src + colorAt] | (data[src + colorAt + 1] << 8);
+      const c1 = data[src + colorAt + 2] | (data[src + colorAt + 3] << 8);
+      const r0 = ((c0 >>> 11) & 31) * 255 / 31;
+      const g0 = ((c0 >>> 5) & 63) * 255 / 63;
+      const b0 = (c0 & 31) * 255 / 31;
+      const r1 = ((c1 >>> 11) & 31) * 255 / 31;
+      const g1 = ((c1 >>> 5) & 63) * 255 / 63;
+      const b1 = (c1 & 31) * 255 / 31;
+      color[0] = r0; color[1] = g0; color[2] = b0; color[3] = 255;
+      color[4] = r1; color[5] = g1; color[6] = b1; color[7] = 255;
+      const fourColor = kind !== 'dxt1' || c0 > c1;
+      if (fourColor) {
+        color[8] = (2 * r0 + r1) / 3; color[9] = (2 * g0 + g1) / 3; color[10] = (2 * b0 + b1) / 3; color[11] = 255;
+        color[12] = (r0 + 2 * r1) / 3; color[13] = (g0 + 2 * g1) / 3; color[14] = (b0 + 2 * b1) / 3; color[15] = 255;
+      } else {
+        color[8] = (r0 + r1) / 2; color[9] = (g0 + g1) / 2; color[10] = (b0 + b1) / 2; color[11] = 255;
+        color[12] = 0; color[13] = 0; color[14] = 0; color[15] = 0;
+      }
+      const bits = data[src + colorAt + 4] | (data[src + colorAt + 5] << 8) | (data[src + colorAt + 6] << 16) | (data[src + colorAt + 7] << 24);
+      for (let py = 0; py < 4; py++) {
+        const y = by * 4 + py;
+        if (y >= height) break;
+        for (let px = 0; px < 4; px++) {
+          const x = bx * 4 + px;
+          if (x >= width) continue;
+          const at = (y * width + x) * 4;
+          const code = (bits >>> ((py * 4 + px) * 2)) & 3;
+          out[at] = color[code * 4];
+          out[at + 1] = color[code * 4 + 1];
+          out[at + 2] = color[code * 4 + 2];
+          out[at + 3] = kind === 'dxt1' ? color[code * 4 + 3] : alpha[py * 4 + px];
+        }
+      }
+      src += blockSize;
+    }
+  }
+  return out;
+}
+
+/** Expand a mip to RGBA8 so the caller does not have to know every format. */
+WWGL.mipToRgba = function mipToRgba(tex, mip) {
+  const w = mip.width;
+  const h = mip.height;
+  const format = tex.format;
+  if (format === 'rgba') {
+    if (mip.data.length >= w * h * 4) return mip.data;
+    throw new Error('RGBA mip is short');
+  }
+  if (format === 'dxt1' || format === 'dxt3' || format === 'dxt5') {
+    return decodeDxt(mip.data, w, h, format);
+  }
+  const out = new Uint8Array(w * h * 4);
+  if (format === 'r') {
+    for (let i = 0; i < w * h; i++) {
+      const value = mip.data[i] || 0;
+      out[i * 4] = value; out[i * 4 + 1] = value; out[i * 4 + 2] = value; out[i * 4 + 3] = 255;
+    }
+    return out;
+  }
+  if (format === 'rg') {
+    for (let i = 0; i < w * h; i++) {
+      out[i * 4] = mip.data[i * 2] || 0;
+      out[i * 4 + 1] = mip.data[i * 2 + 1] || 0;
+      out[i * 4 + 2] = 0;
+      out[i * 4 + 3] = 255;
+    }
+    return out;
+  }
+  throw new Error('cannot expand texture format ' + format);
+};
+
+WWGL.decodeDxt = decodeDxt;
+WWGL.texFormat = TEX_FORMATS;
+/* WebWallGL shader layer: HLSL/Cg -> GLSL ES 3.00 translation and support library. */
+(function () {
+  const WWGL = (window.__DSH_WWGL = window.__DSH_WWGL || {});
+
+  const HLSL_TYPES = [
+    ['float2x2', 'mat2'], ['float3x3', 'mat3'], ['float4x4', 'mat4'],
+    ['float2', 'vec2'], ['float3', 'vec3'], ['float4', 'vec4'],
+    ['half2', 'vec2'], ['half3', 'vec3'], ['half4', 'vec4'],
+    ['int2', 'ivec2'], ['int3', 'ivec3'], ['int4', 'ivec4'],
+    ['uint2', 'uvec2'], ['uint3', 'uvec3'], ['uint4', 'uvec4']
+  ];
+
+  const BLEND_CONSTANTS = {
+    BlendNormal: 0, BlendMultiply: 1, BlendAdditive: 2, BlendSubtractive: 3,
+    BlendLinearDodge: 4, BlendScreen: 5, BlendOverlay: 6, BlendDarken: 7,
+    BlendLighten: 8, BlendColorDodge: 9, BlendColorBurn: 10, BlendHardLight: 11,
+    BlendSoftLight: 12, BlendDifference: 13, BlendExclusion: 14, BlendHue: 15,
+    BlendSaturation: 16, BlendColor: 17, BlendLuminosity: 18
+  };
+
+  const CORE_MACROS = [
+    '#define M_PI 3.14159265358979323846',
+    '#define M_PI_2 1.57079632679489661923',
+    '#define M_PI_F 3.14159265358979323846',
+    '#define CAST2(x) vec2(x)',
+    '#define CAST3(x) vec3(x)',
+    '#define CAST4(x) vec4(x)',
+    '#define CAST2x2(x) mat2(x)',
+    '#define CAST3x3(x) mat3(x)',
+    '#define CAST4x4(x) mat4(x)',
+    '#define CAST2X2(x) mat2(x)',
+    '#define CAST3X3(x) mat3(x)',
+    '#define CAST4X4(x) mat4(x)',
+    // HLSL matrix uniforms are uploaded transposed relative to GLSL column-vector math.
+    // Reversing operands keeps mul(vec, matrix) and mul(matrix, vec) equivalent.
+    '#define mul(a,b) ((b) * (a))',
+    '#define lerp(a,b,t) mix(a,b,t)',
+    '#define frac(x) fract(x)',
+    '#define saturate(x) clamp(x, 0.0, 1.0)',
+    '#define atan2(y,x) atan(y,x)',
+    '#define ddx(x) dFdx(x)',
+    '#define ddy(x) dFdy(x)',
+    '#define rcp(x) (1.0 / (x))',
+    '#define texSample2D(t,uv) texture(t,uv)',
+    '#define texSample2DLod(t,uv,l) textureLod(t,uv,l)',
+    '#define tex2D(t,uv) texture(t,uv)',
+    '#define fmod(a,b) ((a) - (b) * floor((a) / (b)))'
+  ];
+
+  const H = {};
+  H.rotateVec2 = 'vec2 rotateVec2(vec2 value, float angle) {\n  float s = sin(angle);\n  float c = cos(angle);\n  return vec2(value.x * c - value.y * s, value.x * s + value.y * c);\n}';
+  H.greyscale = 'float greyscale(vec3 value) { return dot(value, vec3(0.299, 0.587, 0.114)); }';
+  H.rgb2hsv = 'vec3 rgb2hsv(vec3 c) {\n  vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);\n  vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));\n  vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));\n  float d = q.x - min(q.w, q.y);\n  float e = 1.0e-10;\n  return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);\n}';
+  H.hsv2rgb = 'vec3 hsv2rgb(vec3 c) {\n  vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);\n  vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);\n  return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);\n}';
+  H.BlendSoftLight = 'vec3 wwgl_BlendSoftLight(vec3 base, vec3 blend) {\n  vec3 d = mix(sqrt(max(base, vec3(0.0))), ((16.0 * base - 12.0) * base + 4.0) * base, step(base, vec3(0.25)));\n  return mix(2.0 * base * blend + base * base * (1.0 - 2.0 * blend), base + (2.0 * blend - 1.0) * (d - base), step(vec3(0.5), blend));\n}';
+  H.BlendTransparency = 'float BlendTransparency(float base, float blend, float opacity) {\n  float a = clamp(blend * opacity, 0.0, 1.0);\n  return a + base * (1.0 - a);\n}';
+  H.ApplyBlending = 'vec3 ApplyBlending(int mode, vec3 base, vec3 blend, float opacity) {\n  vec3 result;\n  if (mode == 1) result = base * blend;\n  else if (mode == 2 || mode == 4) result = min(base + blend, vec3(1.0));\n  else if (mode == 3) result = max(base - blend, vec3(0.0));\n  else if (mode == 5) result = 1.0 - (1.0 - base) * (1.0 - blend);\n  else if (mode == 6) result = mix(2.0 * base * blend, 1.0 - 2.0 * (1.0 - base) * (1.0 - blend), step(vec3(0.5), base));\n  else if (mode == 7) result = min(base, blend);\n  else if (mode == 8) result = max(base, blend);\n  else if (mode == 9) result = min(base / max(1.0 - blend, vec3(1.0e-5)), vec3(1.0));\n  else if (mode == 10) result = 1.0 - min((1.0 - base) / max(blend, vec3(1.0e-5)), vec3(1.0));\n  else if (mode == 11) result = mix(2.0 * base * blend, 1.0 - 2.0 * (1.0 - base) * (1.0 - blend), step(vec3(0.5), blend));\n  else if (mode == 12) result = wwgl_BlendSoftLight(base, blend);\n  else if (mode == 13) result = abs(base - blend);\n  else if (mode == 14) result = base + blend - 2.0 * base * blend;\n  else result = blend;\n  return mix(base, result, clamp(opacity, 0.0, 1.0));\n}';
+  H.BlendOpacity = 'vec3 BlendOpacity(vec3 base, vec3 blend, int mode, float opacity) { return ApplyBlending(mode, base, blend, opacity); }';
+  H.ApplyComposite = 'vec4 ApplyComposite(vec4 oldColor, vec4 blurred) {\n#if COMPOSITE == 0\n  return blurred;\n#elif COMPOSITE == 1\n  return vec4(mix(oldColor.rgb, blurred.rgb, blurred.a), max(oldColor.a, blurred.a));\n#elif COMPOSITE == 2\n  return vec4(oldColor.rgb + blurred.rgb, max(oldColor.a, blurred.a));\n#else\n  return blurred;\n#endif\n}';
+  H.ApplyCompositeOffset = 'vec2 ApplyCompositeOffset(vec2 uv, vec2 resolution) { return uv; }';
+  H.squareToQuad = 'mat3 squareToQuad(vec2 p0, vec2 p1, vec2 p2, vec2 p3) {\n  float dx1 = p1.x - p2.x;\n  float dx2 = p3.x - p2.x;\n  float dy1 = p1.y - p2.y;\n  float dy2 = p3.y - p2.y;\n  float sx = p0.x - p1.x + p2.x - p3.x;\n  float sy = p0.y - p1.y + p2.y - p3.y;\n  float den = dx1 * dy2 - dx2 * dy1;\n  float g = (sx * dy2 - dx2 * sy) / (abs(den) < 1.0e-6 ? 1.0 : den);\n  float h = (dx1 * sy - sx * dy1) / (abs(den) < 1.0e-6 ? 1.0 : den);\n  return mat3(p1.x - p0.x + g * p1.x, p1.y - p0.y + g * p1.y, g,\n              p3.x - p0.x + h * p3.x, p3.y - p0.y + h * p3.y, h,\n              p0.x, p0.y, 1.0);\n}';
+  H.blur13a = 'vec4 blur13a(vec2 uv, vec2 offset) {\n  vec4 c = texture(g_Texture0, uv) * 0.006299;\n  c += texture(g_Texture0, uv + offset * -6.0) * 0.006299;\n  c += texture(g_Texture0, uv + offset * -5.0) * 0.017298;\n  c += texture(g_Texture0, uv + offset * -4.0) * 0.039533;\n  c += texture(g_Texture0, uv + offset * -3.0) * 0.075189;\n  c += texture(g_Texture0, uv + offset * -2.0) * 0.119007;\n  c += texture(g_Texture0, uv + offset * -1.0) * 0.156756;\n  c += texture(g_Texture0, uv + offset) * 0.171834;\n  c += texture(g_Texture0, uv + offset * 2.0) * 0.156756;\n  c += texture(g_Texture0, uv + offset * 3.0) * 0.119007;\n  c += texture(g_Texture0, uv + offset * 4.0) * 0.075189;\n  c += texture(g_Texture0, uv + offset * 5.0) * 0.039533;\n  c += texture(g_Texture0, uv + offset * 6.0) * 0.017298;\n  return c;\n}';
+  H.blur7a = 'vec4 blur7a(vec2 uv, vec2 offset) {\n  vec4 c = texture(g_Texture0, uv + offset * -3.0) * 0.071303;\n  c += texture(g_Texture0, uv + offset * -2.0) * 0.131514;\n  c += texture(g_Texture0, uv + offset * -1.0) * 0.189879;\n  c += texture(g_Texture0, uv) * 0.214607;\n  c += texture(g_Texture0, uv + offset) * 0.189879;\n  c += texture(g_Texture0, uv + offset * 2.0) * 0.131514;\n  c += texture(g_Texture0, uv + offset * 3.0) * 0.071303;\n  return c;\n}';
+  H.blur3a = 'vec4 blur3a(vec2 uv, vec2 offset) { return texture(g_Texture0, uv + offset * -1.0) * 0.25 + texture(g_Texture0, uv) * 0.5 + texture(g_Texture0, uv + offset) * 0.25; }';
+  H.remapVolume = 'float remapVolume(float value) { return clamp(value, 0.0, 1.0); }';
+  H.DecompressNormal = 'vec3 DecompressNormal(vec4 normal) { return normalize(normal.xyz * 2.0 - 1.0); }';
+  H.sineStep = 'float sineStep(float x) { return 0.5 - 0.5 * cos(x * M_PI); }';
+  H.cubicStep = 'float cubicStep(float x) { return x * x * (3.0 - 2.0 * x); }';
+  H.quartStep = 'float quartStep(float x) { return x * x * x * (4.0 - 3.0 * x); }';
+  H.quintStep = 'float quintStep(float x) { return x * x * x * x * (5.0 - 4.0 * x); }';
+  H.circStep = 'float circStep(float x) { return sqrt(max(0.0, 1.0 - (x - 1.0) * (x - 1.0))); }';
+  H.__intOverloads = [
+    'float wwgl_step(float edge, float x) { return step(edge, x); }',
+    'float wwgl_step(float edge, int x) { return step(edge, float(x)); }',
+    'vec2 wwgl_step(vec2 edge, vec2 x) { return step(edge, x); }',
+    'vec3 wwgl_step(vec3 edge, vec3 x) { return step(edge, x); }',
+    'vec4 wwgl_step(vec4 edge, vec4 x) { return step(edge, x); }',
+    'vec2 wwgl_step(float edge, vec2 x) { return step(vec2(edge), x); }',
+    'vec3 wwgl_step(float edge, vec3 x) { return step(vec3(edge), x); }',
+    'vec4 wwgl_step(float edge, vec4 x) { return step(vec4(edge), x); }',
+    'vec2 wwgl_step(vec2 edge, float x) { return step(edge, vec2(x)); }',
+    'vec3 wwgl_step(vec3 edge, float x) { return step(edge, vec3(x)); }',
+    'vec4 wwgl_step(vec4 edge, float x) { return step(edge, vec4(x)); }',
+    'float wwgl_mix(float a, float b, float t) { return mix(a, b, t); }',
+    'float wwgl_mix(float a, float b, int t) { return mix(a, b, float(t)); }',
+    'float wwgl_mix(float a, int b, float t) { return mix(a, float(b), t); }',
+    'float wwgl_mix(int a, float b, float t) { return mix(float(a), b, t); }',
+    'float wwgl_mix(int a, int b, float t) { return mix(float(a), float(b), t); }',
+    'float wwgl_mix(float a, int b, int t) { return mix(a, float(b), float(t)); }',
+    'float wwgl_mix(int a, float b, int t) { return mix(float(a), b, float(t)); }',
+    'float wwgl_mix(int a, int b, int t) { return mix(float(a), float(b), float(t)); }',
+    'vec2 wwgl_mix(vec2 a, vec2 b, vec2 t) { return mix(a, b, t); }',
+    'vec3 wwgl_mix(vec3 a, vec3 b, vec3 t) { return mix(a, b, t); }',
+    'vec4 wwgl_mix(vec4 a, vec4 b, vec4 t) { return mix(a, b, t); }',
+    'vec2 wwgl_mix(vec2 a, vec2 b, float t) { return mix(a, b, t); }',
+    'vec3 wwgl_mix(vec3 a, vec3 b, float t) { return mix(a, b, t); }',
+    'vec4 wwgl_mix(vec4 a, vec4 b, float t) { return mix(a, b, t); }',
+    'vec2 wwgl_mix(vec2 a, vec2 b, int t) { return mix(a, b, float(t)); }',
+    'vec3 wwgl_mix(vec3 a, vec3 b, int t) { return mix(a, b, float(t)); }',
+    'vec4 wwgl_mix(vec4 a, vec4 b, int t) { return mix(a, b, float(t)); }'
+  ].join('\n');
+  H.CreateAudioResponse = 'float CreateAudioResponse16(float l[16], float r[16]) {\n  float total = 0.0;\n  for (int i = 0; i < 16; i++) total += (l[i] + r[i]) * 0.5;\n  return total / 16.0;\n}\nfloat CreateAudioResponse32(float l[32], float r[32]) {\n  float total = 0.0;\n  for (int i = 0; i < 32; i++) total += (l[i] + r[i]) * 0.5;\n  return total / 32.0;\n}\nfloat CreateAudioResponse64(float l[64], float r[64]) {\n  float total = 0.0;\n  for (int i = 0; i < 64; i++) total += (l[i] + r[i]) * 0.5;\n  return total / 64.0;\n}';
+
+  function parseJsonComment(line) {
+    const at = line.indexOf('{');
+    if (at < 0) return null;
+    try { return JSON.parse(line.slice(at)); } catch (error) { return null; }
+  }
+
+  WWGL.shaderMeta = function shaderMeta(source) {
+    const combos = Object.create(null);
+    const uniforms = Object.create(null);
+    const lines = String(source || '').split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const comboAt = line.indexOf('[COMBO]');
+      if (comboAt >= 0) {
+        const meta = parseJsonComment(line.slice(comboAt));
+        if (meta && meta.combo) {
+          combos[meta.combo] = { name: meta.combo, defaultValue: meta.default, type: meta.type, material: meta.material, options: meta.options };
+        }
+      }
+      const match = /^\s*uniform\s+(?:lowp |mediump |highp )?(sampler2D|vec2|vec3|vec4|mat2|mat3|mat4|float|int|bool|uint)\s+([A-Za-z_]\w*)\s*(\[[^\]]*\])?\s*;/.exec(line);
+      if (!match) continue;
+      const uniformMeta = parseJsonComment(line) || {};
+      uniforms[match[2]] = { type: match[1], array: match[3] || '', meta: uniformMeta };
+      if (uniformMeta.combo && !combos[uniformMeta.combo]) {
+        combos[uniformMeta.combo] = { name: uniformMeta.combo, defaultValue: uniformMeta.default !== undefined ? uniformMeta.default : 0, type: 'options', material: uniformMeta.material };
+      }
+    }
+    return { combos: combos, uniforms: uniforms };
+  };
+
+  function numericValue(value) {
+    if (typeof value === 'number') return value;
+    if (typeof value === 'boolean') return value ? 1 : 0;
+    if (typeof value === 'string') {
+      const n = Number(value);
+      return Number.isFinite(n) ? n : 0;
+    }
+    return 0;
+  }
+
+  function hasDefinition(source, name) {
+    return new RegExp('\\b(?:void|float|vec[234]|ivec[234]|mat[234]|int|bool|uint)\\s+' + name + '\\s*\\(').test(source);
+  }
+
+  // Helpers must be visible regardless of which #if branch defines the shader's
+  // own functions. A blind first-function search can land inside #if MODE == 3.
+  function topLevelFunctionIndex(source) {
+    const pattern = /\b(?:void|float|vec[234]|ivec[234]|mat[234]|int|bool|uint)\s+[A-Za-z_]\w*\s*\([^;{}]*\)\s*\{/;
+    let depth = 0;
+    let offset = 0;
+    const lines = source.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (depth === 0) {
+        const match = pattern.exec(line);
+        if (match) return offset + match.index;
+      }
+      if (/^\s*#\s*(?:if|ifdef|ifndef)\b/.test(line)) depth++;
+      else if (/^\s*#\s*endif\b/.test(line)) depth = Math.max(0, depth - 1);
+      offset += line.length + 1;
+    }
+    return -1;
+  }
+
+  function helperBlock(source) {
+    const out = [H.__intOverloads];
+    const skip = { CreateAudioResponse: true, BlendSoftLight: true, ApplyBlending: true, BlendOpacity: true };
+    for (const name of Object.keys(H)) {
+      if (skip[name]) continue;
+      if (!new RegExp('\\b' + name + '\\s*\\(').test(source)) continue;
+      if (hasDefinition(source, name)) continue;
+      out.push(H[name]);
+    }
+    if (new RegExp('\\bCreateAudioResponse\\s*\\(').test(source) && !hasDefinition(source, 'CreateAudioResponse')) out.push(H.CreateAudioResponse);
+    const usesApply = new RegExp('\\bApplyBlending\\s*\\(').test(source) && !hasDefinition(source, 'ApplyBlending');
+    const usesOpacity = new RegExp('\\bBlendOpacity\\s*\\(').test(source) && !hasDefinition(source, 'BlendOpacity');
+    if (usesApply || usesOpacity) {
+      if (!hasDefinition(source, 'BlendSoftLight')) out.push(H.BlendSoftLight);
+      if (usesApply) out.push(H.ApplyBlending);
+      if (usesOpacity) out.push(H.BlendOpacity);
+    }
+    return out.join('\n');
+  }
+
+  // Cg promotes integer literals to float inside float expressions, but GLSL ES
+  // 3.00 has no implicit int-to-float conversion. Promote literals only on lines
+  // that clearly operate on floats, and leave integer declarations, array
+  // subscripts, bit operations and texelFetch alone.
+  function promoteFloatLiterals(text) {
+    return text.split('\n').map(function (line) {
+      if (/^\s*#/.test(line)) return line;
+      if (/\b(?:u?int|ivec[234]|uvec[234])\b/.test(line)) return line;
+      const floatCall = /\b(?:smoothstep|mix|clamp|step)\s*\(/.test(line);
+      if (!floatCall && !/\b(?:float|vec[234]|mat[234])\b/.test(line) && !/\bv_[A-Za-z_]\w*\s*\./.test(line) && !/\.(?:x|y|z|w|r|g|b|a)\s*=/.test(line)) return line;
+      if (/[\[\]%&|^]|<<|>>|texelFetch/.test(line)) return line;
+      return line.replace(/(^|[^\w.])(\d+)(?![\w.])/g, '$1$2.0');
+    }).join('\n');
+  }
+
+  WWGL.translateShader = function translateShader(source, stage, combos, meta) {
+    meta = meta || WWGL.shaderMeta(source);
+    let text = String(source || '').replace(/^\uFEFF/, '');
+    text = text.replace(/^[ \t]*#include[^\n]*$/gm, '');
+    text = text.replace(/^\s*#version[^\n]*$/gm, '');
+    text = text.replace(/\b(\d+(?:\.\d*)?)[fF]\b/g, '$1');
+    // Cg promotes integer literals in float expressions; GLSL ES 3.00 does not.
+    // Trig/math lines with M_PI are a common source of float * int errors.
+    text = text.split('\n').map(function (line) {
+      if (/^\s*#/.test(line) || !/\bM_PI(?:_2|_F)?\b/.test(line)) return line;
+      return line.replace(/(^|[^\w.])(\d+)(?![\w.])/g, '$1$2.0');
+    }).join('\n');
+    text = promoteFloatLiterals(text);
+    for (let i = 0; i < HLSL_TYPES.length; i++) {
+      text = text.replace(new RegExp('\\b' + HLSL_TYPES[i][0] + '\\b', 'g'), HLSL_TYPES[i][1]);
+    }
+    // HLSL allows identifiers that are reserved words in GLSL ES 3.00.
+    text = text.replace(/\b(sample|input|output|filter|active|common|partition|resource|superp)\b/g, 'wwgl_$1');
+    // GLSL ES 3.00 does not promote int literals to float in function calls.
+    // Route the two commonly affected built-ins through permissive wrappers.
+    text = text.replace(/\bstep\s*\(/g, 'wwgl_step(');
+    text = text.replace(/\bmix\s*\(/g, 'wwgl_mix(');
+    text = text.replace(/\battribute\b/g, 'in');
+    text = text.replace(/\bvarying\b/g, stage === 'vertex' ? 'out' : 'in');
+    text = text.replace(/\bstatic\s+const\b/g, 'const');
+    if (stage === 'fragment') text = text.replace(/\bgl_FragColor\b/g, 'fragColor');
+
+    const defines = [];
+    const defined = Object.create(null);
+    // Cg treats an undefined name in #if as zero. Some shaders rely on that for
+    // combos that have no [COMBO] declaration, so make the zero explicit.
+    const implicitCombos = new Set();
+    const ifPattern = /^\s*#\s*(?:if|elif)\s+([A-Za-z_]\w*)/gm;
+    let ifMatch;
+    while ((ifMatch = ifPattern.exec(text))) {
+      if (ifMatch[1] !== 'HLSL_SM30' && !defined[ifMatch[1]] && !meta.combos[ifMatch[1]]) implicitCombos.add(ifMatch[1]);
+    }
+    for (const name of implicitCombos) {
+      defines.push('#define ' + name + ' 0');
+      defined[name] = true;
+    }
+    for (const name in meta.combos) {
+      let value;
+      if (combos && Object.prototype.hasOwnProperty.call(combos, name)) value = combos[name];
+      else value = meta.combos[name].defaultValue;
+      if (value === undefined || value === null) continue;
+      defines.push('#define ' + name + ' ' + numericValue(value));
+      defined[name] = true;
+    }
+    for (const macro of CORE_MACROS) {
+      const name = macro.slice(8).split(/\s+/)[0];
+      if (defined[name]) continue;
+      if (new RegExp('^\\s*#define\\s+' + name + '\\b', 'm').test(text)) continue;
+      defines.push(macro);
+      defined[name] = true;
+    }
+    defines.push('#define WWGL 1');
+    for (const name in BLEND_CONSTANTS) defines.push('const int ' + name + ' = ' + BLEND_CONSTANTS[name] + ';');
+
+    // Helper functions reference uniform globals (for example g_Texture0 in the
+    // blur taps), so they must come after the shader's global declarations and
+    // before its first function body.
+    const topFunctionAt = topLevelFunctionIndex(text);
+    const functionAt = topFunctionAt >= 0 ? topFunctionAt : text.search(/\b(?:void|float|vec[234]|ivec[234]|mat[234]|int|bool|uint)\s+[A-Za-z_]\w*\s*\([^;{}]*\)\s*\{/);
+    const helperAt = functionAt < 0 ? text.length : functionAt;
+    const geometry = [
+      '#version 300 es',
+      'precision highp float;',
+      'precision highp int;',
+      stage === 'fragment' ? 'precision highp sampler2D;' : '',
+      defines.join('\n'),
+      stage === 'fragment' ? 'out vec4 fragColor;' : '',
+      text.slice(0, helperAt),
+      helperBlock(text)
+    ].filter(Boolean).join('\n');
+    return geometry + '\n' + text.slice(helperAt);
+  };
+
+  const IMAGE_VERT = [
+    '#version 300 es', 'precision highp float;', 'in vec3 a_Position;', 'in vec2 a_TexCoord;',
+    'uniform mat4 g_ModelViewProjectionMatrix;', 'out vec2 v_TexCoord;', 'void main() {',
+    '  gl_Position = g_ModelViewProjectionMatrix * vec4(a_Position, 1.0);',
+    '  v_TexCoord = a_TexCoord;', '}'
+  ].join('\n');
+  const IMAGE_FRAG = [
+    '#version 300 es', 'precision highp float;', 'in vec2 v_TexCoord;',
+    'uniform sampler2D g_Texture0;', 'uniform vec4 g_Color;', 'uniform float g_Brightness;',
+    'out vec4 fragColor;', 'void main() {', '  vec4 albedo = texture(g_Texture0, v_TexCoord);',
+    '  albedo.rgb *= g_Color.rgb * g_Brightness;', '  albedo.a *= g_Color.a;', '  fragColor = albedo;', '}'
+  ].join('\n');
+  const SOLID_FRAG = [
+    '#version 300 es', 'precision highp float;', 'uniform vec4 g_Color;', 'out vec4 fragColor;',
+    'void main() { fragColor = g_Color; }'
+  ].join('\n');
+  // Wallpaper Engine's genericparticle shader is an engine built-in, not a file
+  // in the package. Particles carry their own per-vertex tint and alpha.
+  const PARTICLE_VERT = [
+    '#version 300 es', 'precision highp float;', 'in vec3 a_Position;', 'in vec2 a_TexCoord;', 'in vec4 a_Color;',
+    'uniform mat4 g_ModelViewProjectionMatrix;', 'out vec2 v_TexCoord;', 'out vec4 v_Color;', 'void main() {',
+    '  gl_Position = g_ModelViewProjectionMatrix * vec4(a_Position, 1.0);',
+    '  v_TexCoord = a_TexCoord;', '  v_Color = a_Color;', '}'
+  ].join('\n');
+  const PARTICLE_FRAG = [
+    '#version 300 es', 'precision highp float;', 'in vec2 v_TexCoord;', 'in vec4 v_Color;',
+    'uniform sampler2D g_Texture0;', 'uniform vec4 g_Color;', 'uniform float g_Brightness;',
+    'out vec4 fragColor;', 'void main() {', '  vec4 albedo = texture(g_Texture0, v_TexCoord);',
+    '  albedo.rgb *= v_Color.rgb * g_Color.rgb * g_Brightness;', '  albedo.a *= v_Color.a * g_Color.a;',
+    '  if (albedo.a < 0.003) discard;', '  fragColor = albedo;', '}'
+  ].join('\n');
+
+  WWGL.builtinShader = function builtinShader(name) {
+    if (name === 'genericparticle') return { vertex: PARTICLE_VERT, fragment: PARTICLE_FRAG, builtin: 'particle' };
+    return { vertex: IMAGE_VERT, fragment: IMAGE_FRAG, builtin: 'image' };
+  };
+  WWGL.builtinParticle = { vertex: PARTICLE_VERT, fragment: PARTICLE_FRAG, builtin: 'particle' };
+  WWGL.builtinImage = { vertex: IMAGE_VERT, fragment: IMAGE_FRAG, builtin: 'image' };
+  WWGL.builtinSolid = { vertex: IMAGE_VERT, fragment: SOLID_FRAG, builtin: 'solid' };
+
+  WWGL.compileProgram = function compileProgram(gl, key, vertexSource, fragmentSource) {
+    const cache = gl.__wwglPrograms || (gl.__wwglPrograms = new Map());
+    if (cache.has(key)) return cache.get(key);
+    function compile(type, source) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        const log = gl.getShaderInfoLog(shader);
+        gl.deleteShader(shader);
+        throw new Error(String(log));
+      }
+      return shader;
+    }
+    let program = null;
+    try {
+      const vs = compile(gl.VERTEX_SHADER, vertexSource);
+      const fs = compile(gl.FRAGMENT_SHADER, fragmentSource);
+      program = gl.createProgram();
+      gl.bindAttribLocation(program, 0, 'a_Position');
+      gl.bindAttribLocation(program, 1, 'a_TexCoord');
+      gl.bindAttribLocation(program, 2, 'a_Color');
+      gl.attachShader(program, vs);
+      gl.attachShader(program, fs);
+      gl.linkProgram(program);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(String(gl.getProgramInfoLog(program)));
+    } catch (error) {
+      if (program) gl.deleteProgram(program);
+      if (WWGL.onShaderError) WWGL.onShaderError(key, error);
+      else console.warn('[webwallgl] ' + key + ': ' + error.message);
+      cache.set(key, null);
+      return null;
+    }
+    const info = { program: program, uniforms: Object.create(null), attributes: Object.create(null) };
+    const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < count; i++) {
+      const uniform = gl.getActiveUniform(program, i);
+      if (!uniform) continue;
+      const name = uniform.name.replace(/\[0\]$/, '');
+      info.uniforms[name] = { location: gl.getUniformLocation(program, uniform.name), type: uniform.type, size: uniform.size };
+    }
+    const attrCount = gl.getProgramParameter(program, gl.ACTIVE_ATTRIBUTES);
+    for (let i = 0; i < attrCount; i++) {
+      const attribute = gl.getActiveAttrib(program, i);
+      if (attribute) info.attributes[attribute.name] = gl.getAttribLocation(program, attribute.name);
+    }
+    cache.set(key, info);
+    return info;
+  };
+
+  WWGL.blendConstants = BLEND_CONSTANTS;
+  WWGL.glslHelpers = H;
+})();
+/* WebWallGL scene loader: package access, asset graph, SceneScript evaluation. */
+(function () {
+  const WWGL = (window.__DSH_WWGL = window.__DSH_WWGL || {});
+
+  function parseNumber(value, fallback) {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    const n = parseFloat(value);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function parseVec(value, count, fallback) {
+    const out = fallback.slice();
+    if (Array.isArray(value)) {
+      for (let i = 0; i < count; i++) out[i] = parseNumber(value[i], out[i]);
+      return out;
+    }
+    if (typeof value === 'string') {
+      const parts = value.trim().split(/\s+/);
+      for (let i = 0; i < count; i++) out[i] = parseNumber(parts[i], out[i]);
+    }
+    return out;
+  }
+
+  function vec2(value) { return parseVec(value, 2, [0, 0]); }
+  function vec3(value) { return parseVec(value, 3, [0, 0, 0]); }
+
+  function propValue(raw, fallback) {
+    if (raw === undefined || raw === null) return fallback;
+    if (typeof raw === 'object' && !Array.isArray(raw)) {
+      if (raw.value !== undefined) return raw.value;
+      return fallback;
+    }
+    return raw;
+  }
+
+  function isScripted(raw) {
+    return raw && typeof raw === 'object' && typeof raw.script === 'string';
+  }
+
+  function settingFlag(raw, fallback) {
+    if (raw === undefined || raw === null) return fallback;
+    if (typeof raw === 'object' && !Array.isArray(raw) && raw.value !== undefined) raw = raw.value;
+    if (raw === undefined || raw === null) return fallback;
+    return raw === true || raw === 'true' || raw === 1 || raw === '1';
+  }
+
+  function stripImports(source) {
+    return String(source || '')
+      .replace(/^\s*import\s+[^;]*;?[ \t]*$/gm, '')
+      .replace(/^\s*import\s*\{[\s\S]*?\}\s*from\s*['"][^'"]+['"];?[ \t]*$/gm, '')
+      .replace(/^\s*export\s+default\s+/m, '')
+      .replace(/\bexport\s+(?=(?:async\s+)?(?:function|class|let|var|const))/g, '');
+  }
+
+  const SCRIPT_EXPORTS = ['update', 'init', 'applyUserProperties', 'propertiesChanged', 'mediaThumbnailChanged', 'mediaPlaybackChanged', 'mediaPropertiesChanged', 'mediaTimelineChanged', 'animationEvent', 'cursorClick', 'cursorDown', 'cursorEnter', 'cursorMove', 'cursorUp', 'cursorLeave', 'resetPosition', 'scriptProperties'];
+
+  function makeScriptPropertyBuilder() {
+    const values = Object.create(null);
+    const builder = {
+      addSlider(descriptor) { values[descriptor.name] = descriptor.value; return builder; },
+      addCheckbox(descriptor) { values[descriptor.name] = descriptor.value; return builder; },
+      addText(descriptor) { values[descriptor.name] = descriptor.value; return builder; },
+      addCombo(descriptor) {
+        let value = descriptor.value;
+        if (value === undefined && Array.isArray(descriptor.options) && descriptor.options.length) value = descriptor.options[0].value;
+        values[descriptor.name] = value;
+        return builder;
+      },
+      addColor(descriptor) { values[descriptor.name] = descriptor.value; return builder; },
+      addVec2(descriptor) { values[descriptor.name] = descriptor.value; return builder; },
+      addVec3(descriptor) { values[descriptor.name] = descriptor.value; return builder; },
+      addFile(descriptor) { values[descriptor.name] = descriptor.value; return builder; },
+      finish() { return values; }
+    };
+    return builder;
+  }
+
+  class Vec2 {
+    constructor(x, y) { this.x = Number(x) || 0; this.y = Number(y) || 0; }
+    get length() { return Math.hypot(this.x, this.y); }
+    add(other) { return new Vec2(this.x + (other.x || 0), this.y + (other.y || 0)); }
+    subtract(other) { return new Vec2(this.x - (other.x || 0), this.y - (other.y || 0)); }
+    multiply(value) { return new Vec2(this.x * value, this.y * value); }
+    copy() { return new Vec2(this.x, this.y); }
+    static get zero() { return new Vec2(0, 0); }
+  }
+  class Vec3 {
+    constructor(x, y, z) { this.x = Number(x) || 0; this.y = Number(y) || 0; this.z = Number(z) || 0; }
+    get length() { return Math.hypot(this.x, this.y, this.z); }
+    add(other) { return new Vec3(this.x + (other.x || 0), this.y + (other.y || 0), this.z + (other.z || 0)); }
+    subtract(other) { return new Vec3(this.x - (other.x || 0), this.y - (other.y || 0), this.z - (other.z || 0)); }
+    multiply(value) { return new Vec3(this.x * value, this.y * value, this.z * value); }
+    copy() { return new Vec3(this.x, this.y, this.z); }
+    static get zero() { return new Vec3(0, 0, 0); }
+  }
+  class Vec4 {
+    constructor(x, y, z, w) { this.x = Number(x) || 0; this.y = Number(y) || 0; this.z = Number(z) || 0; this.w = Number(w) || 0; }
+    get length() { return Math.hypot(this.x, this.y, this.z, this.w); }
+    copy() { return new Vec4(this.x, this.y, this.z, this.w); }
+  }
+
+  const WEMath = {
+    PI: Math.PI,
+    TWO_PI: Math.PI * 2,
+    DEG2RAD: Math.PI / 180,
+    RAD2DEG: 180 / Math.PI,
+    deg2rad: Math.PI / 180,
+    rad2deg: 180 / Math.PI,
+    clamp(value, low, high) { return Math.min(high, Math.max(low, value)); },
+    lerp(a, b, t) { return a + (b - a) * t; },
+    mix: function (a, b, t) { return a + (b - a) * t; },
+    smoothStep(edge0, edge1, x) {
+      const t = WEMath.clamp((x - edge0) / (edge1 - edge0 || 1e-9), 0, 1);
+      return t * t * (3 - 2 * t);
+    },
+    smoothstep(edge0, edge1, x) { return WEMath.smoothStep(edge0, edge1, x); },
+    fract(value) { return value - Math.floor(value); },
+    saturate(value) { return WEMath.clamp(value, 0, 1); },
+    mod(a, b) { return a - b * Math.floor(a / b); },
+    sign(value) { return Math.sign(value); },
+    abs(value) { return Math.abs(value); },
+    min: Math.min,
+    max: Math.max,
+    floor: Math.floor,
+    ceil: Math.ceil,
+    round: Math.round,
+    sqrt: Math.sqrt,
+    pow: Math.pow,
+    sin: Math.sin,
+    cos: Math.cos,
+    tan: Math.tan,
+    atan2: Math.atan2,
+    random() { return Math.random(); }
+  };
+  const WEColor = {
+    hsv2rgb(h, s, v) {
+      const c = v * s;
+      const hh = (h % 1) * 6;
+      const x = c * (1 - Math.abs((hh % 2) - 1));
+      let r = 0, g = 0, b = 0;
+      if (hh < 1) { r = c; g = x; }
+      else if (hh < 2) { r = x; g = c; }
+      else if (hh < 3) { g = c; b = x; }
+      else if (hh < 4) { g = x; b = c; }
+      else if (hh < 5) { r = x; b = c; }
+      else { r = c; b = x; }
+      const m = v - c;
+      return new Vec3(r + m, g + m, b + m);
+    },
+    rgb2hsv(r, g, b) {
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const d = max - min;
+      let h = 0;
+      if (d !== 0) {
+        if (max === r) h = ((g - b) / d) % 6;
+        else if (max === g) h = (b - r) / d + 2;
+        else h = (r - g) / d + 4;
+        h /= 6;
+        if (h < 0) h += 1;
+      }
+      return new Vec3(h, max === 0 ? 0 : d / max, max);
+    }
+  };
+
+  function makeLocalStorage() {
+    const data = Object.create(null);
+    return {
+      getItem(key) { return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null; },
+      setItem(key, value) { data[key] = String(value); },
+      removeItem(key) { delete data[key]; },
+      clear() { for (const key in data) delete data[key]; }
+    };
+  }
+
+  WWGL.compileScript = function compileScript(source, sceneOverrides) {
+    const code = stripImports(source);
+    const factoryBody = code + '\nreturn {' + SCRIPT_EXPORTS.map(function (name) {
+      return name + ': (typeof ' + name + ' !== "undefined" ? ' + name + ' : undefined)';
+    }).join(', ') + '};';
+    let factory;
+    try {
+      factory = new Function('engine', 'thisLayer', 'thisScene', 'thisObject', 'WEMath', 'WEColor', 'shared', 'createScriptProperties', 'Vec2', 'Vec3', 'Vec4', factoryBody);
+    } catch (error) {
+      return { error: error, exports: null };
+    }
+    return { factory: factory };
+  };
+
+  function instantiateScript(compiled, context, overrides) {
+    if (!compiled || !compiled.factory) return null;
+    let exports;
+    try {
+      exports = compiled.factory(context.engine, context.thisLayer, context.thisScene, context.thisLayer, WEMath, WEColor, context.shared, makeScriptPropertyBuilder, Vec2, Vec3, Vec4);
+    } catch (error) {
+      compiled.error = error;
+      return null;
+    }
+    if (!exports) return null;
+    if (exports.scriptProperties && overrides) {
+      for (const key in overrides) {
+        const value = propValue(overrides[key], undefined);
+        if (value !== undefined) exports.scriptProperties[key] = value;
+      }
+    }
+    return exports;
+  }
+
+  function parseColor(value, alpha) {
+    if (typeof value === 'string') {
+      const parts = value.trim().split(/\s+/).map(Number);
+      if (parts.length >= 3) return [parts[0], parts[1], parts[2], alpha === undefined ? 1 : alpha];
+      if (parts.length === 1) return [parts[0], parts[0], parts[0], alpha === undefined ? 1 : alpha];
+    }
+    if (Array.isArray(value)) return [Number(value[0]) || 0, Number(value[1]) || 0, Number(value[2]) || 0, alpha === undefined ? 1 : alpha];
+    return [1, 1, 1, alpha === undefined ? 1 : alpha];
+  }
+
+  class ScenePackage {
+    constructor(id, manifest, baseUrl) {
+      this.id = String(id);
+      this.baseUrl = baseUrl || '/liquid-glass';
+      this.manifest = manifest;
+      this.title = manifest.title || '';
+      this.scene = manifest.scene || {};
+      this.entries = new Map();
+      for (const entry of manifest.entries || []) this.entries.set(String(entry.path).toLowerCase(), entry);
+      this.textCache = new Map();
+      this.jsonCache = new Map();
+      this.bytesCache = new Map();
+      this.headCache = new Map();
+      this.materialCache = new Map();
+      this.modelCache = new Map();
+      this.effectCache = new Map();
+      this.shaderCache = new Map();
+      this.fontCache = new Map();
+    }
+
+    has(path) { return this.entries.has(String(path).replace(/^\/+/, '').toLowerCase()); }
+
+    entry(path) {
+      return this.entries.get(String(path).replace(/^\/+/, '').toLowerCase()) || null;
+    }
+
+    url(path) {
+      return this.baseUrl + '/wwgl/entry?id=' + encodeURIComponent(this.id) + '&path=' + encodeURIComponent(path);
+    }
+
+    async bytes(path) {
+      const key = String(path).replace(/^\/+/, '');
+      if (this.bytesCache.has(key)) return this.bytesCache.get(key);
+      const promise = fetch(this.url(key)).then(function (response) {
+        if (!response.ok) throw new Error('package entry not found: ' + key);
+        return response.arrayBuffer();
+      });
+      this.bytesCache.set(key, promise);
+      return promise;
+    }
+
+    /**
+     * Fetch only the first bytes of an entry. Binary models can be dozens of
+     * megabytes; probing them for a magic string must not download the model.
+     */
+    async head(path, length) {
+      const key = String(path).replace(/^\/+/, '');
+      const size = Math.max(1, Math.min(64, Math.floor(Number(length) || 16)));
+      const cacheKey = key + '#' + size;
+      if (this.headCache.has(cacheKey)) return this.headCache.get(cacheKey);
+      const promise = fetch(this.url(key) + '&offset=0&length=' + size).then(function (response) {
+        if (!response.ok) throw new Error('package entry not found: ' + key);
+        return response.arrayBuffer();
+      });
+      this.headCache.set(cacheKey, promise);
+      return promise;
+    }
+
+    async text(path) {
+      const key = String(path).replace(/^\/+/, '');
+      if (this.textCache.has(key)) return this.textCache.get(key);
+      const promise = this.bytes(key).then(function (buffer) { return new TextDecoder('utf-8').decode(buffer); });
+      this.textCache.set(key, promise);
+      return promise;
+    }
+
+    async json(path) {
+      const key = String(path).replace(/^\/+/, '');
+      if (this.jsonCache.has(key)) return this.jsonCache.get(key);
+      const promise = this.text(key).then(JSON.parse);
+      this.jsonCache.set(key, promise);
+      return promise;
+    }
+
+    async shader(name, stage) {
+      const key = name + '.' + stage;
+      if (this.shaderCache.has(key)) return this.shaderCache.get(key);
+      const promise = this.text('shaders/' + name + '.' + stage).catch(function () { return null; });
+      this.shaderCache.set(key, promise);
+      return promise;
+    }
+
+    async font(path) {
+      const key = String(path);
+      if (this.fontCache.has(key)) return this.fontCache.get(key);
+      const promise = this.bytes(key).then(async (buffer) => {
+        const name = 'wwgl_' + this.id + '_' + key.replace(/[^a-z0-9]+/gi, '_');
+        const blob = new Blob([buffer], { type: 'font/otf' });
+        const url = URL.createObjectURL(blob);
+        try {
+          const face = new FontFace(name, 'url(' + url + ')');
+          await face.load();
+          document.fonts.add(face);
+          return name;
+        } finally {
+          setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+        }
+      });
+      this.fontCache.set(key, promise);
+      return promise;
+    }
+
+    async material(path) {
+      const key = String(path);
+      if (this.materialCache.has(key)) return this.materialCache.get(key);
+      const promise = (async () => {
+        const json = await this.json(key);
+        const passes = [];
+        for (const rawPass of json.passes || []) {
+          const shaderName = rawPass.shader || '';
+          const builtin = !this.has('shaders/' + shaderName + '.vert');
+          const shader = { name: shaderName, builtin: builtin };
+          let vertex = null, fragment = null, meta = { combos: {}, uniforms: {} };
+          if (!builtin) {
+            vertex = await this.shader(shaderName, 'vert');
+            fragment = await this.shader(shaderName, 'frag');
+            if (vertex) meta = WWGL.shaderMeta(vertex);
+            if (fragment) {
+              const fragmentMeta = WWGL.shaderMeta(fragment);
+              for (const name in fragmentMeta.combos) meta.combos[name] = fragmentMeta.combos[name];
+              for (const name in fragmentMeta.uniforms) meta.uniforms[name] = fragmentMeta.uniforms[name];
+            }
+          }
+          const pass = {
+            path: key,
+            raw: rawPass,
+            shader: shader,
+            vertex: vertex,
+            fragment: fragment,
+            meta: meta,
+            blending: rawPass.blending || 'normal',
+            cullmode: rawPass.cullmode || 'normal',
+            depthtest: rawPass.depthtest || 'enabled',
+            depthwrite: rawPass.depthwrite || 'enabled',
+            textures: Array.isArray(rawPass.textures) ? rawPass.textures.slice() : [],
+            combos: rawPass.combos && typeof rawPass.combos === 'object' ? rawPass.combos : {},
+            uniformValues: Object.create(null)
+          };
+          if (rawPass.constantshadervalues && typeof rawPass.constantshadervalues === 'object') {
+            pass.uniformValues = makeUniformValues(pass, rawPass.constantshadervalues);
+          } else if (meta.uniforms) {
+            pass.uniformValues = makeUniformValues(pass, null);
+          }
+          passes.push(pass);
+        }
+        return { path: key, json: json, passes: passes };
+      })();
+      this.materialCache.set(key, promise);
+      return promise;
+    }
+
+    async model(path) {
+      const key = String(path);
+      if (this.modelCache.has(key)) return this.modelCache.get(key);
+      const promise = (async () => {
+        if (!this.has(key)) return { builtin: true, json: {}, material: null };
+        const entry = this.entry(key);
+        let magic = '';
+        try {
+          const bytes = new Uint8Array(await this.head(key, 16));
+          magic = String.fromCharCode.apply(null, Array.prototype.slice.call(bytes, 0, 8))
+            .replace(/[^\x20-\x7e]/g, '.')
+            .replace(/\.+$/, '');
+        } catch (error) {
+          magic = '';
+        }
+        // Wallpaper Engine meshes/puppets are binary MDLV files. They are not
+        // JSON models and must not be fed to JSON.parse (or downloaded whole).
+        if (magic.indexOf('MDLV') === 0) {
+          return { builtin: false, binary: true, magic: magic, path: key, size: entry ? entry.size : 0, json: null, material: null };
+        }
+        let json;
+        try {
+          json = await this.json(key);
+        } catch (error) {
+          return {
+            builtin: false, binary: true, magic: magic, path: key, size: entry ? entry.size : 0,
+            json: null, material: null, error: error
+          };
+        }
+        let material = null;
+        let materialError = null;
+        if (json.material && this.has(json.material)) {
+          try { material = await this.material(json.material); } catch (error) { materialError = error; }
+        }
+        return { builtin: false, json: json, material: material, materialError: materialError };
+      })();
+      this.modelCache.set(key, promise);
+      return promise;
+    }
+
+    async effect(path) {
+      const key = String(path);
+      if (this.effectCache.has(key)) return this.effectCache.get(key);
+      const promise = (async () => {
+        const json = await this.json(key);
+        const passes = [];
+        for (const rawPass of json.passes || []) {
+          let material = null;
+          if (rawPass.material && this.has(rawPass.material)) {
+            try { material = await this.material(rawPass.material); } catch (error) { material = null; }
+          }
+          passes.push({ raw: rawPass, material: material, target: rawPass.target || null, bind: Array.isArray(rawPass.bind) ? rawPass.bind : [] });
+        }
+        return { path: key, json: json, passes: passes, fbos: Array.isArray(json.fbos) ? json.fbos : [] };
+      })();
+      this.effectCache.set(key, promise);
+      return promise;
+    }
+  }
+
+  WWGL.ScenePackage = ScenePackage;
+
+  WWGL.openPackage = async function openPackage(id, baseUrl) {
+    const base = baseUrl || '/liquid-glass';
+    const response = await fetch(base + '/wwgl/manifest?id=' + encodeURIComponent(id));
+    if (!response.ok) throw new Error('manifest request failed: ' + response.status);
+    const manifest = await response.json();
+    if (!manifest.ok) throw new Error(manifest.error || 'scene not found');
+    return new ScenePackage(id, manifest, base);
+  };
+
+  function resolveTexturePath(pkg, materialPath, name) {
+    if (!name) return null;
+    let clean = String(name).trim();
+    if (!clean) return null;
+    if (!/\.tex$/i.test(clean)) clean += '.tex';
+    const candidates = [];
+    candidates.push('materials/' + clean);
+    const dir = materialPath.replace(/[^\/]+$/, '');
+    candidates.push(dir + clean);
+    candidates.push(clean);
+    if (/^materials\//i.test(clean)) candidates.push(clean);
+    for (const candidate of candidates) if (pkg.has(candidate)) return candidate;
+    return null;
+  }
+
+  WWGL.resolveTexturePath = resolveTexturePath;
+
+  function makeUniformValues(pass, overrides) {
+    const values = Object.create(null);
+    for (const uniformName in pass.meta.uniforms) {
+      const descriptor = pass.meta.uniforms[uniformName];
+      const meta = descriptor.meta || {};
+      const materialName = meta.material;
+      let value = materialName && overrides && Object.prototype.hasOwnProperty.call(overrides, materialName) ? overrides[materialName] : meta.default;
+      if (value !== undefined) values[uniformName] = { value: value, type: descriptor.type, meta: meta };
+    }
+    return values;
+  }
+
+  function buildEffectChain(rawEffect, loaded, pkg) {
+    const passes = [];
+    const overrides = Array.isArray(rawEffect.passes) ? rawEffect.passes : [];
+    for (let i = 0; i < loaded.passes.length; i++) {
+      const effectPass = loaded.passes[i];
+      if (!effectPass.material || !effectPass.material.passes.length) continue;
+      const materialPass = effectPass.material.passes[0];
+      const override = overrides[i] || {};
+      const combos = Object.assign({}, materialPass.combos, override.combos || {});
+      const constants = override.constantshadervalues || {};
+      const uniformValues = makeUniformValues(materialPass, constants);
+      // Override values whose material name is declared in either shader stage.
+      for (const uniformName in uniformValues) {
+        const descriptor = uniformValues[uniformName];
+        if (descriptor.meta && descriptor.meta.material && Object.prototype.hasOwnProperty.call(constants, descriptor.meta.material)) {
+          descriptor.value = constants[descriptor.meta.material];
+        }
+      }
+      const bindings = [];
+      for (const bind of effectPass.bind) {
+        const index = Number(bind.index);
+        if (!Number.isFinite(index)) continue;
+        bindings[index] = { kind: bind.name === 'previous' ? 'previous' : 'fbo', name: bind.name };
+      }
+      for (let t = 0; t < materialPass.textures.length; t++) {
+        const texName = materialPass.textures[t];
+        if (!texName) continue;
+        if (bindings[t]) continue;
+        bindings[t] = { kind: 'texture', path: resolveTexturePath(pkg, materialPass.path, texName), name: texName };
+      }
+      passes.push({
+        material: materialPass,
+        combos: combos,
+        uniforms: uniformValues,
+        bindings: bindings,
+        target: effectPass.target,
+        index: i
+      });
+    }
+    return { raw: rawEffect, loaded: loaded, passes: passes, fbos: loaded.fbos };
+  }
+
+  async function buildObject(pkg, raw, sceneState) {
+    const modelPath = raw.image ? String(raw.image) : '';
+    const object = {
+      raw: raw,
+      id: raw.id,
+      name: raw.name || '',
+      origin: vec3(propValue(raw.origin, '0 0 0')),
+      size: vec2(propValue(raw.size, '0 0')),
+      scale: vec3(propValue(raw.scale, '1 1 1')),
+      angles: vec3(propValue(raw.angles, '0 0 0')),
+      alpha: parseNumber(propValue(raw.alpha, 1), 1),
+      brightness: parseNumber(propValue(raw.brightness, 1), 1),
+      color: parseColor(propValue(raw.color, '1 1 1'), 1),
+      visible: propValue(raw.visible, true) !== false,
+      parent: raw.parent,
+      camera: raw.camera || null,
+      fov: parseNumber(propValue(raw.fov, 50), 50),
+      cameraPath: raw.path ? String(raw.path) : null,
+      queuemode: raw.queuemode || 'random',
+      zoom: parseNumber(propValue(raw.zoom, 1), 1),
+      parallaxDepth: parseNumber(raw.parallaxDepth, 0),
+      modelPath: modelPath,
+      model: null,
+      material: null,
+      effects: [],
+      text: null,
+      particle: null,
+      scripted: Object.create(null)
+    };
+    if (raw.text && typeof raw.text === 'object') {
+      object.text = {
+        value: propValue(raw.text.value, ''),
+        script: typeof raw.text.script === 'string' ? raw.text.script : null,
+        scriptproperties: raw.text.scriptproperties || {},
+        font: raw.font || '',
+        pointsize: parseNumber(raw.pointsize, 32),
+        horizontalalign: raw.horizontalalign || 'center',
+        verticalalign: raw.verticalalign || 'center',
+        padding: parseNumber(raw.padding, 0),
+        maxwidth: parseNumber(raw.maxwidth, 0),
+        limitwidth: !!raw.limitwidth,
+        limitrows: !!raw.limitrows,
+        maxrows: parseNumber(raw.maxrows, 1),
+        limituseellipsis: !!raw.limituseellipsis,
+        opaquebackground: !!raw.opaquebackground,
+        backgroundcolor: parseColor(raw.backgroundcolor, 1),
+        backgroundbrightness: parseNumber(raw.backgroundbrightness, 1),
+        blockalign: !!raw.blockalign,
+        textScript: null
+      };
+      if (object.text.script) {
+        const compiled = WWGL.compileScript(object.text.script);
+        object.text.textScript = { compiled: compiled, properties: object.text.scriptproperties, value: object.text.value, instance: null };
+      }
+    }
+    if (raw.model) {
+      object.modelPath = String(raw.model);
+      object.model = await pkg.model(object.modelPath);
+    } else if (modelPath) {
+      object.model = await pkg.model(modelPath);
+      if (object.model.material) object.material = object.model.material;
+    }
+    if (object.model && object.model.binary) {
+      // A binary MDLV layer is kept in the scene graph so scripts and layer
+      // lookups still see it, but it cannot be drawn as a textured quad.
+      object.unsupported = object.model.magic && object.model.magic.indexOf('MDLV') === 0
+        ? 'binary model format (MDLV) is not supported'
+        : 'model format is not supported';
+    }
+    if (!object.material) {
+      // Built-in models (solidlayer, fullscreenlayer, ...) are not shipped. They
+      // are plain coloured quads with a material-less pass in practice.
+      object.material = null;
+    }
+    if (raw.particle) {
+      object.particle = { path: String(raw.particle), json: null, material: null, texturePath: null };
+      if (pkg.has(object.particle.path)) {
+        try {
+          object.particle.json = await pkg.json(object.particle.path);
+          const materialPath = object.particle.json && object.particle.json.material;
+          if (materialPath && pkg.has(materialPath)) {
+            object.particle.material = await pkg.material(materialPath);
+            const pass = object.particle.material.passes[0];
+            if (pass && pass.textures.length) {
+              object.particle.texturePath = resolveTexturePath(pkg, pass.path, pass.textures[0]);
+            }
+          }
+        } catch (error) {
+          object.particle.error = error;
+          object.unsupported = 'particle could not be loaded: ' + String((error && error.message) || error);
+        }
+      } else {
+        object.unsupported = 'particle definition is missing';
+      }
+      if (object.particle.json === null && !object.unsupported) object.unsupported = 'particle definition could not be read';
+    }
+    const effectList = Array.isArray(raw.effects) ? raw.effects : [];
+    for (const rawEffect of effectList) {
+      if (rawEffect.visible === false || !rawEffect.file) continue;
+      if (!pkg.has(rawEffect.file)) continue;
+      try {
+        const loaded = await pkg.effect(rawEffect.file);
+        object.effects.push(buildEffectChain(rawEffect, loaded, pkg));
+      } catch (error) {
+        // A broken effect must not take the whole scene down.
+      }
+    }
+    // Compile scripted properties in one pass. The renderer evaluates these.
+    const fields = ['origin', 'scale', 'angles', 'alpha', 'color', 'visible', 'brightness', 'parallaxDepth', 'size'];
+    for (const field of fields) {
+      const rawValue = raw[field];
+      if (!isScripted(rawValue)) continue;
+      const compiled = WWGL.compileScript(rawValue.script);
+      object.scripted[field] = { compiled: compiled, properties: rawValue.scriptproperties || {}, instance: null };
+    }
+    return object;
+  }
+
+  WWGL.buildScene = async function buildScene(pkg) {
+    const scene = pkg.scene;
+    const general = scene.general || {};
+    const ortho = general.orthogonalprojection || {};
+    const width = parseNumber(ortho.width, 1920);
+    const height = parseNumber(ortho.height, 1080);
+    const clear = parseColor(general.clearcolor || '0 0 0', 1);
+    const sceneState = { width: width, height: height };
+    const objects = [];
+    const skipped = [];
+    const rawObjects = Array.isArray(scene.objects) ? scene.objects : [];
+    for (const raw of rawObjects) {
+      try { objects.push(await buildObject(pkg, raw, sceneState)); }
+      catch (error) {
+        const label = String((raw && (raw.name || raw.id)) || 'object');
+        skipped.push({ name: label, message: String((error && error.message) || error) });
+        console.warn('[webwallgl] object skipped', label, error);
+      }
+    }
+    const byId = new Map();
+    for (const object of objects) if (object.id !== undefined) byId.set(object.id, object);
+    for (const object of objects) {
+      if (object.parent !== undefined && byId.has(object.parent)) object.parentObject = byId.get(object.parent);
+    }
+    const unsupported = [];
+    for (const object of objects) {
+      if (object.unsupported) unsupported.push({ name: object.name || String(object.id), message: object.unsupported });
+    }
+    const cameraLayers = objects.filter((object) => object.camera);
+    const cameraLayer = cameraLayers.length ? cameraLayers[0] : null;
+    const perspective = !general.orthogonalprojection;
+    if (perspective) {
+      unsupported.push({ name: 'camera', message: '3D perspective camera is not implemented; the scene uses a 2D orthographic fallback' });
+    } else if (cameraLayer && cameraLayer.cameraPath) {
+      unsupported.push({ name: 'camera', message: 'camera path animation is not supported; the camera layer origin is used as a static centre' });
+    }
+    if (settingFlag(general.bloom, false)) {
+      unsupported.push({ name: 'bloom', message: 'scene bloom is not implemented; effect shaders are rendered directly' });
+    }
+    const hdr = settingFlag(general.hdr, false);
+    if (hdr) unsupported.push({ name: 'hdr', message: 'HDR tone mapping is not implemented; textures are composited in LDR' });
+    return {
+      pkg: pkg,
+      title: pkg.title,
+      width: width,
+      height: height,
+      clearColor: clear,
+      clearEnabled: general.clearenabled !== false,
+      zoom: parseNumber(general.zoom, 1),
+      camera: scene.camera || {},
+      cameraLayers: cameraLayers,
+      cameraLayer: cameraLayer,
+      perspective: perspective,
+      general: general,
+      objects: objects,
+      skipped: skipped,
+      unsupported: unsupported,
+      byId: byId
+    };
+  };
+
+  WWGL.propValue = propValue;
+  WWGL.parseColor = parseColor;
+  WWGL.parseVec2 = vec2;
+  WWGL.parseVec3 = vec3;
+  WWGL.Vec2 = Vec2;
+  WWGL.Vec3 = Vec3;
+  WWGL.Vec4 = Vec4;
+  WWGL.WEMath = WEMath;
+  WWGL.WEColor = WEColor;
+  WWGL.instantiateScript = instantiateScript;
+})();
+/* WebWallGL particle system: CPU simulation of Wallpaper Engine particle JSON.
+ *
+ * Wallpaper Engine renderers (sprite, spritetrail, rope) are approximated with
+ * camera-facing textured quads. The simulation is deliberately bounded and
+ * records unsupported operators instead of silently discarding them.
+ */
+(function () {
+  const WWGL = (window.__DSH_WWGL = window.__DSH_WWGL || {});
+  const TAU = Math.PI * 2;
+
+  function number(value, fallback) {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    const parsed = parseFloat(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  function clamp(value, low, high) { return Math.min(high, Math.max(low, value)); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function vec3(value, fallback) {
+    const out = (fallback || [0, 0, 0]).slice(0, 3);
+    if (Array.isArray(value)) {
+      for (let i = 0; i < 3; i++) out[i] = number(value[i], out[i]);
+    } else if (typeof value === 'string') {
+      const parts = value.trim().split(/\s+/);
+      for (let i = 0; i < 3; i++) out[i] = number(parts[i], out[i]);
+    } else if (typeof value === 'number') {
+      out[0] = out[1] = out[2] = value;
+    }
+    return out;
+  }
+  function randomRange(min, max, exponent) {
+    const a = number(min, 0), b = number(max, a);
+    const low = Math.min(a, b), high = Math.max(a, b);
+    const t = exponent ? Math.pow(Math.random(), exponent) : Math.random();
+    return low + (high - low) * t;
+  }
+  function randomVector(target) {
+    const z = Math.random() * 2 - 1;
+    const angle = Math.random() * TAU;
+    const radius = Math.sqrt(Math.max(0, 1 - z * z));
+    target[0] = radius * Math.cos(angle);
+    target[1] = radius * Math.sin(angle);
+    target[2] = z;
+    return target;
+  }
+  function colorVector(value, fallback) {
+    const raw = vec3(value, fallback || [255, 255, 255]);
+    return [raw[0] / 255, raw[1] / 255, raw[2] / 255];
+  }
+  function vecLength(x, y, z) { return Math.sqrt(x * x + y * y + z * z); }
+
+  const SUPPORTED_INITIALIZERS = new Set([
+    'lifetimerandom', 'sizerandom', 'colorrandom', 'velocityrandom', 'rotationrandom',
+    'alpharandom', 'angularvelocityrandom', 'turbulentvelocityrandom'
+  ]);
+  const SUPPORTED_OPERATORS = new Set([
+    'movement', 'alphafade', 'sizechange', 'controlpointattract', 'oscillateposition',
+    'oscillatealpha', 'oscillatesize', 'angularmovement', 'turbulence', 'vortex',
+    'alphachange'
+  ]);
+
+  class ParticleSystem {
+    constructor(particle) {
+      const definition = (particle && particle.json) || {};
+      this.definition = definition;
+      this.particle = particle;
+      const requestedCount = Math.floor(number(definition.maxcount, 100));
+      this.unsupported = [];
+      this.maxCount = clamp(requestedCount, 1, 4000);
+      if (requestedCount > this.maxCount) this.noteUnsupported('maxcount ' + requestedCount + ' clipped to ' + this.maxCount + ' for performance');
+      this.startTime = Math.max(0, number(definition.starttime, 0));
+      this.age = 0;
+      this.particles = [];
+      this.emitters = (Array.isArray(definition.emitter) ? definition.emitter : []).map((emitter) => ({
+        name: String(emitter.name || 'sphererandom').toLowerCase(),
+        origin: vec3(emitter.origin, [0, 0, 0]),
+        directions: vec3(emitter.directions, [0, 0, 0]),
+        distanceMin: vec3(emitter.distancemin, [0, 0, 0]),
+        distanceMax: vec3(emitter.distancemax, [0, 0, 0]),
+        speedMin: number(emitter.speedmin, 0),
+        speedMax: number(emitter.speedmax, 0),
+        rate: Math.max(0, number(emitter.rate, 0)),
+        sign: vec3(emitter.sign, [0, 0, 0]),
+        instantaneous: Math.max(0, Math.floor(number(emitter.instantaneous, 0))),
+        emitAccumulator: 0,
+        emittedInstant: false
+      }));
+      this.initializers = (Array.isArray(definition.initializer) ? definition.initializer : []).filter(Boolean);
+      this.operators = (Array.isArray(definition.operator) ? definition.operator : []).filter(Boolean);
+      for (const initializer of this.initializers) {
+        if (!SUPPORTED_INITIALIZERS.has(String(initializer.name || '').toLowerCase())) this.noteUnsupported('initializer ' + initializer.name);
+      }
+      for (const operator of this.operators) {
+        if (!SUPPORTED_OPERATORS.has(String(operator.name || '').toLowerCase())) this.noteUnsupported('operator ' + operator.name);
+      }
+      const renderers = Array.isArray(definition.renderer) ? definition.renderer : [];
+      this.rendererType = renderers.length ? String(renderers[0].name || 'sprite').toLowerCase() : 'sprite';
+      this.trailLength = renderers.length ? number(renderers[0].maxlength, 1) : 1;
+      if (this.rendererType === 'spritetrail') this.noteUnsupported('spritetrail approximated as one stretched sprite');
+      else if (this.rendererType !== 'sprite') this.noteUnsupported('renderer ' + this.rendererType + ' is not supported');
+      this.prewarm();
+    }
+
+    noteUnsupported(name) {
+      if (this.unsupported.length < 24 && this.unsupported.indexOf(name) < 0) this.unsupported.push(name);
+    }
+
+    prewarm() {
+      // Start with an established cloud for particles that are already active
+      // at scene time zero. Delayed emitters keep their authored starttime.
+      if (this.startTime > 0) return;
+      for (let i = 0; i < 60; i++) this.step(1 / 30);
+    }
+
+    makeParticle(emitter) {
+      const p = {
+        age: 0, life: 5, size: 100, sizeScale: 1, alpha: 1,
+        color: [1, 1, 1], x: emitter.origin[0], y: emitter.origin[1], z: emitter.origin[2],
+        vx: 0, vy: 0, vz: 0, rotation: 0, spin: 0,
+        ox: 0, oy: 0, oz: 0,
+        seed: Math.random() * TAU,
+        turbulence: null
+      };
+      let velocitySet = false;
+      for (const initializer of this.initializers) {
+        const name = String(initializer.name || '').toLowerCase();
+        if (name === 'lifetimerandom') {
+          p.life = Math.max(0.001, randomRange(initializer.min, initializer.max, initializer.exponent));
+        } else if (name === 'sizerandom') {
+          p.size = Math.max(0.01, randomRange(initializer.min, initializer.max, initializer.exponent));
+        } else if (name === 'colorrandom') {
+          const low = initializer.min === undefined ? '0 0 0' : initializer.min;
+          const high = initializer.max === undefined ? '255 255 255' : initializer.max;
+          p.color = [
+            lerp(colorVector(low)[0], colorVector(high)[0], Math.random()),
+            lerp(colorVector(low)[1], colorVector(high)[1], Math.random()),
+            lerp(colorVector(low)[2], colorVector(high)[2], Math.random())
+          ];
+        } else if (name === 'velocityrandom') {
+          p.vx = randomRange(vec3(initializer.min, [0, 0, 0])[0], vec3(initializer.max, [0, 0, 0])[0]);
+          p.vy = randomRange(vec3(initializer.min, [0, 0, 0])[1], vec3(initializer.max, [0, 0, 0])[1]);
+          p.vz = randomRange(vec3(initializer.min, [0, 0, 0])[2], vec3(initializer.max, [0, 0, 0])[2]);
+          velocitySet = true;
+        } else if (name === 'rotationrandom') {
+          if (initializer.min === undefined && initializer.max === undefined) p.rotation = Math.random() * TAU;
+          else p.rotation = randomRange(vec3(initializer.min, [0, 0, 0])[2], vec3(initializer.max, [0, 0, 0])[2]);
+        } else if (name === 'alpharandom') {
+          p.alpha = randomRange(initializer.min === undefined ? 0 : initializer.min, initializer.max === undefined ? 1 : initializer.max);
+        } else if (name === 'angularvelocityrandom') {
+          p.spin = randomRange(vec3(initializer.min, [0, 0, 0])[2], vec3(initializer.max, [0, 0, 0])[2]);
+        } else if (name === 'turbulentvelocityrandom') {
+          p.turbulence = {
+            speedMin: number(initializer.speedmin, 0),
+            speedMax: number(initializer.speedmax, 0),
+            scale: number(initializer.scale, 1),
+            timescale: number(initializer.timescale, 1)
+          };
+        }
+      }
+      if (!velocitySet) {
+        const speed = randomRange(emitter.speedMin, emitter.speedMax);
+        if (speed) {
+          const direction = randomVector([0, 0, 0]);
+          p.vx = direction[0] * speed;
+          p.vy = direction[1] * speed;
+          p.vz = direction[2] * speed;
+        }
+      }
+      return p;
+    }
+
+    spawn(emitter) {
+      if (this.particles.length >= this.maxCount) return;
+      const p = this.makeParticle(emitter);
+      if (emitter.name === 'boxrandom') {
+        p.x += randomRange(-emitter.distanceMax[0], emitter.distanceMax[0]);
+        p.y += randomRange(-emitter.distanceMax[1], emitter.distanceMax[1]);
+        p.z += randomRange(-emitter.distanceMax[2], emitter.distanceMax[2]);
+      } else {
+        const direction = randomVector([0, 0, 0]);
+        const minDistance = Math.max(emitter.distanceMin[0], emitter.distanceMin[1], emitter.distanceMin[2], 0);
+        const maxDistance = Math.max(emitter.distanceMax[0], emitter.distanceMax[1], emitter.distanceMax[2], minDistance);
+        const distance = randomRange(minDistance, maxDistance);
+        p.x += direction[0] * distance;
+        p.y += direction[1] * distance;
+        p.z += direction[2] * distance;
+      }
+      this.particles.push(p);
+    }
+
+    emit(dt) {
+      for (const emitter of this.emitters) {
+        if (emitter.instantaneous && !emitter.emittedInstant) {
+          emitter.emittedInstant = true;
+          for (let i = 0; i < emitter.instantaneous && this.particles.length < this.maxCount; i++) this.spawn(emitter);
+        }
+        if (!emitter.rate) continue;
+        emitter.emitAccumulator += emitter.rate * dt;
+        let guard = 0;
+        while (emitter.emitAccumulator >= 1 && this.particles.length < this.maxCount && guard++ < 256) {
+          emitter.emitAccumulator -= 1;
+          this.spawn(emitter);
+        }
+      }
+    }
+
+    step(dt) {
+      this.age += dt;
+      if (this.age < this.startTime) return;
+      this.emit(dt);
+      const movement = this.operators.find((operator) => String(operator.name || '').toLowerCase() === 'movement');
+      const gravity = movement ? vec3(movement.gravity, [0, 0, 0]) : [0, 0, 0];
+      const drag = movement ? Math.max(0, number(movement.drag, 0)) : 0;
+      const alive = [];
+      for (const p of this.particles) {
+        p.age += dt;
+        if (p.age >= p.life) continue;
+        let sizeScale = 1;
+        let alphaScale = 1;
+        // Oscillator operators produce an offset relative to the simulated
+        // position; they must never accumulate over frames.
+        let ox = 0, oy = 0, oz = 0;
+        for (const operator of this.operators) {
+          const name = String(operator.name || '').toLowerCase();
+          const mask = vec3(operator.mask, [1, 1, 1]);
+          if (name === 'oscillateposition') {
+            const frequency = randomRange(operator.frequencymin === undefined ? 1 : operator.frequencymin, operator.frequencymax === undefined ? 1 : operator.frequencymax);
+            const phase = randomRange(operator.phasemin === undefined ? 0 : operator.phasemin, operator.phasemax === undefined ? TAU : operator.phasemax);
+            const scale = randomRange(operator.scalemin === undefined ? 0 : operator.scalemin, operator.scalemax === undefined ? 1 : operator.scalemax);
+            const wave = Math.sin(p.age * frequency * TAU + phase + p.seed) * scale;
+            ox += wave * mask[0];
+            oy += wave * mask[1];
+            oz += wave * mask[2];
+          } else if (name === 'turbulence') {
+            const timeScale = Math.max(0.0001, number(operator.timescale, 1));
+            const speed = randomRange(operator.speedmin === undefined ? 0 : operator.speedmin, operator.speedmax === undefined ? 1 : operator.speedmax);
+            const wave = Math.sin(p.age / timeScale * TAU + p.seed) * speed * 0.01;
+            ox += wave * mask[0];
+            oy += wave * mask[1];
+            oz += wave * mask[2];
+          } else if (name === 'alphafade') {
+            const fadeIn = Math.max(0, number(operator.fadeintime, 0));
+            const fadeOut = Math.max(0, number(operator.fadeouttime, 0));
+            if (fadeIn > 0 && p.age < fadeIn) alphaScale *= p.age / fadeIn;
+            if (fadeOut > 0 && p.age > p.life - fadeOut) alphaScale *= Math.max(0, (p.life - p.age) / fadeOut);
+          } else if (name === 'alphachange') {
+            const end = Math.max(0.0001, number(operator.endtime, p.life));
+            const t = clamp(p.age / end, 0, 1);
+            alphaScale *= lerp(number(operator.startvalue, 1), number(operator.endvalue, 0), t);
+          } else if (name === 'oscillatealpha') {
+            const frequency = randomRange(operator.frequencymin === undefined ? 1 : operator.frequencymin, operator.frequencymax === undefined ? 1 : operator.frequencymax);
+            const scale = number(operator.scalemax, 1);
+            alphaScale *= 1 - scale * 0.5 * (1 - Math.sin(p.age * frequency * TAU + p.seed));
+          } else if (name === 'sizechange') {
+            const start = Math.max(0, number(operator.starttime, 0));
+            const end = Math.max(start + 0.0001, number(operator.endtime, p.life));
+            const t = clamp((p.age - start) / (end - start), 0, 1);
+            sizeScale *= lerp(number(operator.startvalue, 1), number(operator.endvalue, 1), t);
+          } else if (name === 'oscillatesize') {
+            const frequency = randomRange(operator.frequencymin === undefined ? 1 : operator.frequencymin, operator.frequencymax === undefined ? 1 : operator.frequencymax);
+            const scale = number(operator.scalemax, 0.5);
+            sizeScale *= 1 + scale * 0.5 * Math.sin(p.age * frequency * TAU + p.seed);
+          } else if (name === 'controlpointattract') {
+            const target = vec3(operator.origin, [0, 0, 0]);
+            const dx = target[0] - p.x, dy = target[1] - p.y, dz = target[2] - p.z;
+            const distance = vecLength(dx, dy, dz);
+            const threshold = number(operator.threshold, 0);
+            if (!threshold || distance > threshold) {
+              const strength = number(operator.scale, 0) * 0.01;
+              if (distance > 0.001) {
+                p.vx += dx / distance * strength * dt * 60;
+                p.vy += dy / distance * strength * dt * 60;
+                p.vz += dz / distance * strength * dt * 60;
+              }
+            }
+          } else if (name === 'vortex') {
+            const dx = p.x, dy = p.y;
+            const distance = Math.max(0.001, vecLength(dx, dy, 0));
+            const inner = number(operator.distanceinner, 0);
+            const outer = number(operator.distanceouter, 100);
+            const speedInner = number(operator.speedinner, 0);
+            const speedOuter = number(operator.speedouter, 0);
+            const t = clamp((distance - inner) / Math.max(0.001, outer - inner), 0, 1);
+            const speed = lerp(speedInner, speedOuter, t);
+            p.vx += -dy / distance * speed * dt;
+            p.vy += dx / distance * speed * dt;
+          } else if (name === 'angularmovement') {
+            const force = vec3(operator.force, [0, 0, 0]);
+            p.spin += force[2] * dt;
+          }
+        }
+        p.vx += gravity[0] * dt;
+        p.vy += gravity[1] * dt;
+        p.vz += gravity[2] * dt;
+        if (drag > 0) {
+          const damp = 1 / (1 + drag * dt);
+          p.vx *= damp;
+          p.vy *= damp;
+          p.vz *= damp;
+        }
+        if (p.turbulence) {
+          const t = p.age * Math.max(0.001, p.turbulence.timescale);
+          const speed = randomRange(p.turbulence.speedMin, p.turbulence.speedMax);
+          p.vx += Math.sin(t + p.seed) * speed * 0.01 * p.turbulence.scale * dt;
+          p.vy += Math.cos(t * 1.13 + p.seed) * speed * 0.01 * p.turbulence.scale * dt;
+        }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.rotation += p.spin * dt;
+        p.ox = ox;
+        p.oy = oy;
+        p.oz = oz;
+        p.renderX = p.x + ox;
+        p.renderY = p.y + oy;
+        p.renderZ = p.z + oz;
+        p.renderAlpha = clamp(p.alpha * alphaScale, 0, 1);
+        p.renderSize = Math.max(0, p.size * p.sizeScale * sizeScale);
+        alive.push(p);
+      }
+      this.particles = alive;
+    }
+
+    update(dt) {
+      const step = clamp(Number(dt) || 0, 0, 0.1);
+      if (step > 0) this.step(step);
+    }
+  }
+
+  WWGL.ParticleSystem = ParticleSystem;
+  WWGL.particleHelpers = { vec3: vec3, number: number, clamp: clamp };
+})();
+/* WebWallGL renderer: WebGL2 scene painting, effect chains, textures, text. */
+(function () {
+  const WWGL = (window.__DSH_WWGL = window.__DSH_WWGL || {});
+
+  function identity() {
+    return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  }
+  function multiply(a, b) {
+    const out = new Float32Array(16);
+    for (let col = 0; col < 4; col++) {
+      for (let row = 0; row < 4; row++) {
+        out[col * 4 + row] = a[row] * b[col * 4] + a[4 + row] * b[col * 4 + 1] + a[8 + row] * b[col * 4 + 2] + a[12 + row] * b[col * 4 + 3];
+      }
+    }
+    return out;
+  }
+  function translate(x, y, z) {
+    return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
+  }
+  function scale(x, y, z) {
+    return new Float32Array([x, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0, 0, 0, 0, 1]);
+  }
+  function rotateZ(angle) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    return new Float32Array([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  }
+  function projection(width, height, centerX, centerY, zoom) {
+    const sx = 2 * zoom / width;
+    const sy = -2 * zoom / height;
+    return new Float32Array([sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0, -centerX * sx - 1, -centerY * sy + 1, 0, 1]);
+  }
+  function layerProjection(width, height, flip) {
+    const sx = 2 / width;
+    const sy = (flip ? 2 : -2) / height;
+    return new Float32Array([sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  }
+  const DEG_TO_RAD = Math.PI / 180;
+  const RAD_TO_DEG = 180 / Math.PI;
+  function anglesFromScript(value) {
+    return [Number(value && value.x) || 0, Number(value && value.y) || 0, Number(value && value.z) || 0].map(function (angle) { return angle * DEG_TO_RAD; });
+  }
+  function anglesToScript(angles) {
+    return new WWGL.Vec3((angles[0] || 0) * RAD_TO_DEG, (angles[1] || 0) * RAD_TO_DEG, (angles[2] || 0) * RAD_TO_DEG);
+  }
+
+  function objectScale(object) {
+    // A few scene formats omit size on an autosized image. A tiny non-zero quad
+    // would silently hide the layer, so use a visible fallback and let preload
+    // refine it from the texture's real dimensions when one can be loaded.
+    const w = Math.abs(object.size[0] * object.scale[0]);
+    const h = Math.abs(object.size[1] * object.scale[1]);
+    return [w > 0.0001 ? w : 256, h > 0.0001 ? h : 256];
+  }
+
+  function parentFrame(object) {
+    const parent = object && object.parentObject;
+    if (!parent) return identity();
+    const parentWorld = parentFrame(parent);
+    const angle = parent.angles[2] || 0;
+    const scaleX = Number(parent.scale[0]) || 1;
+    const scaleY = Number(parent.scale[1]) || 1;
+    const local = multiply(
+      translate(parent.origin[0], parent.origin[1], parent.origin[2] || 0),
+      multiply(rotateZ(angle), scale(scaleX, scaleY, 1))
+    );
+    return multiply(parentWorld, local);
+  }
+
+  function objectModel(object, local) {
+    const wh = objectScale(object);
+    const angle = object.angles[2] || 0;
+    const rotation = rotateZ(angle);
+    const scaling = scale(wh[0], -wh[1], 1);
+    const localTransform = multiply(multiply(translate(object.origin[0], object.origin[1], object.origin[2] || 0), rotation), scaling);
+    if (local) return multiply(rotation, scaling);
+    const parallax = object.__parallax;
+    const withParallax = parallax && (parallax[0] || parallax[1])
+      ? multiply(translate(parallax[0], parallax[1], 0), localTransform)
+      : localTransform;
+    return multiply(parentFrame(object), withParallax);
+  }
+  function settingValue(raw, fallback) {
+    if (raw === undefined || raw === null) return fallback;
+    if (typeof raw === 'object' && !Array.isArray(raw) && raw.value !== undefined) raw = raw.value;
+    return raw === undefined || raw === null ? fallback : raw;
+  }
+  function settingNumber(raw, fallback) {
+    const value = settingValue(raw, fallback);
+    const parsed = typeof value === 'number' ? value : parseFloat(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  function particleModel(object) {
+    const scaleX = Number(object.scale[0]) || 1;
+    const scaleY = Number(object.scale[1]) || 1;
+    const local = multiply(
+      translate(object.origin[0], object.origin[1], object.origin[2] || 0),
+      multiply(rotateZ(object.angles[2] || 0), scale(scaleX, scaleY, 1))
+    );
+    const parallax = object.__parallax;
+    const withParallax = parallax && (parallax[0] || parallax[1])
+      ? multiply(translate(parallax[0], parallax[1], 0), local)
+      : local;
+    return multiply(parentFrame(object), withParallax);
+  }
+  function parseArray(value, length, fallback) {
+    if (Array.isArray(value)) {
+      const out = value.slice(0, length).map(Number);
+      while (out.length < length) out.push(Number(fallback[out.length]) || 0);
+      return out;
+    }
+    if (typeof value === 'string') {
+      const parts = value.trim().split(/\s+/).map(Number);
+      const out = parts.slice(0, length);
+      while (out.length < length) out.push(Number(fallback[out.length]) || 0);
+      return out;
+    }
+    if (typeof value === 'number') return [value, value, value, value].slice(0, length);
+    return fallback.slice();
+  }
+
+  const WHITE = { w: 1, h: 1 };
+
+  class Renderer {
+    constructor(canvas, options) {
+      this.canvas = canvas;
+      this.options = options || {};
+      this.gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: true, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: this.options.preserveDrawingBuffer === true });
+      if (!this.gl) throw new Error('WebGL2 is not available');
+      this.gl.getExtension('EXT_color_buffer_float');
+      this.s3tc = this.gl.getExtension('WEBGL_compressed_texture_s3tc');
+      this.dxtFormats = {
+        dxt1: this.s3tc ? this.s3tc.COMPRESSED_RGB_S3TC_DXT1_EXT : 0x83F0,
+        dxt3: this.s3tc ? this.s3tc.COMPRESSED_RGBA_S3TC_DXT3_EXT : 0x83F2,
+        dxt5: this.s3tc ? this.s3tc.COMPRESSED_RGBA_S3TC_DXT5_EXT : 0x83F3
+      };
+      this.maxTexture = this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) || 4096;
+      // Wallpaper Engine packages routinely ship 8192px artwork. A single
+      // 7920x4436 RGBA upload is ~140 MB, and on an integrated GPU that is
+      // enough to push the shared-memory budget over the edge when the glass
+      // renderer is alive too. Cap decoded sides at 4096 (still 2.5x a 1600px
+      // scene stage) so the scene keeps its detail without the 4x memory bill.
+      this.maxTextureSide = Math.max(512, Math.min(this.maxTexture, Number(this.options.maxTextureSide) || 4096));
+      this.maxLayerSize = Math.max(256, Math.min(this.maxTexture, Number(this.options.maxLayerSize) || 1920));
+      this.decodeDxt = this.options.decodeDxt === true;
+      this.gl.pixelStorei(this.gl.UNPACK_ALIGNMENT, 1);
+      this.width = canvas.width;
+      this.height = canvas.height;
+      this.pkg = null;
+      this.scene = null;
+      this.time = 0;
+      // Pointer is normalised to 0..1 over the canvas, matching the convention
+      // scene shaders and camera-parallax scripts expect.
+      this.pointer = [0.5, 0.5];
+      this.pointerButtons = 0;
+      this.parallaxOffset = [0, 0];
+      this.parallaxFactor = 0;
+      this.cameraShakeOffset = [0, 0];
+      this.cameraShakeTime = 0;
+      this.particleVao = null;
+      this.particleBuffer = null;
+      this.scriptsEnabled = this.options.scripts !== false;
+      this.userProperties = {};
+      this.textures = new Map();
+      this.fbos = new Map();
+      this.textStates = new Map();
+      this.scriptContexts = new Map();
+      this.layerProxies = new Map();
+      this.animationProxies = new Map();
+      this.shaderErrors = new Map();
+      this.diagnostics = { shaderErrors: [], errors: [], unsupported: new Set() };
+      this.audio = { left: new Float32Array(64), right: new Float32Array(64) };
+      this.audioBuffers = [];
+      WWGL.onShaderError = (key, error) => {
+        const message = String((error && error.message) || error);
+        this.diagnostics.shaderErrors.push({ key: key, message: message });
+        if (this.diagnostics.shaderErrors.length > 32) this.diagnostics.shaderErrors.shift();
+        console.warn('[webwallgl] shader failed', key, message);
+      };
+      this.initGeometry();
+      this.initTextures();
+    }
+
+    initGeometry() {
+      const gl = this.gl;
+      this.quadVao = gl.createVertexArray();
+      gl.bindVertexArray(this.quadVao);
+      const objectPositions = new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, -0.5, 0.5, 0, 0.5, 0.5, 0]);
+      const objectUvs = new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]);
+      this.objectProgram = this.makeQuadBuffers(objectPositions, objectUvs);
+      const fullPositions = new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]);
+      const fullUvs = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
+      this.fullProgram = this.makeQuadBuffers(fullPositions, fullUvs);
+      gl.bindVertexArray(null);
+      this.indexBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2, 2, 1, 3]), gl.STATIC_DRAW);
+      this.objectVao = this.makeVao(this.objectProgram, objectPositions, objectUvs);
+      this.fullVao = this.makeVao(this.fullProgram, fullPositions, fullUvs);
+    }
+
+    makeQuadBuffers(positions, uvs) {
+      const gl = this.gl;
+      const positionBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW);
+      const uvBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, uvBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.STATIC_DRAW);
+      return { positionBuffer: positionBuffer, uvBuffer: uvBuffer };
+    }
+
+    makeVao(buffers, positions, uvs) {
+      const gl = this.gl;
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.positionBuffer);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.uvBuffer);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
+      gl.bindVertexArray(null);
+      return vao;
+    }
+
+    initTextures() {
+      const gl = this.gl;
+      this.whiteTexture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.whiteTexture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      this.blackTexture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.blackTexture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    }
+
+    setScene(scene) {
+      if (this.scene && this.scene !== scene) this.releaseScene();
+      this.scene = scene;
+      this.pkg = scene.pkg;
+    }
+
+    releaseScene() {
+      const gl = this.gl;
+      const white = this.whiteTexture;
+      for (const entry of this.textures.values()) {
+        Promise.resolve(entry).then(function (value) {
+          if (value && value.texture && value.texture !== white) gl.deleteTexture(value.texture);
+        }).catch(function () {});
+      }
+      this.textures.clear();
+      for (const fbo of this.fbos.values()) {
+        gl.deleteFramebuffer(fbo.framebuffer);
+        gl.deleteTexture(fbo.texture);
+      }
+      this.fbos.clear();
+      for (const state of this.textStates.values()) {
+        if (state.texture) gl.deleteTexture(state.texture);
+      }
+      this.textStates.clear();
+      this.scriptContexts.clear();
+      this.audioBuffers.length = 0;
+    }
+
+    dispose() {
+      const gl = this.gl;
+      for (const entry of this.textures.values()) {
+        if (!entry) continue;
+        if (typeof entry.then === "function") {
+          entry.then(function (value) { if (value && value.texture) gl.deleteTexture(value.texture); }).catch(function () {});
+        } else if (entry.texture) {
+          gl.deleteTexture(entry.texture);
+        }
+      }
+      for (const state of this.textStates.values()) {
+        if (state.texture) gl.deleteTexture(state.texture);
+      }
+      for (const fbo of this.fbos.values()) {
+        gl.deleteFramebuffer(fbo.framebuffer);
+        gl.deleteTexture(fbo.texture);
+      }
+      this.textStates.clear();
+      this.fbos.clear();
+      this.textures.clear();
+      if (this.whiteTexture) gl.deleteTexture(this.whiteTexture);
+      if (this.blackTexture) gl.deleteTexture(this.blackTexture);
+      this.whiteTexture = null;
+      this.blackTexture = null;
+      if (gl.__wwglPrograms) {
+        for (const info of gl.__wwglPrograms.values()) if (info && info.program) gl.deleteProgram(info.program);
+        gl.__wwglPrograms.clear();
+      }
+      const lose = gl.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
+    }
+
+    async createTextureBitmap(blob) {
+      let bitmap = await createImageBitmap(blob);
+      const longest = Math.max(bitmap.width, bitmap.height);
+      if (longest <= this.maxTextureSide) return bitmap;
+      try {
+        const factor = this.maxTextureSide / longest;
+        const scaled = await createImageBitmap(bitmap, {
+          resizeWidth: Math.max(1, Math.round(bitmap.width * factor)),
+          resizeHeight: Math.max(1, Math.round(bitmap.height * factor)),
+          resizeQuality: 'high'
+        });
+        bitmap.close?.();
+        return scaled;
+      } catch (error) {
+        // Resizing is an optimization, not a requirement: keep the original
+        // when this build cannot resize an ImageBitmap in one step.
+        console.warn('[webwallgl] texture resize failed', error);
+        return bitmap;
+      }
+    }
+
+    async texture(path) {
+      const key = String(path || '');
+      if (this.textures.has(key)) return this.textures.get(key);
+      const promise = this.loadTexture(key);
+      this.textures.set(key, promise);
+      return promise;
+    }
+
+    async loadTexture(path) {
+      const gl = this.gl;
+      const pkg = this.pkg;
+      if (!pkg || !path) return { texture: this.whiteTexture, w: 1, h: 1, placeholder: true };
+      try {
+        if (/\.(png|jpe?g|webp|gif)$/i.test(path)) {
+          const buffer = await pkg.bytes(path);
+          const mime = /\.png$/i.test(path) ? 'image/png' : /\.gif$/i.test(path) ? 'image/gif' : /\.webp$/i.test(path) ? 'image/webp' : 'image/jpeg';
+          const bitmap = await this.createTextureBitmap(new Blob([buffer], { type: mime }));
+          const texture = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          const size = { w: bitmap.width, h: bitmap.height };
+          bitmap.close();
+          return { texture: texture, w: size.w, h: size.h };
+        }
+        const buffer = await pkg.bytes(path);
+        const tex = WWGL.parseTex(new Uint8Array(buffer));
+        if (tex.width > this.maxTexture || tex.height > this.maxTexture) throw new Error('texture exceeds WebGL limits: ' + tex.width + 'x' + tex.height);
+        const texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        const first = tex.mips[0];
+        // Many TEX files pad a logical frame into a larger power-of-two atlas.
+        // Drawing the whole atlas on a quad squeezes the artwork and leaves the
+        // unused padding visible, so upload only the declared frame.
+        const frameW = Math.min(tex.frameWidth || first.width, first.width);
+        const frameH = Math.min(tex.frameHeight || first.height, first.height);
+        let uploadW = tex.width;
+        let uploadH = tex.height;
+        let mappedW = frameW;
+        let mappedH = frameH;
+        if (!first.encoded && (frameW !== first.width || frameH !== first.height)) {
+          const full = WWGL.mipToRgba(tex, first);
+          const cropped = new Uint8Array(frameW * frameH * 4);
+          for (let y = 0; y < frameH; y++) {
+            const src = y * first.width * 4;
+            cropped.set(full.subarray(src, src + frameW * 4), y * frameW * 4);
+          }
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, frameW, frameH, 0, gl.RGBA, gl.UNSIGNED_BYTE, cropped);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          return { texture: texture, w: frameW, h: frameH, mappedW: frameW, mappedH: frameH, tex: tex };
+        }
+        if (first.encoded) {
+          const blob = new Blob([first.data], { type: first.mime || 'image/png' });
+          const bitmap = await this.createTextureBitmap(blob);
+          const bitmapW = bitmap.width;
+          const bitmapH = bitmap.height;
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+          bitmap.close();
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          // The decoded PNG may have been downscaled to fit the texture budget.
+          // Encoded payloads contain only the logical frame (no atlas padding),
+          // so the uploaded bitmap is the whole mapped image.
+          uploadW = bitmapW;
+          uploadH = bitmapH;
+          mappedW = bitmapW;
+          mappedH = bitmapH;
+        } else {
+          const format = tex.format;
+          const compressed = !this.decodeDxt && (format === 'dxt1' || format === 'dxt3' || format === 'dxt5');
+          let mipComplete = false;
+          if (compressed) {
+            const dxt = this.dxtFormats[format] || 0;
+            try {
+              for (let level = 0; level < tex.mips.length; level++) {
+                const mip = tex.mips[level];
+                gl.compressedTexImage2D(gl.TEXTURE_2D, level, dxt, mip.width, mip.height, 0, mip.data);
+              }
+              const lastMip = tex.mips[tex.mips.length - 1];
+              mipComplete = tex.mips.length > 1 && lastMip.width === 1 && lastMip.height === 1;
+            } catch (error) {
+              console.warn('[webwallgl] S3TC upload failed; decoding in JS', path, error);
+              const rgba = WWGL.mipToRgba(tex, tex.mips[0]);
+              gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, tex.mips[0].width, tex.mips[0].height, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+            }
+          } else {
+            const levels = (format === 'dxt1' || format === 'dxt3' || format === 'dxt5') ? 1 : tex.mips.length;
+            for (let level = 0; level < levels; level++) {
+              const mip = tex.mips[level];
+              if (format === 'dxt1' || format === 'dxt3' || format === 'dxt5') {
+                const rgba = WWGL.mipToRgba(tex, mip);
+                gl.texImage2D(gl.TEXTURE_2D, level, gl.RGBA, mip.width, mip.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+              } else if (format === 'r') {
+                gl.texImage2D(gl.TEXTURE_2D, level, gl.R8, mip.width, mip.height, 0, gl.RED, gl.UNSIGNED_BYTE, mip.data);
+              } else if (format === 'rg') {
+                gl.texImage2D(gl.TEXTURE_2D, level, gl.RG8, mip.width, mip.height, 0, gl.RG, gl.UNSIGNED_BYTE, mip.data);
+              } else {
+                gl.texImage2D(gl.TEXTURE_2D, level, gl.RGBA, mip.width, mip.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, mip.data);
+              }
+            }
+            const lastMip = tex.mips[levels - 1];
+            mipComplete = levels > 1 && lastMip.width === 1 && lastMip.height === 1;
+          }
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mipComplete ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+        }
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+        return { texture: texture, w: uploadW, h: uploadH, mappedW: mappedW, mappedH: mappedH, tex: tex };
+      } catch (error) {
+        console.warn('[webwallgl] texture failed', path, error);
+        this.textures.set(path, Promise.resolve({ texture: this.whiteTexture, w: 1, h: 1, error: error }));
+        return { texture: this.whiteTexture, w: 1, h: 1, error: error };
+      }
+    }
+
+    textureSync(path) {
+      if (!path) return { texture: this.whiteTexture, w: 1, h: 1 };
+      const entry = this.textures.get(path);
+      if (!entry) { this.texture(path); return { texture: this.whiteTexture, w: 1, h: 1, loading: true }; }
+      if (entry.__resolved) return entry.__resolved;
+      if (entry.texture) return entry;
+      return { texture: this.whiteTexture, w: 1, h: 1, loading: true };
+    }
+
+    async preload(scene) {
+      const paths = new Set();
+      const fonts = new Set();
+      const addTexture = (path) => { if (path && !/^(util\/white|util\/black|cookie\/flashlight2|effects\/.*)$/i.test(path)) paths.add(path); };
+      for (const object of scene.objects) {
+        if (object.material) {
+          for (const pass of object.material.passes) {
+            for (const name of pass.textures) {
+              const path = WWGL.resolveTexturePath(scene.pkg, pass.path, name);
+              if (path) addTexture(path);
+            }
+          }
+        }
+        for (const effect of object.effects) {
+          for (const pass of effect.passes) {
+            for (const binding of pass.bindings) {
+              if (binding && binding.kind === 'texture') addTexture(binding.path);
+            }
+          }
+        }
+        if (object.text && object.text.font) fonts.add(object.text.font);
+        if (object.particle && object.particle.texturePath) addTexture(object.particle.texturePath);
+      }
+      const list = Array.from(paths);
+      let index = 0;
+      const loadNext = async () => {
+        while (index < list.length) {
+          const path = list[index++];
+          await this.texture(path);
+        }
+      };
+      await Promise.all([loadNext(), loadNext(), loadNext(), loadNext()]);
+      for (const path of fonts) {
+        try {
+          const name = await scene.pkg.font(path);
+          for (const object of scene.objects) if (object.text && object.text.font === path) object.text.fontName = name;
+        } catch (error) {
+          console.warn('[webwallgl] font failed', path, error);
+        }
+      }
+      // Mark resolved promises for synchronous lookups.
+      for (const [path, promise] of this.textures) {
+        const value = await promise;
+        this.textures.set(path, value);
+      }
+    }
+
+    getFbo(key, width, height) {
+      const gl = this.gl;
+      const cacheKey = key + '|' + width + 'x' + height;
+      if (this.fbos.has(cacheKey)) return this.fbos.get(cacheKey);
+      const prefix = key + '|';
+      for (const [existingKey, fbo] of this.fbos) {
+        if (existingKey.indexOf(prefix) === 0) {
+          gl.deleteFramebuffer(fbo.framebuffer);
+          gl.deleteTexture(fbo.texture);
+          this.fbos.delete(existingKey);
+        }
+      }
+      const texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const framebuffer = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      const value = { framebuffer: framebuffer, texture: texture, width: width, height: height };
+      this.fbos.set(cacheKey, value);
+      return value;
+    }
+
+    makeProgram(pass, combos) {
+      const gl = this.gl;
+      const shader = pass.shader || {};
+      let vertexSource, fragmentSource, key;
+      if (!shader.name || shader.builtin) {
+        const builtin = WWGL.builtinShader(shader.name || 'genericimage4');
+        vertexSource = builtin.vertex;
+        fragmentSource = builtin.fragment;
+        key = 'builtin:' + builtin.builtin;
+      } else {
+        const meta = pass.meta || { combos: {}, uniforms: {} };
+        const translationCombos = Object.assign({}, combos || {});
+        vertexSource = pass.vertex ? WWGL.translateShader(pass.vertex, 'vertex', translationCombos, meta) : null;
+        fragmentSource = pass.fragment ? WWGL.translateShader(pass.fragment, 'fragment', translationCombos, meta) : null;
+        if (!vertexSource || !fragmentSource) return null;
+        key = 'shader:' + shader.name + '|' + JSON.stringify(translationCombos);
+      }
+      const info = WWGL.compileProgram(gl, key, vertexSource, fragmentSource);
+      if (!info && !this.shaderErrors.has(key)) {
+        this.shaderErrors.set(key, true);
+      }
+      return info;
+    }
+
+    setBlend(mode) {
+      const gl = this.gl;
+      gl.enable(gl.BLEND);
+      const name = String(mode || 'normal').toLowerCase();
+      // Fixed-function blending cannot express every Wallpaper Engine mode;
+      // the common modes are mapped to their nearest WebGL equivalent, and the
+      // rest fall back to straight alpha instead of disappearing.
+      if (name === 'additive' || name === 'alphatoadditive') gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      else if (name === 'premultiplied' || name === 'premultipliedalpha') gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      else if (name === 'multiply') gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA);
+      else if (name === 'screen') gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
+      else if (name === 'alphatocoverage') gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    }
+
+    applyPassState(pass) {
+      const gl = this.gl;
+      if (!pass || pass.depthtest === 'disabled') gl.disable(gl.DEPTH_TEST);
+      else {
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthFunc(gl.LEQUAL);
+      }
+      if (pass && pass.depthwrite === 'enabled') gl.depthMask(true);
+      else gl.depthMask(false);
+      if (!pass || pass.cullmode === 'nocull') gl.disable(gl.CULL_FACE);
+      else {
+        gl.enable(gl.CULL_FACE);
+        gl.cullFace(pass.cullmode === 'front' ? gl.FRONT : gl.BACK);
+      }
+    }
+
+    bindTarget(target, width, height) {
+      const gl = this.gl;
+      if (target) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+        gl.viewport(0, 0, target.width, target.height);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, this.width, this.height);
+      }
+    }
+
+    bindPassTextures(pass, context) {
+      const gl = this.gl;
+      const bound = [];
+      const count = 8;
+      for (let i = 0; i < count; i++) {
+        let value = { texture: this.whiteTexture, w: 1, h: 1 };
+        const binding = context.bindings && context.bindings[i];
+        if (binding) {
+          if (binding.kind === 'previous') value = context.previous || value;
+          else if (binding.kind === 'fbo') value = context.fbos && context.fbos[binding.name] ? context.fbos[binding.name] : value;
+          else if (binding.kind === 'texture') value = context.textureLookup(binding.path);
+        } else if (pass.textures[i]) {
+          const path = WWGL.resolveTexturePath(context.pkg, pass.path, pass.textures[i]);
+          if (path) value = context.textureLookup(path);
+        }
+        gl.activeTexture(gl.TEXTURE0 + i);
+        gl.bindTexture(gl.TEXTURE_2D, value.texture || this.whiteTexture);
+        bound.push(value);
+      }
+      return bound;
+    }
+
+    setUniforms(info, pass, context) {
+      const gl = this.gl;
+      const uniforms = info.uniforms;
+      const values = context.uniforms || {};
+      const bound = context.boundTextures || [];
+      const textureCount = 8;
+      for (let i = 0; i < textureCount; i++) {
+        const uniformName = 'g_Texture' + i;
+        if (!uniforms[uniformName]) continue;
+        gl.activeTexture(gl.TEXTURE0 + i);
+        const value = bound[i] || { w: 1, h: 1 };
+        gl.bindTexture(gl.TEXTURE_2D, value.texture || this.whiteTexture);
+        gl.uniform1i(uniforms[uniformName].location, i);
+        const resName = uniformName + 'Resolution';
+        if (uniforms[resName]) {
+          const w = value.w || 1, h = value.h || 1;
+          // XY = physical texture size, ZW = mapped (unpadded) size.
+          // Textures are uploaded cropped to their logical frame, so both are equal.
+          gl.uniform4f(uniforms[resName].location, w, h, value.mappedW || w, value.mappedH || h);
+        }
+      }
+      function set(name, value) {
+        const uniform = uniforms[name];
+        if (!uniform) return;
+        if (uniform.type === gl.SAMPLER_2D) return;
+        const location = uniform.location;
+        if (value === undefined || value === null) return;
+        const IsVec3 = WWGL.Vec3 && value instanceof WWGL.Vec3;
+        const IsVec2 = WWGL.Vec2 && value instanceof WWGL.Vec2;
+        if (Array.isArray(value) || value instanceof Float32Array || IsVec3 || IsVec2) {
+          if (IsVec3) {
+            if (uniform.type === gl.FLOAT_VEC4) gl.uniform4f(location, value.x, value.y, value.z, 1);
+            else if (uniform.type === gl.FLOAT_VEC2) gl.uniform2f(location, value.x, value.y);
+            else gl.uniform3f(location, value.x, value.y, value.z);
+            return;
+          }
+          if (IsVec2) { gl.uniform2f(location, value.x, value.y); return; }
+          const length = value.length;
+          if (uniform.type === gl.FLOAT_VEC4) gl.uniform4f(location, value[0] || 0, value[1] || 0, value[2] || 0, value[3] || 0);
+          else if (uniform.type === gl.FLOAT_VEC3) gl.uniform3f(location, value[0] || 0, value[1] || 0, value[2] || 0);
+          else if (uniform.type === gl.FLOAT_VEC2) gl.uniform2f(location, value[0] || 0, value[1] || 0);
+          else if (uniform.type === gl.FLOAT_MAT4) gl.uniformMatrix4fv(location, false, value);
+          else if (uniform.type === gl.FLOAT_MAT3) gl.uniformMatrix3fv(location, false, value);
+          else if (uniform.size > 1) gl.uniform1fv(location, value);
+          else gl.uniform1f(location, value[0] || 0);
+          return;
+        }
+        if (typeof value === 'string') {
+          const parts = value.trim().split(/\s+/).map(Number);
+          if (parts.length === 4) gl.uniform4f(location, parts[0], parts[1], parts[2], parts[3]);
+          else if (parts.length === 3) gl.uniform3f(location, parts[0], parts[1], parts[2]);
+          else if (parts.length === 2) gl.uniform2f(location, parts[0], parts[1]);
+          else if (parts.length === 1) gl.uniform1f(location, parts[0]);
+          return;
+        }
+        if (typeof value === 'number') {
+          if (uniform.type === gl.INT || uniform.type === gl.BOOL || uniform.type === gl.SAMPLER_2D) gl.uniform1i(location, value);
+          else gl.uniform1f(location, value);
+          return;
+        }
+        if (typeof value === 'boolean') { gl.uniform1i(location, value ? 1 : 0); return; }
+      }
+      set('g_ModelViewProjectionMatrix', context.mvp || identity());
+      set('g_Time', context.time);
+      set('g_TimeDelta', context.dt);
+      set('g_FrameTime', context.dt);
+      set('g_ScreenResolution', [this.width, this.height]);
+      set('g_PointerPosition', this.pointer);
+      set('g_Color', context.color);
+      set('g_Brightness', context.brightness);
+      set('g_Alpha', context.alpha);
+      if (uniforms.g_AudioSpectrum16Left) gl.uniform1fv(uniforms.g_AudioSpectrum16Left.location, this.audio.left.subarray(0, 16));
+      if (uniforms.g_AudioSpectrum16Right) gl.uniform1fv(uniforms.g_AudioSpectrum16Right.location, this.audio.right.subarray(0, 16));
+      if (uniforms.g_AudioSpectrum32Left) gl.uniform1fv(uniforms.g_AudioSpectrum32Left.location, this.audio.left.subarray(0, 32));
+      if (uniforms.g_AudioSpectrum32Right) gl.uniform1fv(uniforms.g_AudioSpectrum32Right.location, this.audio.right.subarray(0, 32));
+      if (uniforms.g_AudioSpectrum64Left) gl.uniform1fv(uniforms.g_AudioSpectrum64Left.location, this.audio.left);
+      if (uniforms.g_AudioSpectrum64Right) gl.uniform1fv(uniforms.g_AudioSpectrum64Right.location, this.audio.right);
+      for (const name in values) set(name, values[name]);
+    }
+
+    drawQuad(fullscreen, mvp, program, pass, context) {
+      const gl = this.gl;
+      gl.useProgram(program.program);
+      gl.bindVertexArray(fullscreen ? this.fullVao : this.objectVao);
+      this.bindTarget(context.target, context.targetWidth, context.targetHeight);
+      if (context.clear) {
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
+      this.setBlend(pass.blending);
+      this.applyPassState(pass);
+      context.mvp = mvp;
+      this.setUniforms(program, pass, Object.assign({ boundTextures: context.boundTextures }, context));
+      gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+    }
+
+    materialSupportPass(pass, object) {
+      const combos = Object.assign({}, pass.combos);
+      // A material may rely on shader defaults; translation handles those.
+      const program = this.makeProgram(pass, combos);
+      if (!program) return null;
+      const textureLookup = (path) => this.textureSync(path);
+      const boundTextures = [];
+      for (let i = 0; i < 8; i++) {
+        const name = pass.textures[i];
+        const path = name ? WWGL.resolveTexturePath(this.pkg, pass.path, name) : null;
+        boundTextures.push(path ? textureLookup(path) : { texture: this.whiteTexture, w: 1, h: 1 });
+      }
+      const uniforms = Object.assign({}, pass.uniformValues || {});
+      return { program: program, pass: pass, boundTextures: boundTextures, uniforms: uniforms };
+    }
+
+    drawMaterial(pass, object, target, mvp, fullscreen, previous) {
+      const support = this.materialSupportPass(pass, object);
+      if (!support) return;
+      const color = [object.color[0], object.color[1], object.color[2], object.alpha];
+      const context = {
+        pkg: this.pkg,
+        target: target,
+        targetWidth: target ? target.width : this.width,
+        targetHeight: target ? target.height : this.height,
+        clear: false,
+        previous: previous,
+        textureLookup: (path) => this.textureSync(path),
+        boundTextures: support.boundTextures,
+        uniforms: support.uniforms,
+        color: color,
+        brightness: object.brightness,
+        alpha: object.alpha,
+        time: this.time,
+        dt: this.lastDt || 0
+      };
+      this.drawQuad(fullscreen, mvp, support.program, support.pass, context);
+    }
+
+    drawSolid(object, target, mvp, fullscreen, previous) {
+      const gl = this.gl;
+      const builtin = WWGL.builtinSolid;
+      const program = WWGL.compileProgram(gl, 'builtin:solid', builtin.vertex, builtin.fragment);
+      if (!program) return;
+      const color = [object.color[0], object.color[1], object.color[2], object.alpha];
+      this.drawQuad(fullscreen, mvp, program, { blending: 'normal' }, {
+        target: target,
+        targetWidth: target ? target.width : this.width,
+        targetHeight: target ? target.height : this.height,
+        clear: false,
+        previous: previous,
+        textureLookup: () => this.whiteTexture,
+        boundTextures: [{ texture: this.whiteTexture, w: 1, h: 1 }],
+        uniforms: {},
+        color: color,
+        brightness: object.brightness,
+        alpha: object.alpha,
+        time: this.time,
+        dt: this.lastDt || 0
+      });
+    }
+
+    drawObjectToScreen(object) {
+      const model = objectModel(object);
+      const mvp = multiply(this.projection, model);
+      if (object.material && object.material.passes.length) {
+        for (const pass of object.material.passes) this.drawMaterial(pass, object, null, mvp, false, null);
+      } else {
+        this.drawSolid(object, null, mvp, false, null);
+      }
+    }
+
+    effectFbo(effect, name, layerW, layerH, owner) {
+      const def = effect.fbos.find(function (item) { return item.name === name; });
+      // Effect scales below 1 are used for half- and quarter-resolution blur
+      // chains; clamping them to 1 made those effects render at full size.
+      const scaleValue = def ? Math.max(0.05, Number(def.scale) || 1) : 1;
+      const width = Math.max(1, Math.min(this.maxTexture, Math.floor(layerW / scaleValue)));
+      const height = Math.max(1, Math.min(this.maxTexture, Math.floor(layerH / scaleValue)));
+      return this.getFbo('fx:' + (owner || 'shared') + ':' + name, width, height);
+    }
+
+    /**
+     * Paint a finished layer texture at the object's world transform. Used for
+     * effects whose last pass writes to a named FBO instead of the screen.
+     */
+    drawTextureToScreen(texture, object) {
+      if (!texture) return;
+      const program = WWGL.compileProgram(this.gl, 'builtin:image', WWGL.builtinImage.vertex, WWGL.builtinImage.fragment);
+      if (!program) return;
+      const mvp = multiply(this.projection, objectModel(object));
+      this.drawQuad(false, mvp, program, { blending: 'normal' }, {
+        target: null,
+        targetWidth: this.width,
+        targetHeight: this.height,
+        clear: false,
+        previous: null,
+        textureLookup: () => texture,
+        boundTextures: [texture],
+        uniforms: {},
+        color: [object.color[0], object.color[1], object.color[2], object.alpha],
+        brightness: object.brightness,
+        alpha: object.alpha,
+        time: this.time,
+        dt: this.lastDt || 0
+      });
+    }
+
+    drawObjectWithEffects(object, drawBase, options) {
+      const layerOptions = options || {};
+      const model = layerOptions.worldModel || objectModel(object);
+      const wh = layerOptions.bounds || objectScale(object);
+      const w = Math.max(1, wh[0]);
+      const h = Math.max(1, wh[1]);
+      const baseScale = Math.min(2, Math.max(0.05, this.height / Math.max(1, this.scene.height)));
+      const desiredSize = Math.max(w, h) * baseScale;
+      const layerFit = Math.min(1, this.maxLayerSize / Math.max(1, desiredSize));
+      const renderScale = Math.max(0.05, baseScale * layerFit);
+      const layerW = Math.max(1, Math.min(this.maxTexture, Math.round(w * renderScale)));
+      const layerH = Math.max(1, Math.min(this.maxTexture, Math.round(h * renderScale)));
+      const layerProj = layerProjection(w, h, true);
+      const base = this.getFbo('base:' + object.id, layerW, layerH);
+      const layerModel = layerOptions.layerModel || objectModel(object, true);
+      const baseMvp = multiply(layerProj, layerModel);
+      // Base object into a layer whose v=0 is the object's top.
+      this.bindTarget(base, layerW, layerH);
+      const gl = this.gl;
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (drawBase) {
+        drawBase(base, baseMvp, layerW, layerH);
+      } else if (object.material && object.material.passes.length) {
+        for (const pass of object.material.passes) {
+          this.drawMaterial(pass, object, base, baseMvp, false, null);
+        }
+      } else {
+        this.drawSolid(object, base, baseMvp, false, null);
+      }
+      let input = { texture: base.texture, w: layerW, h: layerH };
+      let drewToScreen = false;
+      const effects = object.effects;
+      for (let effectIndex = 0; effectIndex < effects.length; effectIndex++) {
+        const effect = effects[effectIndex];
+        const isLast = effectIndex === effects.length - 1;
+        const targetFbos = {};
+        const named = (effect.loaded && effect.loaded.fbos) || [];
+        for (const def of named) targetFbos[def.name] = this.effectFbo(effect, def.name, layerW, layerH, object.id);
+        let lastTarget = null;
+        for (let passIndex = 0; passIndex < effect.passes.length; passIndex++) {
+          const fxPass = effect.passes[passIndex];
+          const pass = fxPass.material;
+          const combos = fxPass.combos;
+          const program = this.makeProgram(pass, combos);
+          if (!program) continue;
+          const isFinal = !fxPass.target;
+          let target = null;
+          let targetW = this.width, targetH = this.height;
+          let mvp = multiply(this.projection, model);
+          let fullscreen = false;
+          let clear = true;
+          if (!isFinal) {
+            target = targetFbos[fxPass.target] || this.effectFbo(effect, 'undeclared', layerW, layerH, object.id);
+            targetW = target.width;
+            targetH = target.height;
+            mvp = identity();
+            fullscreen = true;
+          } else if (!isLast) {
+            target = this.getFbo('chain:' + object.id + ':' + effectIndex, layerW, layerH);
+            targetW = target.width;
+            targetH = target.height;
+            mvp = multiply(layerProj, layerModel);
+            clear = true;
+          } else {
+            target = null;
+            mvp = multiply(this.projection, model);
+            clear = false;
+          }
+          const bindings = fxPass.bindings.slice();
+          const boundTextures = [];
+          const fboLookup = {};
+          for (const name in targetFbos) fboLookup[name] = { texture: targetFbos[name].texture, w: targetFbos[name].width, h: targetFbos[name].height };
+          for (let i = 0; i < 8; i++) {
+            const binding = bindings[i];
+            let value = { texture: this.whiteTexture, w: 1, h: 1 };
+            if (binding) {
+              if (binding.kind === 'previous') value = input;
+              else if (binding.kind === 'fbo') value = fboLookup[binding.name] || value;
+              else if (binding.kind === 'texture') value = this.textureSync(binding.path);
+            } else {
+              const path = pass.textures && pass.textures[i] ? WWGL.resolveTexturePath(this.pkg, pass.path, pass.textures[i]) : null;
+              if (path) value = this.textureSync(path);
+              else if (i === 0) value = input;
+            }
+            boundTextures.push(value);
+          }
+          const uniforms = {};
+          for (const uniformName in fxPass.uniforms) {
+            const descriptor = fxPass.uniforms[uniformName];
+            uniforms[uniformName] = descriptor.value;
+          }
+          const context = {
+            target: target,
+            targetWidth: targetW,
+            targetHeight: targetH,
+            clear: clear,
+            previous: input,
+            textureLookup: (path) => this.textureSync(path),
+            boundTextures: boundTextures,
+            uniforms: uniforms,
+            color: [object.color[0], object.color[1], object.color[2], object.alpha],
+            brightness: object.brightness,
+            alpha: object.alpha,
+            time: this.time,
+            dt: this.lastDt || 0
+          };
+          this.drawQuad(fullscreen, mvp, program, pass, context);
+          if (target) {
+            input = { texture: target.texture, w: target.width, h: target.height };
+            lastTarget = input;
+          } else if (isLast) {
+            drewToScreen = true;
+          }
+        }
+        // An effect whose passes all write to named FBOs still needs to show
+        // its last result. Without this the layer stayed at the unmodified base.
+        if (!isLast && lastTarget && input.texture === base.texture) input = lastTarget;
+      }
+      if (!drewToScreen && input.texture !== base.texture) this.drawTextureToScreen(input, object);
+    }
+
+    makeVectorProxy(object, field, count, unitScale) {
+      const keys = ['x', 'y', 'z', 'w'];
+      const factor = Number(unitScale) || 1;
+      const readRaw = function () {
+        const value = object[field];
+        return Array.isArray(value) ? value : [];
+      };
+      const read = function () {
+        const value = readRaw();
+        if (factor === 1) return value;
+        return value.map(function (component) { return (Number(component) || 0) * factor; });
+      };
+      const write = function (index, value) {
+        const next = readRaw().slice(0, count);
+        while (next.length < count) next.push(0);
+        next[index] = (Number(value) || 0) / factor;
+        object[field] = next;
+      };
+      const proxy = {};
+      for (let i = 0; i < count; i++) {
+        Object.defineProperty(proxy, keys[i], {
+          enumerable: true,
+          configurable: true,
+          get: function () { return Number(read()[i]) || 0; },
+          set: function (value) { write(i, value); }
+        });
+      }
+      proxy.copy = function () { return new WWGL.Vec3(read()[0] || 0, read()[1] || 0, read()[2] || 0); };
+      proxy.add = function (other) { return new WWGL.Vec3((read()[0] || 0) + (other.x || 0), (read()[1] || 0) + (other.y || 0), (read()[2] || 0) + (other.z || 0)); };
+      proxy.subtract = function (other) { return new WWGL.Vec3((read()[0] || 0) - (other.x || 0), (read()[1] || 0) - (other.y || 0), (read()[2] || 0) - (other.z || 0)); };
+      proxy.multiply = function (value) { return new WWGL.Vec3((read()[0] || 0) * value, (read()[1] || 0) * value, (read()[2] || 0) * value); };
+      return proxy;
+    }
+
+    makeLayerProxy(object) {
+      if (this.layerProxies.has(object)) return this.layerProxies.get(object);
+      const self = this;
+      const proxy = {
+        get origin() { return self.makeVectorProxy(object, 'origin', 3); },
+        set origin(value) { object.origin = [Number(value.x) || 0, Number(value.y) || 0, Number(value.z) || 0]; },
+        get scale() { return self.makeVectorProxy(object, 'scale', 3); },
+        set scale(value) { object.scale = [Number(value.x) || 0, Number(value.y) || 0, Number(value.z) || 0]; },
+        get angles() { return self.makeVectorProxy(object, 'angles', 3, RAD_TO_DEG); },
+        set angles(value) { object.angles = anglesFromScript(value); },
+        rotateObjectSpace(value) { object.angles = anglesFromScript(value); },
+        get color() { return self.makeVectorProxy(object, 'color', 3); },
+        set color(value) {
+          if (typeof value === 'string' || Array.isArray(value)) object.color = WWGL.parseColor(value, object.color[3]);
+          else object.color = [Number(value.r) || 0, Number(value.g) || 0, Number(value.b) || 0, object.color[3]];
+        },
+        get size() { return self.makeVectorProxy(object, 'size', 2); },
+        set size(value) { object.size = [Number(value.x) || 0, Number(value.y) || 0]; },
+        get alpha() { return object.alpha; },
+        set alpha(value) { object.alpha = Number(value); },
+        get visible() { return object.visible; },
+        set visible(value) { object.visible = !!value; },
+        get brightness() { return object.brightness; },
+        set brightness(value) { object.brightness = Number(value); },
+        get parallaxDepth() { return object.parallaxDepth || 0; },
+        set parallaxDepth(value) { object.parallaxDepth = Number(value) || 0; },
+        get text() { return object.text ? object.text.value : ''; },
+        set text(value) { if (object.text) object.text.value = String(value === undefined || value === null ? '' : value); },
+        get alignment() { return object.alignment || 'center'; },
+        set alignment(value) { object.alignment = String(value); },
+        getAnimationLayer(name) { return self.makeAnimationProxy(object, name); },
+        name: object.name,
+        id: object.id
+      };
+      Object.defineProperty(proxy, '__object', { value: object, enumerable: false });
+      this.layerProxies.set(object, proxy);
+      return proxy;
+    }
+
+    makeAnimationProxy(object, name) {
+      const key = object.id + ':' + String(name || '');
+      if (this.animationProxies.has(key)) return this.animationProxies.get(key);
+      const label = 'model animation "' + String(name || '') + '" on ' + String(object.name || object.id);
+      this.reportUnsupported(label + ': binary model animation is not supported by the lite engine');
+      // Scripts routinely guard with `if (thisLayer.getAnimationLayer(...))`.
+      // Returning an object keeps them running; play/stop are explicit no-ops
+      // and the unsupported list tells the user why nothing moves.
+      const proxy = {
+        play() { return proxy; },
+        stop() { return proxy; },
+        get rate() { return 1; },
+        set rate(value) {}
+      };
+      this.animationProxies.set(key, proxy);
+      return proxy;
+    }
+
+    reportUnsupported(message) {
+      if (!message) return;
+      this.diagnostics.unsupported.add(String(message));
+    }
+
+    makeScriptContext(object) {
+      let context = this.scriptContexts.get(object);
+      if (!context) {
+        context = {
+          engine: this.engine || (this.engine = this.makeEngine()),
+          thisLayer: this.makeLayerProxy(object),
+          thisScene: this.sceneProxy || (this.sceneProxy = this.makeSceneProxy()),
+          shared: this.shared || (this.shared = {})
+        };
+        this.scriptContexts.set(object, context);
+      }
+      return context;
+    }
+
+    startScript(entry, context) {
+      if (entry.instance) return entry.instance;
+      entry.instance = WWGL.instantiateScript(entry.compiled, context, entry.properties);
+      if (!entry.instance) {
+        this.reportScriptError(entry, (entry.compiled && entry.compiled.error) || new Error('script did not instantiate'));
+        return null;
+      }
+      try { if (typeof entry.instance.init === 'function') entry.instance.init(); } catch (error) { entry.error = error; this.reportScriptError(entry, error); }
+      this.applyPropertiesToInstance(entry.instance, null);
+      return entry.instance;
+    }
+
+    reportScriptError(entry, error) {
+      if (!entry || entry.errorReported) return;
+      entry.errorReported = true;
+      this.diagnostics.errors.push({ type: 'script', message: String((error && error.message) || error) });
+      if (this.diagnostics.errors.length > 32) this.diagnostics.errors.shift();
+    }
+
+    applyPropertiesToInstance(instance, changed) {
+      if (!instance) return;
+      try {
+        if (typeof instance.applyUserProperties === 'function') instance.applyUserProperties(this.userProperties || {}, changed || null);
+      } catch (error) {
+        // A property script throwing must not stop the scene.
+      }
+    }
+
+    setUserProperties(properties) {
+      const next = properties && typeof properties === 'object' ? properties : {};
+      const previous = this.userProperties || {};
+      const changed = Object.create(null);
+      let anyChanged = false;
+      for (const key in next) {
+        if (!Object.prototype.hasOwnProperty.call(previous, key) || previous[key] !== next[key]) {
+          changed[key] = next[key];
+          anyChanged = true;
+        }
+      }
+      for (const key in previous) {
+        if (!Object.prototype.hasOwnProperty.call(next, key)) {
+          changed[key] = null;
+          anyChanged = true;
+        }
+      }
+      this.userProperties = next;
+      if (this.engine) this.engine.userProperties = next;
+      if (!this.scene || !anyChanged) return;
+      // A later setUserProperties call reuses the running instances and passes
+      // only the keys that actually changed. This matches the property-script
+      // contract closely enough for lite scenes without rebuilding state.
+      for (const object of this.scene.objects) {
+        if (object.scripted) {
+          for (const field in object.scripted) this.applyPropertiesToInstance(object.scripted[field].instance, changed);
+        }
+        if (object.text && object.text.textScript) this.applyPropertiesToInstance(object.text.textScript.instance, changed);
+      }
+    }
+
+    updateScriptedFields(object) {
+      if (!this.scriptsEnabled || !object.scripted || !Object.keys(object.scripted).length) return;
+      const context = this.makeScriptContext(object);
+      for (const field in object.scripted) {
+        const entry = object.scripted[field];
+        const instance = this.startScript(entry, context);
+        if (!instance) continue;
+        try {
+          const current = field === 'origin' ? [object.origin[0], object.origin[1], object.origin[2]] : field === 'scale' ? object.scale : field === 'angles' ? anglesToScript(object.angles) : field === 'color' ? object.color : field === 'size' ? object.size : object[field];
+          const result = instance.update ? instance.update(current) : undefined;
+          if (result === undefined || result === null) continue;
+          if (field === 'origin') object.origin = [Number(result.x) || 0, Number(result.y) || 0, Number(result.z) || 0];
+          else if (field === 'scale') object.scale = [Number(result.x) || 0, Number(result.y) || 0, Number(result.z) || 0];
+          else if (field === 'angles') object.angles = anglesFromScript(result);
+          else if (field === 'size') object.size = [Number(result.x) || 0, Number(result.y) || 0];
+          else if (field === 'color') {
+            if (typeof result === 'string' || Array.isArray(result)) object.color = WWGL.parseColor(result, object.color[3]);
+            else object.color = [Number(result.r) || 0, Number(result.g) || 0, Number(result.b) || 0, object.color[3]];
+          } else if (field === 'visible') object.visible = !!result;
+          else if (field === 'alpha') object.alpha = Number(result);
+          else if (field === 'brightness') object.brightness = Number(result);
+          else if (field === 'parallaxDepth') object.parallaxDepth = Number(result) || 0;
+        } catch (error) {
+          entry.error = error;
+          delete object.scripted[field];
+        }
+      }
+    }
+
+    dispatchCursor(kind, x, y) {
+      if (!this.scriptsEnabled || !this.scene) return;
+      const call = function (instance) {
+        if (!instance || typeof instance[kind] !== 'function') return;
+        try { instance[kind](x, y); } catch (error) {}
+      };
+      for (const object of this.scene.objects) {
+        const context = this.scriptContexts.get(object);
+        if (context) {
+          for (const field in object.scripted) call(object.scripted[field].instance);
+        }
+        if (object.text && object.text.textScript) call(object.text.textScript.instance);
+      }
+    }
+
+    setPointer(x, y, buttons) {
+      this.pointer[0] = Math.min(1, Math.max(0, Number(x) || 0));
+      this.pointer[1] = Math.min(1, Math.max(0, Number(y) || 0));
+      this.pointerButtons = Number(buttons) || 0;
+    }
+
+    registerAudioBuffers(count) {
+      const size = Math.max(1, Math.min(64, Math.floor(Number(count) || 64)));
+      const buffers = { average: new Float32Array(size), left: new Float32Array(size), right: new Float32Array(size) };
+      this.audioBuffers.push(buffers);
+      this.syncAudioBuffers();
+      return buffers;
+    }
+
+    syncAudioBuffers() {
+      for (const buffers of this.audioBuffers) {
+        const size = buffers.average.length;
+        for (let i = 0; i < size; i++) {
+          const left = this.audio.left[i] || 0;
+          const right = this.audio.right[i] || 0;
+          buffers.left[i] = left;
+          buffers.right[i] = right;
+          buffers.average[i] = (left + right) * 0.5;
+        }
+      }
+    }
+
+    makeEngine() {
+      const self = this;
+      return {
+        time: 0,
+        timeOfDay: 0,
+        frametime: 0,
+        get runtime() { return self.time; },
+        get screenResolution() { return new WWGL.Vec2(self.width, self.height); },
+        get canvasSize() { return new WWGL.Vec2(self.width, self.height); },
+        userProperties: this.userProperties,
+        registerAudioBuffers(count) { return self.registerAudioBuffers(count); },
+        setTimeout: function (fn, ms) { return setTimeout(fn, ms); },
+        setInterval: function (fn, ms) { return setInterval(fn, ms); },
+        clearTimeout: function (id) { return clearTimeout(id); },
+        clearInterval: function (id) { return clearInterval(id); }
+      };
+    }
+
+    makeSceneProxy() {
+      const self = this;
+      return {
+        getLayer(name) {
+          const object = self.scene && self.scene.objects.find(function (item) { return item.name === name; });
+          return object ? self.makeLayerProxy(object) : null;
+        },
+        getLayerById(id) {
+          const object = self.scene && self.scene.objects.find(function (item) { return item.id === id; });
+          return object ? self.makeLayerProxy(object) : null;
+        },
+        createLayer(path) {
+          if (!self.scene) return null;
+          const objects = self.scene.objects;
+          let nextId = 1;
+          for (const item of objects) {
+            const id = Number(item.id);
+            if (Number.isFinite(id) && id >= nextId) nextId = id + 1;
+          }
+          const object = {
+            raw: {},
+            id: nextId,
+            name: String(path || ''),
+            origin: [0, 0, 0],
+            size: [4, 4],
+            scale: [1, 1, 1],
+            angles: [0, 0, 0],
+            alpha: 1,
+            brightness: 1,
+            color: [1, 1, 1, 1],
+            visible: true,
+            parent: undefined,
+            parallaxDepth: 0,
+            alignment: 'center',
+            modelPath: String(path || ''),
+            model: null,
+            material: null,
+            effects: [],
+            text: null,
+            particle: null,
+            scripted: Object.create(null)
+          };
+          objects.push(object);
+          if (self.scene.byId) self.scene.byId.set(object.id, object);
+          const proxy = self.makeLayerProxy(object);
+          const pkg = self.scene.pkg;
+          if (pkg && path) {
+            pkg.model(object.modelPath).then(function (model) {
+              object.model = model;
+              if (model && model.material) object.material = model.material;
+            }).catch(function (error) {
+              self.diagnostics.unsupported.add('dynamic layer ' + object.modelPath + ': ' + String((error && error.message) || error));
+            });
+          }
+          return proxy;
+        },
+        removeLayer(layer) {
+          if (!self.scene) return;
+          const index = this.getLayerIndex(layer);
+          if (index < 0) return;
+          const object = self.scene.objects[index];
+          self.scene.objects.splice(index, 1);
+          if (self.scene.byId) self.scene.byId.delete(object.id);
+          self.layerProxies.delete(object);
+          self.textStates.delete(object);
+        },
+        getLayerIndex(name) {
+          if (!self.scene) return -1;
+          const objects = self.scene.objects;
+          const target = name && name.__object ? name.__object : name;
+          for (let index = 0; index < objects.length; index++) {
+            if (objects[index] === target || objects[index].name === target || objects[index].id === target) return index;
+          }
+          return -1;
+        },
+        getLayerCount() { return self.scene ? self.scene.objects.length : 0; },
+        enumerateLayers(callback) {
+          if (!self.scene || typeof callback !== 'function') return;
+          const objects = self.scene.objects;
+          for (let index = 0; index < objects.length; index++) {
+            callback(objects[index].name, index, self.makeLayerProxy(objects[index]));
+          }
+        },
+        sortLayer(layer, index) {
+          if (!self.scene) return;
+          const objects = self.scene.objects;
+          let from = typeof layer === 'string' ? this.getLayerIndex(layer) : objects.indexOf(layer.object || layer);
+          if (from < 0) {
+            const proxy = layer && layer.id !== undefined ? objects.find(function (item) { return item.id === layer.id; }) : null;
+            from = proxy ? objects.indexOf(proxy) : -1;
+          }
+          const target = Math.max(0, Math.min(objects.length - 1, Number(index) || 0));
+          if (from < 0 || from === target) return;
+          const moved = objects.splice(from, 1)[0];
+          objects.splice(target, 0, moved);
+        },
+        play() { self.reportUnsupported('scene.play(): scene animation playback is not supported by the lite engine'); return this; },
+        stop() { self.reportUnsupported('scene.stop(): scene animation playback is not supported by the lite engine'); return this; },
+        registerAudioBuffers(count) { return self.registerAudioBuffers(count); },
+        get width() { return self.scene ? self.scene.width : 1920; },
+        get height() { return self.scene ? self.scene.height : 1080; }
+      };
+    }
+
+    wrapText(ctx, text, maxWidth, maxRows, ellipsis) {
+      const paragraphs = String(text).split('\n');
+      const lines = [];
+      for (const paragraph of paragraphs) {
+        if (!maxWidth || paragraph.length === 0) { lines.push(paragraph); continue; }
+        let line = '';
+        for (const word of paragraph.split(/(\s+)/)) {
+          const candidate = line + word;
+          if (line && ctx.measureText(candidate).width > maxWidth) {
+            lines.push(line.trimEnd());
+            line = word.trimStart();
+          } else {
+            line = candidate;
+          }
+        }
+        lines.push(line.trimEnd());
+      }
+      if (maxRows > 0 && lines.length > maxRows) {
+        lines.length = maxRows;
+        if (ellipsis && lines.length) {
+          let last = lines[lines.length - 1];
+          while (last.length && ctx.measureText(last + '…').width > maxWidth) last = last.slice(0, -1);
+          lines[lines.length - 1] = last + '…';
+        }
+      }
+      return lines;
+    }
+
+    updateText(object) {
+      const text = object.text;
+      if (!text) return null;
+      const now = performance.now();
+      if (!this.textStates.has(object)) {
+        const state = { canvas: document.createElement('canvas'), texture: null, value: text.value, lastUpdate: 0, lastScript: 0, width: 0, height: 0, fontName: text.fontName || 'sans-serif' };
+        state.ctx = state.canvas.getContext('2d');
+        this.textStates.set(object, state);
+      }
+      const state = this.textStates.get(object);
+      if (text.fontName && state.fontName !== text.fontName) {
+        state.fontName = text.fontName;
+        state.lastUpdate = 0;
+      }
+      if (text.textScript && this.scriptsEnabled) {
+        if (!text.textScript.instance) {
+          const context = this.makeScriptContext(object);
+          text.textScript.instance = WWGL.instantiateScript(text.textScript.compiled, context, text.textScript.properties);
+          text.textScript.thisLayer = context.thisLayer;
+          text.textScript.context = context;
+          try { if (text.textScript.instance && typeof text.textScript.instance.init === 'function') text.textScript.instance.init(); } catch (error) {}
+          this.applyPropertiesToInstance(text.textScript.instance, null);
+        }
+        // Clocks and similar scripts only need to produce a new string a few
+        // times a second; 500 ms made second hand updates visibly late.
+        if (text.textScript.instance && now - state.lastScript > 50) {
+          state.lastScript = now;
+          try {
+            const instance = text.textScript.instance;
+            const current = text.textScript.thisLayer.text;
+            const result = instance.update ? instance.update(current) : undefined;
+            const value = typeof result === 'string' ? result : text.textScript.thisLayer.text;
+            if (typeof value === 'string') text.value = value;
+          } catch (error) {
+            text.textScript.instance = null;
+          }
+        }
+      }
+      const worldW = Math.max(1, Math.abs(object.size[0] * object.scale[0]));
+      const worldH = Math.max(1, Math.abs(object.size[1] * object.scale[1]));
+      const renderScale = Math.min(2, Math.max(0.5, this.height / Math.max(1, this.scene.height)));
+      const width = Math.max(1, Math.min(this.maxTexture, Math.round(worldW * renderScale)));
+      const height = Math.max(1, Math.min(this.maxTexture, Math.round(worldH * renderScale)));
+      state.width = width;
+      state.height = height;
+      if (state.canvas.width !== width || state.canvas.height !== height) {
+        state.canvas.width = width;
+        state.canvas.height = height;
+        state.lastUpdate = 0;
+        state.lastWidth = -1;
+        state.lastHeight = -1;
+      }
+      if (state.value === text.value && state.texture && state.lastRender === text.value && state.fontName === (text.fontName || 'sans-serif') && state.lastWidth === width && state.lastHeight === height) {
+        return { texture: state.texture, w: width, h: height };
+      }
+      state.value = text.value;
+      state.lastRender = text.value;
+      state.lastWidth = width;
+      state.lastHeight = height;
+      const ctx = state.ctx;
+      ctx.clearRect(0, 0, width, height);
+      if (text.opaquebackground) {
+        ctx.fillStyle = 'rgba(' + Math.round(text.backgroundcolor[0] * 255) + ',' + Math.round(text.backgroundcolor[1] * 255) + ',' + Math.round(text.backgroundcolor[2] * 255) + ',' + text.backgroundcolor[3] + ')';
+        ctx.fillRect(0, 0, width, height);
+      }
+      const fontPx = Math.max(1, text.pointsize * Math.abs(object.scale[1]) * renderScale);
+      ctx.font = fontPx + 'px "' + state.fontName + '", sans-serif';
+      ctx.textBaseline = text.verticalalign === 'top' ? 'top' : text.verticalalign === 'bottom' ? 'bottom' : 'middle';
+      ctx.textAlign = text.horizontalalign === 'left' ? 'left' : text.horizontalalign === 'right' ? 'right' : 'center';
+      ctx.fillStyle = '#fff';
+      const padding = text.padding * renderScale;
+      const x = text.horizontalalign === 'left' ? padding : text.horizontalalign === 'right' ? width - padding : width / 2;
+      const maxWidthPx = text.limitwidth ? Math.max(1, (text.maxwidth > 0 ? text.maxwidth : worldW) * renderScale - padding * 2) : 0;
+      const lines = this.wrapText(ctx, text.value === undefined || text.value === null ? '' : text.value, maxWidthPx, text.limitrows ? Math.max(1, text.maxrows) : 0, text.limituseellipsis);
+      const lineHeight = fontPx * 1.2;
+      const totalHeight = lineHeight * lines.length;
+      let y = text.verticalalign === 'top' ? padding + fontPx / 2 : text.verticalalign === 'bottom' ? height - padding - totalHeight + fontPx / 2 : (height - totalHeight) / 2 + fontPx / 2;
+      for (const line of lines) {
+        ctx.fillText(line, x, y);
+        y += lineHeight;
+      }
+      if (!state.texture) {
+        state.texture = this.gl.createTexture();
+        this.gl.bindTexture(this.gl.TEXTURE_2D, state.texture);
+        this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_MIN_FILTER, this.gl.LINEAR);
+        this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_MAG_FILTER, this.gl.LINEAR);
+        this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_WRAP_S, this.gl.CLAMP_TO_EDGE);
+        this.gl.texParameteri(this.gl.TEXTURE_2D, this.gl.TEXTURE_WRAP_T, this.gl.CLAMP_TO_EDGE);
+      }
+      this.gl.bindTexture(this.gl.TEXTURE_2D, state.texture);
+      this.gl.pixelStorei(this.gl.UNPACK_ALIGNMENT, 1);
+      this.gl.texImage2D(this.gl.TEXTURE_2D, 0, this.gl.RGBA, this.gl.RGBA, this.gl.UNSIGNED_BYTE, state.canvas);
+      return { texture: state.texture, w: width, h: height };
+    }
+
+    drawTextQuad(object, texture, target, mvp, fullscreen) {
+      const program = WWGL.compileProgram(this.gl, 'builtin:image', WWGL.builtinImage.vertex, WWGL.builtinImage.fragment);
+      if (!program || !texture) return;
+      this.drawQuad(fullscreen === true, mvp, program, { blending: 'normal' }, {
+        target: target || null,
+        targetWidth: target ? target.width : this.width,
+        targetHeight: target ? target.height : this.height,
+        clear: false,
+        previous: null,
+        textureLookup: () => texture,
+        boundTextures: [texture],
+        uniforms: {},
+        color: [object.color[0], object.color[1], object.color[2], object.alpha],
+        brightness: object.brightness,
+        alpha: object.alpha,
+        time: this.time,
+        dt: this.lastDt || 0
+      });
+    }
+
+    ensureParticleGeometry() {
+      const gl = this.gl;
+      if (this.particleVao) return;
+      this.particleVao = gl.createVertexArray();
+      this.particleBuffer = gl.createBuffer();
+      gl.bindVertexArray(this.particleVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.particleBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, 0, gl.DYNAMIC_DRAW);
+      const stride = 9 * 4;
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 2, gl.FLOAT, false, stride, 3 * 4);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 5 * 4);
+      gl.bindVertexArray(null);
+    }
+
+    updateCameraParallax(scene, dt) {
+      const general = (scene && scene.general) || {};
+      if (!settingValue(general.cameraparallax, false)) {
+        this.parallaxFactor = 0;
+        this.parallaxOffset[0] = 0;
+        this.parallaxOffset[1] = 0;
+        return;
+      }
+      const amount = settingNumber(general.cameraparallaxamount, 1);
+      // Wallpaper Engine names this cameraparallaxmouseinfluence; keep the old
+      // alias for scenes produced by early preview builds.
+      const influence = settingNumber(
+        general.cameraparallaxmouseinfluence !== undefined ? general.cameraparallaxmouseinfluence : general.mouseinfluence,
+        1
+      );
+      const delay = Math.max(0.001, settingNumber(general.cameraparallaxdelay, 0.1));
+      this.parallaxFactor = 25 * amount * influence;
+      const targetX = (this.pointer[0] - 0.5) * 2;
+      const targetY = (this.pointer[1] - 0.5) * 2;
+      const smoothing = Math.min(1, Math.max(0, (Number(dt) || 0) / delay));
+      this.parallaxOffset[0] += (targetX - this.parallaxOffset[0]) * smoothing;
+      this.parallaxOffset[1] += (targetY - this.parallaxOffset[1]) * smoothing;
+    }
+
+    updateCamera(scene, dt) {
+      const general = (scene && scene.general) || {};
+      let centerX = 0;
+      let centerY = 0;
+      if (general.orthogonalprojection && scene.camera && scene.camera.center) {
+        const center = parseArray(scene.camera.center, 3, [0, 0, 0]);
+        centerX = center[0];
+        centerY = center[1];
+      }
+      const layer = scene && scene.cameraLayer;
+      if (layer) {
+        // The camera is an ordinary scene object, so its origin may be animated
+        // by a SceneScript. Evaluate it before building the projection.
+        if (layer.scripted && layer.scripted.origin) this.updateScriptedFields(layer);
+        centerX = layer.origin[0];
+        centerY = layer.origin[1];
+      }
+      const zoom = Math.max(0.01, (Number(scene && scene.zoom) || 1) * (layer ? Math.max(0.01, Number(layer.zoom) || 1) : 1));
+      this.cameraShakeOffset[0] = 0;
+      this.cameraShakeOffset[1] = 0;
+      if (settingValue(general.camerashake, false)) {
+        const amplitude = settingNumber(general.camerashakeamplitude, 0.5);
+        const speed = settingNumber(general.camerashakespeed, 3);
+        const roughness = settingNumber(general.camerashakeroughness, 1);
+        this.cameraShakeTime += (Number(dt) || 0) * speed;
+        const t = this.cameraShakeTime;
+        // Sum a few incommensurate sines instead of sampling random numbers:
+        // this gives a smooth, deterministic shake with no per-frame allocation.
+        const scale = Math.max(1, Number(scene && scene.width) || 1920) * 0.01 * amplitude;
+        this.cameraShakeOffset[0] = (Math.sin(t * 2.1) + 0.5 * Math.sin(t * 5.3 + 1.7) + roughness * 0.25 * Math.sin(t * 11.7 + 0.3)) * scale * 0.5;
+        this.cameraShakeOffset[1] = (Math.cos(t * 1.7 + 0.5) + 0.5 * Math.cos(t * 4.7 + 2.1) + roughness * 0.25 * Math.cos(t * 9.3 + 1.1)) * scale * 0.5;
+      }
+      return [centerX + this.cameraShakeOffset[0], centerY + this.cameraShakeOffset[1], zoom];
+    }
+
+    applyParallax(object) {
+      const depth = Number(object.parallaxDepth) || 0;
+      if (!depth || !this.parallaxFactor) {
+        object.__parallax = [0, 0];
+        return;
+      }
+      object.__parallax = [
+        this.parallaxOffset[0] * depth * this.parallaxFactor,
+        -this.parallaxOffset[1] * depth * this.parallaxFactor
+      ];
+    }
+
+    updateParticleSystem(object) {
+      if (!WWGL.ParticleSystem) return null;
+      if (!object.particle.system) {
+        try {
+          object.particle.system = new WWGL.ParticleSystem(object.particle);
+          for (const item of object.particle.system.unsupported) {
+            this.diagnostics.unsupported.add('particle ' + (object.name || object.id) + ': ' + item);
+          }
+        } catch (error) {
+          this.diagnostics.unsupported.add('particle ' + (object.name || object.id) + ': ' + String((error && error.message) || error));
+          object.particle.failed = true;
+          return null;
+        }
+      }
+      const system = object.particle.system;
+      system.update(this.lastDt || 0);
+      return system;
+    }
+
+    particleLayerBounds(system) {
+      // Effects need a finite layer to ping-pong through. Center the square on
+      // the object origin and cover the whole visible cloud; a per-axis bbox
+      // would need an offset projection, which costs more than it saves here.
+      let extent = 16;
+      for (const particle of system.particles) {
+        extent = Math.max(extent, Math.abs(particle.renderX) + particle.renderSize, Math.abs(particle.renderY) + particle.renderSize);
+      }
+      const side = Math.min(this.maxLayerSize, Math.max(32, Math.ceil(extent * 2)));
+      return [side, side];
+    }
+
+    drawParticles(object) {
+      const system = this.updateParticleSystem(object);
+      if (!system || !system.particles.length) return;
+      const effects = object.effects || [];
+      if (effects.length) {
+        const bounds = this.particleLayerBounds(system);
+        const worldModel = particleModel(object);
+        const self = this;
+        this.drawObjectWithEffects(object, function (target, mvp, width, height) {
+          self.drawParticleGeometry(object, target, mvp, width, height);
+        }, { bounds: bounds, worldModel: worldModel });
+        return;
+      }
+      this.drawParticleGeometry(object, null, multiply(this.projection, particleModel(object)), this.width, this.height);
+    }
+
+    drawParticleGeometry(object, target, mvp, targetWidth, targetHeight) {
+      const gl = this.gl;
+      const system = object && object.particle && object.particle.system;
+      if (!system || !system.particles.length) return;
+      const pass = (object.particle.material && object.particle.material.passes && object.particle.material.passes[0]) || {
+        blending: 'normal', cullmode: 'nocull', depthtest: 'disabled', depthwrite: 'disabled'
+      };
+      const texture = this.textureSync(object.particle.texturePath);
+      const program = WWGL.compileProgram(gl, 'builtin:particle', WWGL.builtinParticle.vertex, WWGL.builtinParticle.fragment);
+      if (!program) return;
+      this.ensureParticleGeometry();
+      const needed = system.particles.length * 54;
+      if (!this.particleData || this.particleData.length < needed) {
+        this.particleData = new Float32Array(Math.max(needed, 4096));
+      }
+      const data = this.particleData;
+      const corners = [-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5];
+      const trail = system.rendererType === 'spritetrail';
+      const trailScale = trail ? Math.max(0, Number(system.trailLength) || 0) * 0.5 : 0;
+      let offset = 0;
+      for (const particle of system.particles) {
+        const size = particle.renderSize;
+        if (!(size > 0.0001)) continue;
+        const alpha = particle.renderAlpha;
+        if (!(alpha > 0.001)) continue;
+        const cos = Math.cos(particle.rotation), sin = Math.sin(particle.rotation);
+        const px = particle.renderX, py = particle.renderY;
+        const r = particle.color[0], g = particle.color[1], b = particle.color[2];
+        let stretch = 1;
+        let ux = 1, uy = 0;
+        if (trail) {
+          const speed = Math.sqrt(particle.vx * particle.vx + particle.vy * particle.vy);
+          stretch = Math.min(4, 1 + speed * trailScale / Math.max(size, 0.001));
+          if (speed > 0.0001) { ux = particle.vx / speed; uy = particle.vy / speed; }
+        }
+        for (let v = 0; v < 6; v++) {
+          const cx = corners[v * 2], cy = corners[v * 2 + 1];
+          let lx, ly;
+          if (trail) {
+            // One cheap elongated quad along the velocity reads as a trail at
+            // normal wallpaper distances without a history buffer.
+            const along = cx * size * stretch;
+            const across = cy * size;
+            lx = ux * along - uy * across;
+            ly = uy * along + ux * across;
+          } else {
+            lx = cx * size;
+            ly = cy * size;
+          }
+          data[offset++] = px + lx * cos - ly * sin;
+          data[offset++] = py + lx * sin + ly * cos;
+          // The lite orthographic projection has no usable depth range; keeping
+          // particles on the scene plane is intentional (reported in README).
+          data[offset++] = 0;
+          data[offset++] = cx < 0 ? 0 : 1;
+          data[offset++] = cy < 0 ? 0 : 1;
+          data[offset++] = r;
+          data[offset++] = g;
+          data[offset++] = b;
+          data[offset++] = trail && cx < 0 ? alpha * 0.15 : alpha;
+        }
+      }
+      if (!offset) return;
+      gl.bindVertexArray(this.particleVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.particleBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, offset), gl.DYNAMIC_DRAW);
+      gl.useProgram(program.program);
+      this.bindTarget(target, targetWidth, targetHeight);
+      this.applyPassState(pass);
+      this.setBlend(pass.blending);
+      this.setUniforms(program, pass, {
+        mvp: mvp,
+        boundTextures: [texture],
+        uniforms: {},
+        color: [object.color[0], object.color[1], object.color[2], object.alpha],
+        brightness: object.brightness,
+        alpha: object.alpha,
+        time: this.time,
+        dt: this.lastDt || 0,
+        target: target
+      });
+      gl.drawArrays(gl.TRIANGLES, 0, offset / 9);
+    }
+
+    drawText(object) {
+      const texture = this.updateText(object);
+      if (!texture) return;
+      if (object.effects && object.effects.length) {
+        const self = this;
+        this.drawObjectWithEffects(object, function (target, mvp) {
+          self.drawTextQuad(object, texture, target, mvp, false);
+        });
+        return;
+      }
+      this.drawTextQuad(object, texture, null, multiply(this.projection, objectModel(object)), false);
+    }
+
+
+    render(scene, time, dt) {
+      const gl = this.gl;
+      this.scene = scene;
+      this.pkg = scene.pkg;
+      this.time = time;
+      this.lastDt = dt;
+      this.width = this.canvas.width;
+      this.height = this.canvas.height;
+      this.engine = this.engine || this.makeEngine();
+      this.engine.time = time;
+      this.engine.frametime = dt;
+      this.engine.timeOfDay = (time % 86400) / 86400;
+      const camera = this.updateCamera(scene, dt);
+      this.projection = projection(scene.width, scene.height, camera[0], camera[1], camera[2]);
+      this.updateCameraParallax(scene, dt);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, this.width, this.height);
+      if (scene.clearEnabled) {
+        gl.clearColor(scene.clearColor[0], scene.clearColor[1], scene.clearColor[2], scene.clearColor[3] === undefined ? 1 : scene.clearColor[3]);
+      } else {
+        gl.clearColor(0, 0, 0, 0);
+      }
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.disable(gl.CULL_FACE);
+      for (const object of scene.objects) {
+        try {
+          this.updateScriptedFields(object);
+          this.applyParallax(object);
+          if (!object.visible || object.alpha <= 0.001) continue;
+          if (object.unsupported) continue;
+          // Empty helper objects (no drawable source and zero size) would
+          // otherwise fall through to drawSolid and paint a stray square.
+          if (!object.image && !object.model && !object.material && !object.text && !object.particle && object.size[0] === 0 && object.size[1] === 0) continue;
+          if (object.particle && object.particle.json) { this.drawParticles(object); continue; }
+          if (object.text && object.text.value !== undefined) { this.drawText(object); continue; }
+          if (object.effects && object.effects.length) this.drawObjectWithEffects(object);
+          else if (object.material || object.model) this.drawObjectToScreen(object);
+          else this.drawSolid(object, null, multiply(this.projection, objectModel(object)), false, null);
+        } catch (error) {
+          if (!object.__renderError) { object.__renderError = error; console.warn('[webwallgl] object render failed', object.name, error); }
+        }
+      }
+      gl.bindVertexArray(null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+
+    resize(width, height) {
+      if (this.canvas.width !== width || this.canvas.height !== height) {
+        this.canvas.width = width;
+        this.canvas.height = height;
+        this.width = width;
+        this.height = height;
+      }
+    }
+  }
+
+  WWGL.Renderer = Renderer;
+  WWGL.mat4 = { identity: identity, multiply: multiply, translate: translate, scale: scale, rotateZ: rotateZ, projection: projection };
+})();
+/* WebWallGL player: lifecycle, sizing, loop, pointer and audio hooks. */
+(function () {
+  const WWGL = (window.__DSH_WWGL = window.__DSH_WWGL || {});
+  const DEFAULTS = {
+    apiBase: '/liquid-glass',
+    maxDpr: 1.5,
+    maxPixels: 1600 * 900,
+    maxSide: 1920,
+    targetFps: 60,
+    autoQuality: true,
+    pauseWhenHidden: true,
+    pauseOffscreen: true
+  };
+
+  class Player {
+    constructor(container, options) {
+      this.container = container;
+      this.options = Object.assign({}, DEFAULTS, options || {});
+      this.canvas = document.createElement('canvas');
+      this.canvas.className = 'wwgl-canvas';
+      this.canvas.style.width = '100%';
+      this.canvas.style.height = '100%';
+      this.canvas.style.display = 'block';
+      this.canvas.style.touchAction = 'none';
+      this.container.appendChild(this.canvas);
+      this.renderer = new WWGL.Renderer(this.canvas, this.options);
+      this.scene = null;
+      this.pkg = null;
+      this.running = false;
+      this.paused = false;
+      this.time = 0;
+      this.quality = 1;
+      this.lastFrameAt = 0;
+      this.lastRenderAt = 0;
+      this.raf = 0;
+      this.fps = 0;
+      this.frames = 0;
+      this.fpsAt = 0;
+      this.renderMs = 0;
+    this.diagnosticsSignature = '';
+      this.slowFrames = 0;
+      this.fastFrames = 0;
+      this.startedAt = 0;
+      this.cssWidth = 0;
+      this.cssHeight = 0;
+      this.visible = true;
+      this.listeners = { state: [], error: [] };
+      this.pointerHandler = (event) => this.pushPointer(event.clientX, event.clientY, event.buttons);
+      this.pointerEnterHandler = () => {
+        if (this.renderer) this.renderer.dispatchCursor('cursorEnter', this.pointerX, this.pointerY);
+      };
+      this.pointerDownHandler = (event) => {
+        this.pushPointer(event.clientX, event.clientY, event.buttons);
+        if (this.renderer) {
+          this.renderer.dispatchCursor('cursorDown', this.pointerX, this.pointerY);
+          this.renderer.dispatchCursor('cursorClick', this.pointerX, this.pointerY);
+        }
+      };
+      this.pointerUpHandler = (event) => {
+        this.pushPointer(event.clientX, event.clientY, event.buttons);
+        if (this.renderer) this.renderer.dispatchCursor('cursorUp', this.pointerX, this.pointerY);
+      };
+      this.pointerLeaveHandler = () => {
+        if (this.renderer) this.renderer.dispatchCursor('cursorLeave', this.pointerX, this.pointerY);
+      };
+      this.canvas.addEventListener('pointermove', this.pointerHandler);
+      this.canvas.addEventListener('pointerenter', this.pointerEnterHandler);
+      this.canvas.addEventListener('pointerdown', this.pointerDownHandler);
+      this.canvas.addEventListener('pointerup', this.pointerUpHandler);
+      this.canvas.addEventListener('pointerleave', this.pointerLeaveHandler);
+      this.visibilityHandler = () => {
+        if (document.hidden) this.suspend();
+        else this.resume();
+      };
+      if (this.options.pauseWhenHidden) document.addEventListener('visibilitychange', this.visibilityHandler);
+      this.observer = null;
+      if (typeof ResizeObserver !== 'undefined') {
+        this.observer = new ResizeObserver(() => this.measure());
+        this.observer.observe(this.container);
+      } else {
+        window.addEventListener('resize', this.resizeBound = () => this.measure());
+      }
+      this.intersection = null;
+      if (this.options.pauseOffscreen && typeof IntersectionObserver !== 'undefined') {
+        this.intersection = new IntersectionObserver((entries) => {
+          this.visible = !!(entries && entries[0] && entries[0].isIntersecting);
+          if (!this.visible) this.suspend();
+          else this.resume();
+        }, { threshold: 0.01 });
+        this.intersection.observe(this.container);
+      }
+      this.measure();
+    }
+
+    pushPointer(clientX, clientY, buttons) {
+      const rect = this.canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      const y = Math.min(1, Math.max(0, 1 - (clientY - rect.top) / rect.height));
+      this.pointerX = x;
+      this.pointerY = y;
+      if (this.renderer) {
+        this.renderer.setPointer(x, y, buttons);
+        this.renderer.dispatchCursor('cursorMove', x, y);
+      }
+    }
+
+    setPointer(x, y, buttons) {
+      this.pointerX = Math.min(1, Math.max(0, Number(x) || 0));
+      this.pointerY = Math.min(1, Math.max(0, Number(y) || 0));
+      if (this.renderer) this.renderer.setPointer(this.pointerX, this.pointerY, buttons);
+    }
+
+    setUserProperties(properties) {
+      if (this.renderer) this.renderer.setUserProperties(properties);
+    }
+
+    setScriptsEnabled(value) {
+      if (!this.renderer) return;
+      this.renderer.scriptsEnabled = value !== false;
+      if (!this.renderer.scriptsEnabled) this.renderer.scriptContexts.clear();
+    }
+
+    on(type, fn) {
+      if (!this.listeners[type]) this.listeners[type] = [];
+      this.listeners[type].push(fn);
+      return () => {
+        const list = this.listeners[type];
+        const index = list.indexOf(fn);
+        if (index >= 0) list.splice(index, 1);
+      };
+    }
+
+    emit(type, value) {
+      const list = this.listeners[type] || [];
+      for (const fn of list) {
+        try { fn(value); } catch (error) { console.warn('[webwallgl] listener failed', error); }
+      }
+    }
+
+    measure() {
+      const rect = this.container.getBoundingClientRect();
+      const width = rect.width || this.container.clientWidth || 960;
+      const height = rect.height || this.container.clientHeight || 540;
+      if (Math.abs(width - this.cssWidth) < 0.5 && Math.abs(height - this.cssHeight) < 0.5) return;
+      this.cssWidth = width;
+      this.cssHeight = height;
+      this.resize();
+    }
+
+    resize() {
+      if (!this.cssWidth || !this.cssHeight) return;
+      const dpr = Math.min(Number(this.options.maxDpr) || 1, window.devicePixelRatio || 1);
+      let width = Math.max(1, Math.round(this.cssWidth * dpr * this.quality));
+      let height = Math.max(1, Math.round(this.cssHeight * dpr * this.quality));
+      const maxPixels = Math.max(4096, Number(this.options.maxPixels) || 0);
+      if (maxPixels && width * height > maxPixels) {
+        const scale = Math.sqrt(maxPixels / (width * height));
+        width = Math.max(1, Math.round(width * scale));
+        height = Math.max(1, Math.round(height * scale));
+      }
+      const maxSide = Math.max(256, Number(this.options.maxSide) || 0);
+      if (maxSide && (width > maxSide || height > maxSide)) {
+        const scale = Math.min(maxSide / width, maxSide / height);
+        width = Math.max(1, Math.round(width * scale));
+        height = Math.max(1, Math.round(height * scale));
+      }
+      if (this.canvas.width !== width || this.canvas.height !== height) {
+        this.canvas.width = width;
+        this.canvas.height = height;
+        if (this.renderer) this.renderer.resize(width, height);
+      }
+    }
+
+    schedule() {
+      if (this.raf || !this.running || this.paused) return;
+      if (this.options.pauseWhenHidden && document.hidden) return;
+      if (!this.visible) return;
+      this.lastFrameAt = performance.now();
+      this.raf = requestAnimationFrame((now) => this.tick(now));
+    }
+
+    suspend() {
+      if (this.raf) cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    }
+
+    resume() {
+      if (!this.running || this.paused) return;
+      if (this.options.pauseWhenHidden && document.hidden) return;
+      if (!this.visible) return;
+      this.schedule();
+    }
+
+    tick(now) {
+      this.raf = 0;
+      if (!this.running || this.paused) return;
+      if (this.options.pauseWhenHidden && document.hidden) return;
+      if (!this.visible) return;
+      const interval = 1000 / Math.max(1, Math.min(60, Number(this.options.targetFps) || 60));
+      // Keep a small tolerance: at a 60 Hz display a 16.7 ms RAF delta can
+      // otherwise fall just under a 16.67 ms interval and halve the rate.
+      if (this.lastRenderAt && now - this.lastRenderAt < interval - 2) {
+        this.raf = requestAnimationFrame((next) => this.tick(next));
+        return;
+      }
+      const dt = Math.min(0.1, Math.max(0, (now - this.lastFrameAt) / 1000));
+      this.lastFrameAt = now;
+      this.lastRenderAt = now;
+      let spent = 0;
+      if (!this.paused) {
+        this.time += dt;
+        const before = performance.now();
+        try {
+          this.renderer.render(this.scene, this.time, dt);
+        } catch (error) {
+          this.emit('error', error);
+          this.stop();
+          return;
+        }
+        spent = performance.now() - before;
+        this.reportDiagnostics();
+      }
+      this.renderMs = this.renderMs ? this.renderMs * 0.9 + spent * 0.1 : spent;
+      this.frames++;
+      if (this.options.autoQuality !== false) this.adaptQuality(dt);
+      if (now - this.fpsAt >= 1000) {
+        this.fps = this.frames * 1000 / Math.max(1, now - this.fpsAt);
+        this.frames = 0;
+        this.fpsAt = now;
+        this.emit('state', { phase: 'running', fps: this.fps, time: this.time, quality: this.quality, renderMs: this.renderMs });
+      }
+      if (this.running) this.raf = requestAnimationFrame((next) => this.tick(next));
+    }
+
+    adaptQuality(dt) {
+      if (!this.startedAt) this.startedAt = performance.now();
+      if (performance.now() - this.startedAt < 2500) return;
+      // A hidden/occluded tab is throttled by the browser to 1-30 Hz. Those
+      // long frames are not GPU cost, and lowering resolution cannot fix them.
+      if (typeof document !== 'undefined' && document.hidden) return;
+      // Auto quality protects the 35 FPS floor the plugin targets on an
+      // integrated GPU, not merely a catastrophic sub-12 FPS state. Require
+      // both a slow cadence and a genuinely expensive frame so a compositor
+      // throttle does not force a needless downscale.
+      if (dt > 0.028 && this.renderMs > 20) {
+        this.slowFrames++;
+        this.fastFrames = 0;
+      } else if (dt < 0.020) {
+        this.fastFrames++;
+        this.slowFrames = 0;
+      } else {
+        this.slowFrames = 0;
+        this.fastFrames = 0;
+      }
+      if (this.slowFrames >= 10 && this.quality > 0.5) {
+        this.quality = Math.max(0.5, this.quality * 0.88);
+        this.slowFrames = 0;
+        this.fastFrames = 0;
+        this.resize();
+        this.emit('state', { phase: 'quality', quality: this.quality, fps: this.fps, time: this.time });
+      } else if (this.fastFrames >= 240 && this.quality < 1) {
+        this.quality = Math.min(1, this.quality * 1.06);
+        this.fastFrames = 0;
+        this.resize();
+        this.emit('state', { phase: 'quality', quality: this.quality, fps: this.fps, time: this.time });
+      }
+    }
+
+    async load(sceneId) {
+      // A second load() while the first package is still decoding used to finish
+      // later and overwrite the newer scene, leaving the canvas on the old one.
+      // Every load gets a token; stale results are dropped without touching the
+      // renderer or emitting a state the UI could act on.
+      const token = (this.loadToken = (this.loadToken || 0) + 1);
+      this.stop();
+      this.scene = null;
+      this.pkg = null;
+      this.time = 0;
+      this.quality = 1;
+      this.emit('state', { phase: 'loading', id: sceneId });
+      try {
+        const pkg = await WWGL.openPackage(sceneId, this.options.apiBase);
+        if (token !== this.loadToken) return null;
+        const scene = await WWGL.buildScene(pkg);
+        if (token !== this.loadToken) return null;
+        this.pkg = pkg;
+        this.scene = scene;
+        this.renderer.setScene(scene);
+        if (Array.isArray(scene.skipped)) {
+          for (const skip of scene.skipped) {
+            this.renderer.diagnostics.unsupported.add('object ' + skip.name + ': ' + skip.message);
+          }
+        }
+        if (Array.isArray(scene.unsupported)) {
+          for (const item of scene.unsupported) {
+            this.renderer.diagnostics.unsupported.add('layer ' + item.name + ': ' + item.message);
+          }
+        }
+        this.emit('state', { phase: 'preloading', id: sceneId, scene: scene });
+        await this.renderer.preload(scene);
+        if (token !== this.loadToken) return null;
+        this.emit('state', {
+          phase: 'ready', id: sceneId, scene: scene, width: scene.width, height: scene.height,
+          diagnostics: this.renderer.diagnostics ? this.diagnosticsSnapshot() : null
+        });
+        this.start();
+        return scene;
+      } catch (error) {
+        if (token !== this.loadToken) return null;
+        this.scene = null;
+        this.pkg = null;
+        this.emit('state', { phase: 'error', id: sceneId, error: error });
+        this.emit('error', error);
+        throw error;
+      }
+    }
+
+    reportDiagnostics() {
+      const diagnostics = this.renderer && this.renderer.diagnostics;
+      if (!diagnostics) return;
+      const signature = diagnostics.shaderErrors.length + ':' + diagnostics.errors.length + ':' + (diagnostics.unsupported ? diagnostics.unsupported.size : 0);
+      if (signature === this.diagnosticsSignature) return;
+      this.diagnosticsSignature = signature;
+      this.emit('state', { phase: 'diagnostics', diagnostics: this.diagnosticsSnapshot() });
+    }
+
+    diagnosticsSnapshot() {
+      const diagnostics = this.renderer && this.renderer.diagnostics;
+      if (!diagnostics) return null;
+      return {
+        shaderErrors: Array.isArray(diagnostics.shaderErrors) ? diagnostics.shaderErrors.slice(0, 16) : [],
+        errors: Array.isArray(diagnostics.errors) ? diagnostics.errors.slice(0, 16) : [],
+        unsupported: diagnostics.unsupported ? Array.from(diagnostics.unsupported).slice(0, 32) : []
+      };
+    }
+
+    start() {
+      if (!this.scene) return;
+      if (this.running) { this.resume(); return; }
+      this.running = true;
+      this.lastFrameAt = performance.now();
+      this.lastRenderAt = 0;
+      this.fpsAt = performance.now();
+      this.frames = 0;
+      this.startedAt = performance.now();
+      this.schedule();
+      this.emit('state', { phase: 'running', fps: 0, time: this.time, quality: this.quality });
+    }
+
+    stop() {
+      this.running = false;
+      this.suspend();
+      this.emit('state', { phase: 'stopped' });
+    }
+
+    setPaused(value) {
+      this.paused = !!value;
+      if (this.paused) this.suspend();
+      else this.resume();
+      this.emit('state', { phase: this.paused ? 'paused' : 'running', fps: this.fps, time: this.time, quality: this.quality });
+    }
+
+    setQuality(value) {
+      const next = Math.max(0.5, Math.min(1, Number(value) || 1));
+      if (next === this.quality) return;
+      this.quality = next;
+      this.resize();
+      this.emit('state', { phase: 'quality', quality: this.quality, fps: this.fps, time: this.time });
+    }
+
+    setTargetFps(value) {
+      this.options.targetFps = Math.max(1, Math.min(60, Number(value) || 60));
+    }
+
+    setAudio(left, right) {
+      if (!this.renderer) return;
+      const leftBins = left || right;
+      const rightBins = right || left;
+      if (!leftBins || !rightBins) return;
+      const count = Math.min(64, leftBins.length, rightBins.length);
+      for (let i = 0; i < 64; i++) {
+        this.renderer.audio.left[i] = i < count ? Number(leftBins[i]) || 0 : 0;
+        this.renderer.audio.right[i] = i < count ? Number(rightBins[i]) || 0 : 0;
+      }
+      this.renderer.syncAudioBuffers();
+    }
+
+    // Host FFT gives a single 128-bin mono spectrum; WebWallGL shaders expect
+    // 16 or 64 stereo bands, so fold the spectrum down and mirror it.
+    setSpectrum(bins) {
+      if (!this.renderer || !bins || !bins.length) return;
+      const left = new Float32Array(64);
+      const right = new Float32Array(64);
+      const count = Math.min(128, bins.length);
+      for (let i = 0; i < 64; i++) {
+        const start = Math.floor(i * count / 64);
+        const end = Math.max(start + 1, Math.floor((i + 1) * count / 64));
+        let sum = 0;
+        for (let j = start; j < end; j++) sum += Number(bins[j]) || 0;
+        const value = sum / (end - start);
+        left[i] = value;
+        right[i] = value;
+      }
+      this.setAudio(left, right);
+    }
+
+    async audioFromMedia(mediaElement) {
+      if (!mediaElement) return null;
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return null;
+      const context = this.audioContext || (this.audioContext = new AudioContextClass());
+      if (context.state === 'suspended') await context.resume();
+      const source = context.createMediaElementSource(mediaElement);
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.75;
+      source.connect(analyser);
+      analyser.connect(context.destination);
+      const bins = new Uint8Array(analyser.frequencyBinCount);
+      const left = new Float32Array(64);
+      const right = new Float32Array(64);
+      this.audioTimer = setInterval(() => {
+        analyser.getByteFrequencyData(bins);
+        for (let i = 0; i < 64; i++) {
+          const value = (bins[i] || 0) / 255;
+          left[i] = value;
+          right[i] = value;
+        }
+        this.setAudio(left, right);
+      }, 66);
+      return { context: context, analyser: analyser, source: source };
+    }
+
+    dispose() {
+      this.loadToken = (this.loadToken || 0) + 1;
+      this.stop();
+      if (this.audioTimer) clearInterval(this.audioTimer);
+      if (this.audioContext) { try { this.audioContext.close(); } catch (error) {} }
+      if (this.observer) this.observer.disconnect();
+      else if (this.resizeBound) window.removeEventListener('resize', this.resizeBound);
+      if (this.intersection) this.intersection.disconnect();
+      if (this.options.pauseWhenHidden) document.removeEventListener('visibilitychange', this.visibilityHandler);
+      this.canvas.removeEventListener('pointermove', this.pointerHandler);
+      this.canvas.removeEventListener('pointerenter', this.pointerEnterHandler);
+      this.canvas.removeEventListener('pointerdown', this.pointerDownHandler);
+      this.canvas.removeEventListener('pointerup', this.pointerUpHandler);
+      this.canvas.removeEventListener('pointerleave', this.pointerLeaveHandler);
+      if (this.renderer) this.renderer.dispose();
+      if (this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas);
+    }
+  }
+
+  WWGL.Player = Player;
+  WWGL.createPlayer = function createPlayer(container, options) {
+    return new Player(container, options);
+  };
+})();
 		function apply(ctx) {
 			// One-time cleanup of the stale marker a diagnostic build left behind.
 			try {
@@ -5828,8 +21708,25 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				const webPropsRef = useRef({});
 				const webPreviewRef = useRef("");
 				const liquid = liquidRef.current;
-				const wallpaperUrl = value.wallpaper && state.url ? state.url : "";
+				// elysia395's module owns the background: its own WebWallGL layer draws
+				// the scene. Fetching our wallpaper too would decode a second full-screen
+				// video behind an opaque layer nobody can see.
+				const elysiaActive = value.module === "elysia";
+				// A scene drawn by the bundled engine owns the live texture. Asking the
+				// host for a wallpaper URL as well would decode a second background and
+				// fight the canvas upload for the same GL texture.
+				const engineActive =
+					value.enabled && value.wallpaper && !elysiaActive && value.source === "we" && value.weEngine === true && Boolean(value.weId);
+				const wallpaperUrl = value.wallpaper && !engineActive && !elysiaActive && state.url ? state.url : "";
 				const wallpaperKind = state.kind === "video" ? "video" : state.kind === "animation" ? "animation" : "image";
+				// The live capture URL carries a new rev= on every streamed frame (8 fps),
+				// so keying the sampler on it re-ran the whole fetch + canvas average every
+				// 125 ms: the accent, and with it the glass and sidebar tint, chased the
+				// desktop content. Sample once per wallpaper identity instead. The panel's
+				// resample button bumps intelToken when the user wants a fresh sample.
+				const wallpaperSampleKey = wallpaperUrl
+					? wallpaperUrl.replace(/([?&])rev=[^&]*/g, "$1").replace(/[?&]+$/, "")
+					: "";
 
 				// Intelligent mode needs one dominant colour per wallpaper. Image and
 				// video sources are sampled client-side; scene/web wallpapers arrive as
@@ -5846,7 +21743,7 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					return () => {
 						alive = false;
 					};
-				}, [colorMode, wallpaperUrl, wallpaperKind, intelToken]);
+				}, [colorMode, wallpaperSampleKey, wallpaperKind, intelToken]);
 
 				// Layer 1 + 2: a pointer move only wakes the renderer; it never starts
 				// a second loop, and the highlight itself is throttled to one rAF.
@@ -5993,7 +21890,16 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					liquid.setParams(glassParams());
 					liquid.setTargetFps(value.fps);
 					liquid.setAutoScale(value.autoScale);
+					// A WE scene is already rasterized on its own stage, capped at a
+					// 1600x900 pixel budget. Running the glass upscaler/SSAA on top would
+					// resample that source a second time; compose it at native output.
+					liquid.setUpscale?.(
+						engineActive
+							? { mode: "off", scale: 1, msaa: 1 }
+							: { mode: value.upscale, scale: value.upscaleScale, msaa: value.msaa }
+					);
 					liquid.start();
+					if (value.module === "elysia") liquid.setPaused("elysia", true);
 					return () => {
 						cancelled = true;
 						liquid.dispose();
@@ -6014,6 +21920,21 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				useEffect(() => {
 					liquidRef.current?.setAutoScale(value.autoScale);
 				}, [value.autoScale]);
+
+				useEffect(() => {
+					liquidRef.current?.setUpscale?.(
+						engineActive
+							? { mode: "off", scale: 1, msaa: 1 }
+							: { mode: value.upscale, scale: value.upscaleScale, msaa: value.msaa }
+					);
+				}, [value.upscale, value.upscaleScale, value.msaa, engineActive]);
+
+				// Mutual exclusion at the renderer level: only the module the user picked
+				// paints the background. "elysia" leaves the scene to its live layer;
+				// "wallpaper" keeps our WebGL shader and hides that layer below.
+				useEffect(() => {
+					liquidRef.current?.setPaused("elysia", value.module === "elysia");
+				}, [value.module]);
 
 				// Layer 1: hidden window, blurred window, or lost focus stops the loop;
 				// coming back waits 300 ms so rapid Alt+Tab cannot thrash the GPU.
@@ -6077,6 +21998,300 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					if (!wallpaperUrl) return;
 					liquidRef.current?.setWallpaper(wallpaperUrl, wallpaperKind);
 				}, [wallpaperUrl, wallpaperKind]);
+
+				// A Wallpaper Engine scene can be drawn by the bundled WebWallGL engine.
+				// The stage stays out of layout but is still rasterized, and its canvas is
+				// copied into the liquid texture through the live-canvas path.
+				useEffect(() => {
+					if (!engineActive) return undefined;
+					// Declared before showPoster: the missing-engine branch returns before
+					// the later declarations run, and a TDZ reference would turn the poster
+					// fallback into a ReferenceError.
+					let disposed = false;
+					let failed = false;
+					const WWGL = window.__DSH_WWGL;
+					// A scene that cannot be drawn must never fall through to desktop capture:
+					// that would sample this very window and feed the UI back into the glass.
+					// Show the host's poster and keep the engine pin active instead.
+					const poster = () => {
+						const canvas = document.createElement("canvas");
+						canvas.width = 320;
+						canvas.height = 180;
+						const context = canvas.getContext("2d");
+						if (context) {
+							const gradient = context.createLinearGradient(0, 0, 320, 180);
+							gradient.addColorStop(0, "#0d1017");
+							gradient.addColorStop(1, "#232b39");
+							context.fillStyle = gradient;
+							context.fillRect(0, 0, 320, 180);
+						}
+						return canvas.toDataURL("image/png");
+					};
+					const showPoster = () => {
+						const target = liquidRef.current;
+						if (!target || typeof target.setWallpaper !== "function") return;
+						const preview = `${API}/we/preview?id=${encodeURIComponent(value.weId)}`;
+						Promise.resolve(target.setWallpaper(preview, "image")).then((ok) => {
+							// The fetch can resolve after the effect was cleaned up and a
+							// new wallpaper was already applied; never let a stale poster
+							// replace it.
+							if (disposed || liquidRef.current !== target) return;
+							if (!ok) target.setWallpaper(poster(), "image");
+						});
+					};
+					if (!WWGL || typeof WWGL.createPlayer !== "function") {
+						reportClientError("wwgl: client engine is missing from the bundle", true);
+						setNotice(translate("weSceneUnsupported"));
+						showPoster();
+						// No player and no timers to clean up, but a poster fetch may
+						// still be in flight; mark it stale so it cannot overwrite the
+						// next wallpaper.
+						return () => {
+							disposed = true;
+						};
+					}
+					const host = document.createElement("div");
+					host.dataset.lgWwgl = "stage";
+					host.setAttribute("aria-hidden", "true");
+					host.style.cssText = [
+						"position:fixed",
+						"left:-20000px",
+						"top:0",
+						"width:1600px",
+						"height:900px",
+						"opacity:0",
+						"pointer-events:none",
+						"z-index:-2147483647",
+						"contain:strict"
+					].join(";");
+					document.body.appendChild(host);
+					let attached = false;
+					let attachedTarget = null;
+					let attachTimer = 0;
+					let watchdog = 0;
+					let player;
+					let readyTimer = 0;
+					const clearReadyTimer = () => {
+						if (readyTimer) clearTimeout(readyTimer);
+						readyTimer = 0;
+					};
+					// SceneScript is a compatibility layer, not a sandbox. If the scene cannot
+					// be built, dispose its GPU resources and leave a static poster in place.
+					const fallback = (error) => {
+						if (disposed || failed) return;
+						failed = true;
+						clearReadyTimer();
+						if (attachTimer) clearTimeout(attachTimer);
+						attachTimer = 0;
+						reportClientError("wwgl: " + String(error?.stack ?? error ?? "scene failed"), true);
+						setNotice(translate("weSceneUnsupported"));
+						try {
+							player?.dispose();
+						} catch {
+							// The context may already be lost; the poster still has to appear.
+						}
+						// The failed stage has no pixels left; keeping a 1600x900
+						// compositor layer around only costs memory.
+						host.remove();
+						showPoster();
+					};
+					try {
+						player = WWGL.createPlayer(host, {
+							apiBase: API,
+							maxDpr: 1,
+							maxPixels: 1600 * 900,
+							maxSide: 1600,
+							targetFps: 60,
+							autoQuality: true,
+							pauseWhenHidden: true,
+							pauseOffscreen: false,
+							preserveDrawingBuffer: true,
+							scripts: value.weScripts !== false
+						});
+					} catch (error) {
+						host.remove();
+						fallback(error);
+						return () => {
+							disposed = true;
+						};
+					}
+					// Match the scene's aspect to the glass target, capped at the same
+					// 1600x900 pixel budget the live texture path can afford. Scaling
+					// with maxSide alone would give a portrait scene a 1600px tall
+					// canvas and blow the budget on empty side pixels.
+					const fitStage = (width, height) => {
+						const w = Math.max(1, Number(width) || 1280);
+						const h = Math.max(1, Number(height) || 720);
+						const scale = Math.min(1600 / w, 1600 / h, Math.sqrt((1600 * 900) / (w * h)));
+						host.style.width = Math.max(1, Math.round(w * scale)) + "px";
+						host.style.height = Math.max(1, Math.round(h * scale)) + "px";
+						player.measure();
+						player.resize();
+					};
+					const attach = () => {
+						if (disposed || failed || attached) return;
+						const target = liquidRef.current;
+						if (!target || typeof target.setWallpaperCanvas !== "function") {
+							attachTimer = setTimeout(attach, 250);
+							return;
+						}
+						Promise.resolve(target.setWallpaperCanvas(player.canvas)).then((ok) => {
+							if (disposed || failed) return;
+							if (ok) {
+								attached = true;
+								attachedTarget = target;
+							} else {
+								attachTimer = setTimeout(attach, 300);
+							}
+						});
+					};
+					// The glass renderer is rebuilt when it recovers from a GPU fault or
+					// the user switches backend. A rebuilt renderer starts with no texture,
+					// so re-attach the scene when the live target changes.
+					watchdog = setInterval(() => {
+						if (disposed || failed || !attached) return;
+						if (liquidRef.current !== attachedTarget) {
+							attached = false;
+							attachedTarget = null;
+							attach();
+						}
+					}, 1000);
+					// The stage is parked off-screen, so its own pointermove listener can
+					// never fire. Feed the renderer from the viewport instead; that is the
+					// surface the mouse actually crosses. Coordinates stay normalized.
+					const pointFromEvent = (event) => ({
+						x: Math.min(1, Math.max(0, event.clientX / Math.max(1, window.innerWidth))),
+						y: Math.min(1, Math.max(0, 1 - event.clientY / Math.max(1, window.innerHeight)))
+					});
+					const onPointerMove = (event) => {
+						if (failed) return;
+						const point = pointFromEvent(event);
+						player.setPointer(point.x, point.y, event.buttons);
+						player.renderer?.dispatchCursor?.("cursorMove", point.x, point.y);
+					};
+					const onPointerDown = (event) => {
+						if (failed) return;
+						const point = pointFromEvent(event);
+						player.setPointer(point.x, point.y, event.buttons);
+						player.renderer?.dispatchCursor?.("cursorDown", point.x, point.y);
+						player.renderer?.dispatchCursor?.("cursorClick", point.x, point.y);
+					};
+					const onPointerUp = (event) => {
+						if (failed) return;
+						const point = pointFromEvent(event);
+						player.setPointer(point.x, point.y, event.buttons);
+						player.renderer?.dispatchCursor?.("cursorUp", point.x, point.y);
+					};
+					const onPointerLeave = () => {
+						if (failed) return;
+						player.renderer?.dispatchCursor?.("cursorLeave", player.pointerX || 0.5, player.pointerY || 0.5);
+					};
+					window.addEventListener("pointermove", onPointerMove, { passive: true });
+					window.addEventListener("pointerdown", onPointerDown, { passive: true });
+					window.addEventListener("pointerup", onPointerUp, { passive: true });
+					window.addEventListener("blur", onPointerLeave);
+					// Audio-reactive scene shaders read g_AudioSpectrum*. The host already
+					// exposes a 128-bin loopback FFT: start it once, then stream. If the
+					// helper is unavailable the scene keeps rendering with a flat spectrum.
+					let audioAbort = null;
+					let audioStarted = false;
+					const startAudio = () => {
+						if (disposed || audioStarted || value.audio?.reactive === false) return;
+						audioStarted = true;
+						const controller = new AbortController();
+						audioAbort = controller;
+						const readBins = (bins) => {
+							if (!disposed && Array.isArray(bins) && bins.length) player.setSpectrum(bins);
+						};
+						fetch(`${API}/audio/spectrum`, { cache: "no-store", signal: controller.signal })
+							.then((response) => (response.ok ? response.json() : null))
+							.then((probe) => {
+								if (disposed || !probe || (!probe.ok && !probe.running)) return null;
+								return fetch(`${API}/audio/stream`, { cache: "no-store", signal: controller.signal });
+							})
+							.then((response) => {
+								if (!response || !response.ok || !response.body || disposed) return null;
+								const reader = response.body.getReader();
+								const decoder = new TextDecoder();
+								let buffer = "";
+								const pump = () => reader.read().then(({ value, done }) => {
+									if (done || disposed) return null;
+									buffer += decoder.decode(value, { stream: true });
+									let cut = buffer.indexOf("\n\n");
+									while (cut >= 0) {
+										const block = buffer.slice(0, cut);
+										buffer = buffer.slice(cut + 2);
+										cut = buffer.indexOf("\n\n");
+										const line = block.split("\n").find((row) => row.indexOf("data: ") === 0);
+										if (!line) continue;
+										try {
+											const beat = JSON.parse(line.slice(6));
+											if (beat && beat.bins) readBins(beat.bins);
+										} catch (error) {
+											// Half-written frame: the next one is already in flight.
+										}
+									}
+									return pump();
+								});
+								pump().catch(() => {});
+								return null;
+							})
+							.catch(() => {});
+					};
+					const offState = player.on("state", (next) => {
+						// A load that resolves after the fallback deadline must not
+						// re-attach a disposed stage over the poster.
+						if (disposed || failed) return;
+						if (next.phase === "ready" && next.scene) {
+							clearReadyTimer();
+							fitStage(next.scene.width, next.scene.height);
+							attachTimer = setTimeout(attach, 250);
+							startAudio();
+							const diagnostics = next.diagnostics;
+							if (diagnostics && diagnostics.shaderErrors.length) {
+								console.warn("[webwallgl] shader diagnostics", diagnostics.shaderErrors);
+							}
+							if (diagnostics && diagnostics.unsupported && diagnostics.unsupported.length) {
+								console.warn("[webwallgl] unsupported layers", diagnostics.unsupported);
+								setNotice(translate("weScenePartial"));
+							}
+						} else if (next.phase === "error") {
+							clearReadyTimer();
+							fallback(next.error || "load failed");
+						}
+					});
+					const offError = player.on("error", (error) => {
+						fallback(error);
+					});
+					player.setUserProperties(value.wpProps || {});
+					// A package decode can stall on a very large texture. Never leave the
+					// glass showing the previous wallpaper forever: if the scene does not
+					// reach "ready", dispose it and show the static preview.
+					readyTimer = setTimeout(() => fallback(new Error("scene load timed out")), 20000);
+					player.load(value.weId).catch((error) => {
+						if (!disposed) {
+							console.warn("[webwallgl] scene load failed", error);
+							fallback(error);
+						}
+					});
+					return () => {
+						disposed = true;
+						clearReadyTimer();
+						clearTimeout(attachTimer);
+						clearInterval(watchdog);
+						offState();
+						offError();
+						window.removeEventListener("pointermove", onPointerMove);
+						window.removeEventListener("pointerdown", onPointerDown);
+						window.removeEventListener("pointerup", onPointerUp);
+						window.removeEventListener("blur", onPointerLeave);
+						audioAbort?.abort();
+						liquidRef.current?.clearWallpaperSource?.();
+						player.dispose();
+						host.remove();
+					};
+				}, [engineActive, value.weId, value.weScripts]);
+
 
 				// Token layering is the supported way to restyle shipped surfaces:
 				// the theme service composes our layer above the active theme.
@@ -6189,7 +22404,11 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				}, [value.enabled, display.tint, display.veil, display.base, display.force, value.ink, inkInfo, colorMode, value.customColor, appliedMode, focusTick]);
 
 				useEffect(() => {
-					if (!value.enabled || !value.wallpaper || value.source === "web") {
+					if (!value.enabled || !value.wallpaper || value.source === "web" || engineActive || value.module === "elysia") {
+						// Desktop capture is a resident 8 fps WGC loop, not a per-request
+						// snapshot. Leaving it running while another module owns the
+						// background burns GPU and keeps /state on its 220 ms fast poll.
+						void fetch(`${API}/capture/stop`, { method: "POST", credentials: "same-origin" }).catch(() => {});
 						setWallpaper({
 							status: value.enabled ? "missing" : "off",
 							url: "",
@@ -6203,6 +22422,7 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					}
 
 				let alive = true;
+				let lastElysiaKey = "";
 				// The host pushes live frames while streaming, so the digest poll speeds up
 				// with it instead of waiting out the idle cadence between captures.
 				let fast = false;
@@ -6230,6 +22450,15 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 							clearInterval(timer);
 							timer = setInterval(tick, fast ? fastPollMs : idlePollMs);
 						}
+						// elysia's settings change independently of the wallpaper digest: if
+						// the user edits them in elysia's own panel the picture may stay
+						// byte-identical, so compare the snapshot on its own.
+						const nextElysia = data?.elysia && typeof data.elysia === "object" ? data.elysia : null;
+						const nextElysiaKey = nextElysia ? JSON.stringify(nextElysia) : "";
+						if (nextElysiaKey !== lastElysiaKey) {
+							lastElysiaKey = nextElysiaKey;
+							setWallpaper({ elysia: nextElysia ?? { installed: false, name: "" } });
+						}
 						if (data?.available) {
 							// Rev by content digest, not by mtime: a recapture that produced
 							// an identical picture must not change the URL, otherwise the
@@ -6246,7 +22475,6 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 									bytes: typeof data.bytes === "number" ? data.bytes : 0,
 									appsBehind: data.appsBehind === true,
 									bench: Number(data.bench) || 0,
-									...(data.elysia && typeof data.elysia === "object" ? { elysia: data.elysia } : {}),
 									error: ""
 								});
 							}
@@ -6279,7 +22507,7 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					document.removeEventListener("visibilitychange", onVisible);
 					window.removeEventListener("focus", onFocus);
 				};
-			}, [value.enabled, value.wallpaper, value.source, value.behind, value.wePath, value.filePath]);
+			}, [value.enabled, value.wallpaper, value.source, value.behind, value.wePath, value.filePath, value.module, engineActive]);
 
 				// --- Web wallpapers ---------------------------------------------------
 				// A web wallpaper is HTML, so the only way to show it is to let the browser
@@ -6312,6 +22540,16 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				useEffect(() => {
 					document.documentElement.dataset.lgModule = value.module;
 				}, [value.module]);
+
+				// A pinned still image has no future frames to vote on. Freeze the
+				// local-ink decision after its first pass instead of letting JPEG /
+				// capture noise flip labels every few seconds.
+				useEffect(() => {
+					const still = value.enabled && value.wallpaper && (value.source === "file" || value.source === "we") && state.kind === "image";
+					// Force one fresh pass whenever the still image itself changes; the
+					// freeze then holds until the next digest.
+					if (typeof setLocalInkStatic === "function") setLocalInkStatic(still, true);
+				}, [value.enabled, value.wallpaper, value.source, state.kind, state.url]);
 
 				// "Raw wallpaper" switch: with the glass look off the wallpaper module
 				// must show the picture as the wallpaper paints it, so the decorative
@@ -7397,6 +23635,238 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 				}
 			};
 
+			// elysia395's settings are read-only here. Labels are deliberately local
+			// to this panel: a future elysia build may add a key we do not know, and
+			// that key must still appear with its raw name instead of disappearing.
+			const ELYSIA_GROUP_IDS = ["look", "playback", "glass", "library", "other"];
+			const ELYSIA_GROUP_LABELS = {
+				look: "elysiaGroupLook",
+				playback: "elysiaGroupPlayback",
+				glass: "elysiaGroupGlass",
+				library: "elysiaGroupLibrary",
+				other: "elysiaGroupOther"
+			};
+			const ELYSIA_PERCENT = new Set([
+				"backgroundBrightness", "backgroundContrast", "backgroundSaturate", "wallpaperOpacity",
+				"glassAlpha", "sidebarAlpha", "sidebarContentAlpha"
+			]);
+			const ELYSIA_PX = new Set(["blur", "wallpaperBlur", "sidebarBlur", "capsuleBlur", "titlebarBlur"]);
+			const ELYSIA_MULT = new Set(["playbackRate"]);
+
+			function elysiaLabel(key, lang) {
+				const label = dictFor(lang)["elysiaLabel_" + key];
+				return label || key;
+			}
+
+			function elysiaValue(item, lang, t) {
+				if (!item) return "—";
+				if (item.kind === "boolean") return item.value ? t("elysiaOn") : t("elysiaOff");
+				if (item.kind === "count") return String(Number(item.value) || 0);
+				if (item.kind === "list") {
+					if (!item.value) return "—";
+					return item.count > 8 ? item.value + " +" + (item.count - 8) : item.value;
+				}
+				if (item.kind === "number") {
+					const number = Number(item.value);
+					if (!Number.isFinite(number)) return "—";
+					if (item.key === "fpsCap") return number === 0 ? "∞" : number + " fps";
+					if (item.key === "sceneLiveFps") return number + " fps";
+					if (item.key === "liveBootDelay" || item.key === "switchTransitionSpeed") return number + " ms";
+					if (ELYSIA_MULT.has(item.key)) return number + "×";
+					if (ELYSIA_PX.has(item.key)) return number + " px";
+					if (ELYSIA_PERCENT.has(item.key)) return number <= 100 ? number + "%" : String(number);
+					if (item.key === "scrim" || item.key === "border") return number <= 1 ? Math.round(number * 100) + "%" : String(number);
+					if (item.key === "videoVolume") return number <= 1 ? Math.round(number * 100) + "%" : String(number);
+					return String(number);
+				}
+				return item.value === "" || item.value === null || item.value === undefined ? "—" : String(item.value);
+			}
+
+			function elysiaIsColor(value) {
+				return typeof value === "string" && /^#[0-9a-f]{3,8}$/i.test(value.trim());
+			}
+
+			function elysiaTime(value, lang) {
+				const time = Number(value);
+				if (!time) return "—";
+				try {
+					return new Date(time).toLocaleString(lang || undefined, { hour12: false });
+				} catch {
+					return "—";
+				}
+			}
+
+			function elysiaGroupNodes(snapshot, lang, t) {
+				const items = snapshot && Array.isArray(snapshot.items) ? snapshot.items : [];
+				return ELYSIA_GROUP_IDS.map((id) => {
+					const list = items.filter((item) => item && item.group === id);
+					if (!list.length) return null;
+					return h(
+						"div",
+						{ className: "lg-elysia-group", key: id },
+						h("h3", { className: "lg-elysia-group-title" }, t(ELYSIA_GROUP_LABELS[id])),
+						h(
+							"div",
+							{ className: "lg-elysia-rows" },
+							list.map((item) =>
+								h(
+									"div",
+									{ className: "lg-row lg-elysia-row", key: item.key },
+									h("span", { className: "lg-elysia-key" }, elysiaLabel(item.key, lang)),
+									h(
+										"span",
+										{ className: "lg-elysia-val" },
+										item.colorPair
+											? h(
+													"span",
+													{ className: "lg-elysia-swatch" },
+													h("i", { style: { background: item.colorPair.light } }),
+													h("i", { style: { background: item.colorPair.dark } })
+												)
+											: null,
+										h("span", null, elysiaValue(item, lang, t))
+									)
+								)
+							)
+						)
+					);
+				});
+			}
+
+			function elysiaMetaFacts(status, lang, t) {
+				const settings = (status && status.settings) || {};
+				const rows = [
+					[t("version"), status && status.version ? String(status.version) : settings.version ? String(settings.version) : "—"],
+					[t("elysiaProfile"), status && status.profile ? String(status.profile) : "—"],
+					[t("elysiaConfig"), settings.path ? String(settings.path) : "—"],
+					[t("elysiaWallpaper"), settings.wallpaperId ? String(settings.wallpaperId) : "—"],
+					[t("elysiaItems"), settings.available ? String(settings.shown) : "—"],
+					[t("elysiaUpdated"), elysiaTime(settings.updatedAt, lang)]
+				];
+				return rows.map(([label, value]) =>
+					h("div", { className: "lg-fact", key: label }, h("dt", null, label), h("dd", null, value))
+				);
+			}
+
+			/*
+			 * elysia395's own settings section is registered on DSH's
+			 * "settings.section" slot under id "wallpaper-engine". Instead of
+			 * mirroring its form (and drifting from it on every upstream release)
+			 * we render that registered component here. It keeps its own store,
+			 * its own fetch calls and its own write path, so every edit made here
+			 * is a real edit of elysia's config. The slot may be declared after
+			 * this panel mounts, so we subscribe and re-read on change.
+			 */
+			/*
+			 * Third-party panel, untrusted tree: contain a render failure inside this
+			 * card instead of taking the whole settings page down with it.
+			 */
+			class ElysiaPanelBoundary extends React.Component {
+				constructor(props) {
+					super(props);
+					this.state = { failure: "" };
+				}
+				static getDerivedStateFromError(cause) {
+					return { failure: String((cause && cause.message) || cause) };
+				}
+				componentDidCatch(cause) {
+					try {
+						reportClientError("elysia panel: " + ((cause && cause.stack) || cause), true);
+					} catch {
+						/* reporting must never throw out of the boundary */
+					}
+				}
+				render() {
+					if (this.state.failure) return this.props.fallback(this.state.failure);
+					return this.props.children;
+				}
+			}
+
+			function ElysiaSettingsPanel() {
+				const [entry, setEntry] = useState(null);
+				const [error, setError] = useState("");
+				const [searched, setSearched] = useState(false);
+				const [attempt, setAttempt] = useState(0);
+				const lang = useLang();
+				const t = makeTranslate(lang);
+				useEffect(() => {
+					let alive = true;
+					let unsubscribe = null;
+					const read = () => {
+						if (!alive) return;
+						let found = null;
+						let failure = "";
+						try {
+							const entries =
+								ctx.slots && typeof ctx.slots.entriesOfSlot === "function"
+									? ctx.slots.entriesOfSlot("settings.section") || []
+									: [];
+							const hit = entries.find((item) => item && item.options && item.options.id === "wallpaper-engine");
+							if (hit && hit.component) found = hit.component;
+						} catch (cause) {
+							failure = String((cause && cause.message) || cause);
+						}
+						if (!alive) return;
+						setSearched(true);
+						setError(failure);
+						setEntry((prev) => {
+							if (prev && prev.Component === found) return prev;
+							return found ? { Component: found } : null;
+						});
+					};
+					read();
+					try {
+						if (ctx.slots && typeof ctx.slots.subscribe === "function") {
+							unsubscribe = ctx.slots.subscribe("settings.section", read);
+						}
+					} catch (cause) {
+						if (alive) setError(String((cause && cause.message) || cause));
+					}
+					return () => {
+						alive = false;
+						try {
+							if (unsubscribe) unsubscribe();
+						} catch {
+							/* a disposed slot registry cannot unsubscribe us */
+						}
+					};
+				}, [attempt]);
+				return h(
+					"section",
+					{ className: "lg-group lg-elysia-embed" },
+					entry
+						? h(
+								ElysiaPanelBoundary,
+								{
+									key: "elysia-boundary-" + attempt,
+									fallback: (failure) =>
+										h(
+											"div",
+											{ className: "lg-elysia-wait" },
+											h("p", { className: "lg-group-hint", "data-warn": "on" }, t("elysiaPanelError") + " " + failure),
+											h(
+												"div",
+												{ className: "lg-actions" },
+												h("button", { type: "button", className: "lg-button", onClick: () => setAttempt((value) => value + 1) }, t("elysiaRefresh"))
+											)
+										)
+								},
+								h(entry.Component, { key: "elysia-settings" })
+							)
+						: h(
+								"div",
+								{ className: "lg-elysia-wait" },
+								h("p", { className: "lg-group-hint" }, t(searched ? "elysiaPanelMissing" : "elysiaPanelLoading")),
+								error ? h("p", { className: "lg-group-hint", "data-warn": "on" }, t("elysiaPanelError") + " " + error) : null,
+								h(
+									"div",
+									{ className: "lg-actions" },
+									h("button", { type: "button", className: "lg-button", onClick: () => setAttempt((value) => value + 1) }, t("elysiaRefresh"))
+								)
+							)
+				);
+			}
+
 			function SettingsPanel() {
 				const value = useSettings();
 				const state = useWallpaper();
@@ -7522,9 +23992,18 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 						: `${t("updateUpToDate")} · ${info.latest}`;
 				};
 				const moduleValue = value.module ?? "glass";
+				const focusValue = value.islandFocus ?? DEFAULT_SETTINGS.islandFocus;
+				const materialValue = value.islandMaterial ?? DEFAULT_SETTINGS.islandMaterial;
+			const weatherCityValue = value.islandWeatherCity ?? DEFAULT_SETTINGS.islandWeatherCity;
+				const updateMaterial = (patch) => setSettings({ islandMaterial: { ...materialValue, ...patch } });
 				// `tab` is view-only: island and the plugin manager are not background
 				// modules, so they must not overwrite settings.module.
 				const tabValue = tab ?? moduleValue;
+				// Mirrors the renderer's engineActive decision: a WWGL scene is
+				// composited at native output, so its card must not offer an upscaler
+				// or SSAA that the renderer is going to override.
+				const sceneNative =
+					value.enabled && value.wallpaper && value.module !== "elysia" && value.source === "we" && value.weEngine === true && Boolean(value.weId);
 				const chooseTab = (next) => {
 					setTab(next);
 					if (next === "glass" || next === "wallpaper" || next === "elysia") {
@@ -7643,38 +24122,43 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 					),
 					h(
 						"div",
-						{ className: "lg-page-body" },
+						{ className: "lg-page-body", "data-tab": tabValue },
 						h(
 							"div",
-							{ className: "lg-branch-tabs" },
+							null,
 							h(
-								"button",
-								{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "glass" ? "on" : undefined, onClick: () => chooseTab("glass") },
-								t("moduleGlass")
+								"div",
+								{ className: "lg-branch-tabs" },
+								h(
+									"button",
+									{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "glass" ? "on" : undefined, onClick: () => chooseTab("glass") },
+									t("moduleGlass")
+								),
+								h(
+									"button",
+									{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "wallpaper" ? "on" : undefined, onClick: () => chooseTab("wallpaper") },
+									t("moduleWallpaper")
+								),
+								state.elysia && state.elysia.installed
+									? h(
+											"button",
+											{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "elysia" ? "on" : undefined, onClick: () => chooseTab("elysia") },
+											t("moduleElysia")
+										)
+									: null,
+								h(
+									"button",
+									{ type: "button", className: "lg-branch-tab lg-tab-common", "data-on": tabValue === "island" ? "on" : undefined, onClick: () => chooseTab("island") },
+									t("moduleIsland")
+								),
+								h(
+									"button",
+									{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "plugin" ? "on" : undefined, onClick: () => chooseTab("plugin") },
+									t("modulePlugin")
+								)
 							),
-							h(
-								"button",
-								{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "wallpaper" ? "on" : undefined, onClick: () => chooseTab("wallpaper") },
-								t("moduleWallpaper")
-							),
-							state.elysia && state.elysia.installed
-								? h(
-										"button",
-										{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "elysia" ? "on" : undefined, onClick: () => chooseTab("elysia") },
-										t("moduleElysia")
-									)
-								: null,
-							h(
-								"button",
-								{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "island" ? "on" : undefined, onClick: () => chooseTab("island") },
-								t("moduleIsland")
-							),
-							h(
-								"button",
-								{ type: "button", className: "lg-branch-tab", "data-on": tabValue === "plugin" ? "on" : undefined, onClick: () => chooseTab("plugin") },
-								t("modulePlugin")
-							),						),
-						h("p", { className: "lg-group-hint" }, t("moduleHint")),
+							h("p", { className: "lg-group-hint" }, t("moduleHint"))
+						),
 						tabValue === "glass"
 							? h(
 									"div",
@@ -7780,6 +24264,87 @@ renderAppearance(),
 											h("div", { className: "lg-fact" }, h("dt", null, "ms"), h("dd", null, perf && typeof perf.ms === "number" ? `${perf.ms}` : "—")),
 											h("div", { className: "lg-fact" }, h("dt", null, "gap"), h("dd", null, perf && typeof perf.frameGap === "number" ? `${perf.frameGap}` : "—")),
 											h("div", { className: "lg-fact" }, h("dt", null, t("version")), h("dd", null, CLIENT_BUILD))
+										),
+										h(
+											"section",
+											{ className: "lg-group lg-upscale-card" },
+											h(
+												"div",
+												{ className: "lg-upscale-head" },
+												h(
+													"div",
+													null,
+													h("h2", { className: "lg-group-title" }, t("upscaleGroup")),
+													h("p", { className: "lg-group-hint" }, t("upscaleGroupHint"))
+												),
+												h("span", { className: "lg-upscale-badge" }, t("upscaleBadge"))
+											),
+											sceneNative ? h("p", { className: "lg-group-hint lg-upscale-native", "data-native": "on" }, t("upscaleSceneNative")) : null,
+											h(
+												"div",
+												{ className: "lg-upscale-grid" },
+												h(
+													Row,
+													{ label: t("upscaler"), hint: t("upscalerHint") },
+													h(
+														"select",
+														{
+															className: "lg-select",
+															value: value.upscale,
+															disabled: sceneNative,
+															onChange: (event) => {
+																const mode = event.target.value;
+																setSettings(mode === "off" ? { upscale: mode } : { upscale: mode, msaa: 1 });
+															}
+														},
+														h("option", { value: "off" }, t("upscaleOff")),
+														h("option", { value: "bilinear" }, t("upscaleBilinear")),
+														h("option", { value: "bicubic" }, t("upscaleBicubic")),
+														h("option", { value: "lanczos" }, t("upscaleLanczos")),
+														h("option", { value: "fsr1" }, t("upscaleFsr1")),
+														h("option", { value: "taau" }, t("upscaleTaau")),
+														h("option", { value: "checker" }, t("upscaleChecker")),
+														h("option", { value: "neural" }, t("upscaleNeural"))
+													)
+												),
+												h(
+													Row,
+													{ label: t("upscaleScale"), hint: t("upscaleScaleHint") },
+													h(
+														"select",
+														{
+															className: "lg-select",
+															value: String(value.upscaleScale),
+															disabled: sceneNative || value.upscale === "off",
+															onChange: (event) => setSettings({ upscaleScale: Number(event.target.value) })
+														},
+														h("option", { value: "1" }, "100%"),
+														h("option", { value: "0.8" }, "80%"),
+														h("option", { value: "0.65" }, "65%"),
+														h("option", { value: "0.5" }, "50%")
+													)
+												),
+												h(
+													Row,
+													{ label: t("msaa"), hint: t("msaaHint") },
+													h(
+														"select",
+														{
+															className: "lg-select",
+															value: String(value.msaa),
+															disabled: sceneNative,
+															onChange: (event) => {
+																const msaa = Number(event.target.value);
+																setSettings(msaa > 1 ? { msaa, upscale: "off" } : { msaa });
+															}
+														},
+														h("option", { value: "1" }, t("msaaOff")),
+														h("option", { value: "2" }, t("msaa2")),
+														h("option", { value: "4" }, t("msaa4"))
+													)
+												),
+												!sceneNative && value.msaa === 4 ? h("p", { className: "lg-group-hint", "data-warn": "on" }, t("msaa4Warn")) : null
+											)
 										)
 									)
 								)
@@ -7788,26 +24353,12 @@ renderAppearance(),
 							? h(
 									"div",
 									{ className: "lg-branch-body" },
-									h(WallpaperCenter, { key: "we" }),
-									h(AudioPanel, { key: "audio" })
+									h(WallpaperCenter, { key: "we" })
 								)
 							: null,
 
 						tabValue === "elysia"
-							? h(
-									"div",
-									{ className: "lg-branch-body" },
-									h(
-										"section",
-										{ className: "lg-group" },
-										h("h2", { className: "lg-group-title" }, t("moduleElysia")),
-										h("p", { className: "lg-group-hint" }, t("moduleElysiaHint")),
-										state.elysia && state.elysia.name ? h("p", { className: "lg-group-hint" }, `✓ ${state.elysia.name}`) : null,
-										state.elysia && state.elysia.profile ? h("p", { className: "lg-group-hint" }, `${translate("elysiaProfile")} ${state.elysia.profile}`) : null,
-										state.elysia && state.elysia.installed ? h("p", { className: "lg-group-hint" }, translate("elysiaRestart")) : null,
-										state.elysia && !state.elysia.installed ? h("p", { className: "lg-group-hint" }, translate("elysiaMissing")) : null
-									)
-								)
+							? h("div", { className: "lg-branch-body" }, h(ElysiaSettingsPanel, { key: "elysia" }))
 							: null,
 						tabValue === "island"
 							? h(
@@ -7823,6 +24374,159 @@ renderAppearance(),
 											h(Switch, { on: value.island, onChange: (next) => setSettings({ island: next }), label: t("moduleIsland") })
 										),
 										h("p", { className: "lg-group-hint" }, t("moduleIslandNote"))
+									),
+									h(
+										"section",
+										{ className: "lg-group" },
+										h("h2", { className: "lg-group-title" }, t("islandWeatherCalendar")),
+										h("p", { className: "lg-group-hint" }, t("islandWeatherCityHint")),
+										h(
+											Row,
+											{ label: t("islandWeatherCity"), hint: t("islandWeatherCityHint") },
+											h("input", {
+												key: weatherCityValue,
+												className: "lg-select lg-input",
+												type: "text",
+												defaultValue: weatherCityValue,
+												placeholder: "杭州",
+												maxLength: 40,
+												onBlur: (event) => setSettings({ islandWeatherCity: event.target.value }),
+												onKeyDown: (event) => {
+													if (event.key === "Enter") event.currentTarget.blur();
+												}
+											})
+										)
+									),
+									h(
+										"section",
+										{ className: "lg-group" },
+										h("h2", { className: "lg-group-title" }, t("islandMaterial")),
+										h("p", { className: "lg-group-hint" }, t("islandMaterialHint")),
+										h(
+											Row,
+											{ label: t("islandMaterialMode"), hint: t("islandMaterialModeHint") },
+											h(
+												"select",
+												{
+													className: "lg-select",
+													value: materialValue.mode,
+													onChange: (event) => updateMaterial({ mode: event.target.value })
+												},
+												h("option", { value: "auto" }, t("islandMaterialAuto")),
+												h("option", { value: "liquid" }, t("islandMaterialLiquid")),
+												h("option", { value: "frost" }, t("islandMaterialFrost"))
+											)
+										),
+										h(Slider, {
+											label: t("islandMaterialOpacity"),
+											value: materialValue.opacity,
+											min: 0.2,
+											max: 0.95,
+											step: 0.01,
+											display: Math.round(materialValue.opacity * 100) + "%",
+											onChange: (next) => updateMaterial({ opacity: next })
+										}),
+										h(Slider, {
+											label: t("islandMaterialBlur"),
+											value: materialValue.blur,
+											min: 0,
+											max: 64,
+											step: 1,
+											display: materialValue.blur + " px",
+											onChange: (next) => updateMaterial({ blur: next })
+										}),
+										h(Slider, {
+											label: t("islandMaterialSaturation"),
+											value: materialValue.saturation,
+											min: 0.6,
+											max: 2.4,
+											step: 0.01,
+											display: materialValue.saturation.toFixed(2),
+											onChange: (next) => updateMaterial({ saturation: next })
+										}),
+										h(Slider, {
+											label: t("islandMaterialBrightness"),
+											value: materialValue.brightness,
+											min: 0.75,
+											max: 1.5,
+											step: 0.01,
+											display: materialValue.brightness.toFixed(2),
+											onChange: (next) => updateMaterial({ brightness: next })
+										}),
+										h(Slider, {
+											label: t("islandMaterialHighlight"),
+											value: materialValue.highlight,
+											min: 0,
+											max: 1,
+											step: 0.01,
+											display: Math.round(materialValue.highlight * 100) + "%",
+											onChange: (next) => updateMaterial({ highlight: next })
+										}),
+										h(Slider, {
+											label: t("islandMaterialGrain"),
+											value: materialValue.grain,
+											min: 0,
+											max: 0.6,
+											step: 0.01,
+											display: Math.round(materialValue.grain * 100) + "%",
+											onChange: (next) => updateMaterial({ grain: next })
+										})
+									),
+									h(
+										"section",
+										{ className: "lg-group" },
+										h("h2", { className: "lg-group-title" }, t("islandFocus")),
+										h("p", { className: "lg-group-hint" }, t("islandFocusHint")),
+										h(
+											Row,
+											{ label: t("islandFocusEnabled"), hint: t("islandFocusEnabledHint") },
+											h(Switch, {
+												on: focusValue.enabled,
+												onChange: (next) => setSettings({ islandFocus: { ...focusValue, enabled: next } }),
+												label: t("islandFocusEnabled")
+											})
+										),
+										h(
+											Row,
+											{ label: t("islandFocusIdle"), hint: t("islandFocusIdleHint") },
+											h(
+												"select",
+												{
+													className: "lg-select",
+													value: String(focusValue.idleMinutes),
+													onChange: (event) =>
+														setSettings({ islandFocus: { ...focusValue, idleMinutes: Number(event.target.value) } })
+												},
+												[1, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180].map((minutes) =>
+													h("option", { key: minutes, value: String(minutes) }, islandMinutesLabel(t, minutes))
+												)
+											)
+										),
+										h(
+											Row,
+											{ label: t("islandFocusRepeat"), hint: t("islandFocusRepeatHint") },
+											h(
+												"select",
+												{
+													className: "lg-select",
+													value: String(focusValue.autoRepeatMinutes),
+													onChange: (event) =>
+														setSettings({ islandFocus: { ...focusValue, autoRepeatMinutes: Number(event.target.value) } })
+												},
+												[0, 1, 2, 3, 5, 10].map((minutes) =>
+													h("option", { key: minutes, value: String(minutes) }, minutes === 0 ? t("islandFocusRepeatOff") : islandMinutesLabel(t, minutes))
+												)
+											)
+										),
+										h(
+											Row,
+											{ label: t("islandFocusStrict"), hint: t("islandFocusStrictHint") },
+											h(Switch, {
+												on: focusValue.strict,
+												onChange: (next) => setSettings({ islandFocus: { ...focusValue, strict: next } }),
+												label: t("islandFocusStrict")
+											})
+										)
 									)
 								)
 							: null,
@@ -7953,7 +24657,7 @@ h(
 									state.name ? h("div", null, `${state.name} · ${formatBytes(state.bytes)}`) : null,
 									state.error ? h("div", null, state.error) : null,
 									!state.name && state.status === "missing"
-										? h("div", null, lang.startsWith("zh") ? "在系统设置里设置桌面壁纸后，回到这里刷新。" : "Set a desktop wallpaper in the system settings, then refresh here.")
+										? h("div", null, t("weNoWallpaper"))
 										: null
 								)
 							),
@@ -8025,6 +24729,9 @@ h(
 					LiquidGlassIcon
 				)
 			);
+
+			// The island projection is a sibling overlay, not part of the backdrop.
+			registerIsland(ctx, { useSettings, setSettings, useLang, snapshotLocale, makeTranslate });
 		}
 		/* ---- Wallpaper Engine center (task 7 / task 10) --------------------- */
 		/*
@@ -8159,6 +24866,99 @@ h(
 			);
 		}
 
+		function UpscalePanel() {
+			const value = useSettings();
+			const lang = useLang();
+			const t = makeTranslate(lang);
+			// A scene is drawn by WWGL into its own stage, capped at a 1600x900
+			// pixel budget, before the glass pass. Applying this panel's upscaler
+			// on top would resample the same source twice, so the renderer
+			// composes scenes at native output.
+			const sceneNative =
+				value.enabled && value.wallpaper && value.module !== "elysia" && value.source === "we" && value.weEngine === true && Boolean(value.weId);
+			return h(
+				"section",
+				{ className: "lg-group lg-upscale-card" },
+				h(
+					"div",
+					{ className: "lg-upscale-head" },
+					h(
+						"div",
+						null,
+						h("h2", { className: "lg-group-title" }, t("upscaleGroup")),
+						h("p", { className: "lg-group-hint" }, t("upscaleGroupHint"))
+					),
+					h("span", { className: "lg-upscale-badge" }, t("upscaleBadge"))
+				),
+				sceneNative ? h("p", { className: "lg-group-hint lg-upscale-native", "data-native": "on" }, t("upscaleSceneNative")) : null,
+				h(
+					"div",
+					{ className: "lg-upscale-grid" },
+					h(
+						Row,
+						{ label: t("upscaler"), hint: t("upscalerHint") },
+						h(
+							"select",
+							{
+								className: "lg-select",
+								value: value.upscale,
+								disabled: sceneNative,
+								onChange: (event) => {
+									const mode = event.target.value;
+									setSettings(mode === "off" ? { upscale: mode } : { upscale: mode, msaa: 1 });
+								}
+							},
+							h("option", { value: "off" }, t("upscaleOff")),
+							h("option", { value: "bilinear" }, t("upscaleBilinear")),
+							h("option", { value: "bicubic" }, t("upscaleBicubic")),
+							h("option", { value: "lanczos" }, t("upscaleLanczos")),
+							h("option", { value: "fsr1" }, t("upscaleFsr1")),
+							h("option", { value: "taau" }, t("upscaleTaau")),
+							h("option", { value: "checker" }, t("upscaleChecker")),
+							h("option", { value: "neural" }, t("upscaleNeural"))
+						)
+					),
+					h(
+						Row,
+						{ label: t("upscaleScale"), hint: t("upscaleScaleHint") },
+						h(
+							"select",
+							{
+								className: "lg-select",
+								value: String(value.upscaleScale),
+								disabled: sceneNative || value.upscale === "off",
+								onChange: (event) => setSettings({ upscaleScale: Number(event.target.value) })
+							},
+							h("option", { value: "1" }, "100%"),
+							h("option", { value: "0.8" }, "80%"),
+							h("option", { value: "0.65" }, "65%"),
+							h("option", { value: "0.5" }, "50%")
+						)
+					),
+					h(
+						Row,
+						{ label: t("msaa"), hint: t("msaaHint") },
+						h(
+							"select",
+							{
+								className: "lg-select",
+								value: String(value.msaa),
+								disabled: sceneNative,
+								onChange: (event) => {
+									const msaa = Number(event.target.value);
+									setSettings(msaa > 1 ? { msaa, upscale: "off" } : { msaa });
+								}
+							},
+							h("option", { value: "1" }, t("msaaOff")),
+							h("option", { value: "2" }, t("msaa2")),
+							h("option", { value: "4" }, t("msaa4"))
+						)
+					),
+					!sceneNative && value.msaa === 4 ? h("p", { className: "lg-group-hint", "data-warn": "on" }, t("msaa4Warn")) : null
+				)
+			);
+		}
+
 		function WallpaperCenter() {
 			const value = useSettings();
 			const lang = useLang();
@@ -8168,11 +24968,14 @@ h(
 			const [error, setError] = useState("");
 			const [search, setSearch] = useState("");
 			const [filter, setFilter] = useState("all");
-			const [browser, setBrowser] = useState(false);
 			const [notice, setNotice] = useState("");
+			const [weBusy, setWeBusy] = useState(false);
 			const [presetName, setPresetName] = useState("");
 			const [share, setShare] = useState("");
-			const [glassOpen, setGlassOpen] = useState(false);
+			const [selectedId, setSelectedId] = useState("");
+			const [openSection, setOpenSection] = useState("");
+			const [openCategory, setOpenCategory] = useState("wallpaper");
+			const detailRef = useRef(null);
 			const audio = useAudio();
 			const load = useCallback((force) => {
 				setLoading(true);
@@ -8197,6 +25000,41 @@ h(
 				if (filter !== "all" && item.type !== filter) return false;
 				return !needle || String(item.title || "").toLowerCase().includes(needle);
 			});
+			const selected = items.find((item) => String(item.id) === String(selectedId)) || null;
+			const typeName = selected
+				? selected.type === "video"
+					? t("weFilter_video")
+					: selected.type === "web"
+						? t("weFilter_web")
+						: selected.type === "scene"
+							? t("weFilter_scene")
+							: String(selected.type || "")
+				: "";
+			const isApplied = Boolean(
+				selected && value.wallpaper && value.source !== "desktop" && String(value.weId) === String(selected.id)
+			);
+			const audioList = Array.isArray(value.audio && value.audio.list) ? value.audio.list : [];
+			useEffect(() => {
+				if (!items.length) return;
+				setSelectedId((id) => {
+					if (id && items.some((item) => String(item.id) === String(id))) return id;
+					const applied = value.source !== "desktop" ? items.find((item) => String(item.id) === String(value.weId)) : null;
+					return applied ? applied.id : items[0].id;
+				});
+			}, [items.length, value.source, value.weId]);
+			useEffect(() => {
+				// Entering a wallpaper starts with every category folded; opening one
+				// later closes the rest. That is the only state the accordion allows.
+				setOpenSection("");
+			}, [selectedId]);
+			useEffect(() => {
+				// Glass look is only a category while the glass module is on. Turning it
+				// off while it is open falls back to the wallpaper picker.
+				if (!value.weGlass && openCategory === "glass") setOpenCategory("wallpaper");
+			}, [value.weGlass, openCategory]);
+			useEffect(() => {
+				if (detailRef.current) detailRef.current.scrollTop = 0;
+			}, [selectedId]);
 			const wp = value.wp || DEFAULT_SETTINGS.wp;
 			const presets = Array.isArray(value.wpPresets) ? value.wpPresets : [];
 			const patchWp = (patchValue) => setSettings({ wp: { ...wp, ...patchValue } });
@@ -8239,28 +25077,80 @@ h(
 			};
 
 			/*
+			 * The one action that actually changes the user's desktop. Wallpaper
+			 * Engine exposes a command channel for this (-control openWallpaper), so a
+			 * scene can run in WE while the glass samples the live desktop. We only send
+			 * an id from our own library scan; the host resolves the file, never a path
+			 * supplied by the page.
+			 */
+			const playInWe = (item) => {
+				if (!item || weBusy) return;
+				setWeBusy(true);
+				setNotice(t("weSwitching"));
+				fetch(API + "/we/apply", {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ id: String(item.id) })
+				})
+					.then((response) =>
+						response
+							.json()
+							.catch(() => null)
+							.then((data) => {
+								if (!response.ok || !data || data.ok !== true) {
+									throw new Error((data && data.error) || response.statusText || "failed");
+								}
+								return data;
+							})
+					)
+					.then(() => {
+						setSettings({ module: "wallpaper", source: "desktop", weId: item.id, weEngine: false, wallpaper: true });
+						setNotice(t("weSwitched"));
+						// config.json now names the new wallpaper; refresh the header so it
+						// does not keep claiming the previous one is current.
+						load(true);
+					})
+					.catch((failure) => setNotice(t("weSwitchFailed") + (failure && failure.message ? failure.message : failure)))
+					.finally(() => setWeBusy(false));
+			};
+
+			/*
 			 * Applying a library entry. Three shapes, and we only take what we can really
 			 * render:
 			 *   video — streamed off disk as a texture (the wallpaper itself);
 			 *   web   — a folder with index.html, mirrored by the host and rendered in a
 			 *           sandboxed iframe, because HTML is not something a shader samples;
-			 *   scene — packed into scene.pkg: no frame and no HTML we can read, so it is
-			 *           refused out loud instead of pinning a still that pretends to be
-			 *           the wallpaper.
-			 * We never ask Wallpaper Engine to switch — what runs on the user's desktop is
-			 * not ours to change.
+			 *   scene — packed into scene.pkg: the bundled WebWallGL engine parses the
+			 *           package and renders it live. Native Wallpaper Engine remains an
+			 *           explicit fallback from the scene hero.
 			 */
 			const applyItem = (item) => {
 				if (!item) return;
 				if (item.type === "video") {
-					setSettings({ module: "wallpaper", source: "we", wePath: item.filePath, weId: item.id, wallpaper: true });
+					setSettings({
+						module: "wallpaper",
+						source: "we",
+						wePath: item.filePath,
+						weId: String(item.id),
+						weEngine: false,
+						wallpaper: true
+					});
 					setNotice(t("weApplied"));
 					return;
 				}
 				if (item.type === "scene") {
-					// Deliberately no preview still: a picture of the wallpaper is not the
-					// wallpaper, and silently pinning one is what made this look broken.
-					setNotice(t("weSceneUnsupported"));
+					// Scenes are drawn live by the bundled WebWallGL engine. The host
+					// only exposes the package entries; native Wallpaper Engine is not
+					// needed and the desktop is not sampled for this wallpaper.
+					setSettings({
+						module: "wallpaper",
+						source: "we",
+						wePath: item.filePath,
+						weId: String(item.id),
+						weEngine: true,
+						wallpaper: true
+					});
+					setNotice(t("weApplied"));
 					return;
 				}
 				if (item.type === "web" && item.dir) {
@@ -8279,6 +25169,7 @@ h(
 								webTitle: item.title || "",
 								webPreview: item.preview || "",
 								weId: item.id,
+								weEngine: false,
 								wallpaper: true
 							});
 							setNotice(t("weWebApplied"));
@@ -8287,16 +25178,11 @@ h(
 					return;
 				}
 				if (item.preview) {
-					setSettings({ module: "wallpaper", source: "file", filePath: item.preview, weId: item.id, wallpaper: true });
+					setSettings({ module: "wallpaper", source: "file", filePath: item.preview, weId: item.id, weEngine: false, wallpaper: true });
 					setNotice(t("wePreviewOnly"));
 					return;
 				}
 				setNotice(t("wePreviewNone"));
-			};
-			const pickFile = (file) => {
-				if (!file || !file.path) return;
-				setSettings({ module: "wallpaper", source: "file", filePath: file.path, wallpaper: true });
-				setBrowser(false);
 			};
 			const savePreset = () => {
 				const name = presetName.trim() || `${t("wePresets")} ${presets.length + 1}`;
@@ -8567,253 +25453,417 @@ h(
 						)
 					: null;
 
-			return h(
-				"section",
-				{ className: "lg-group" },
-				h("h2", { className: "lg-group-title" }, t("weGroup")),
-				h("p", { className: "lg-group-hint" }, t("weHint")),
+			const section = (id, title, meta, body) =>
 				h(
 					"div",
-					{ className: "lg-we-status" },
-					h("span", { className: "lg-dot", "data-state": installed ? (library.running ? "ready" : "idle") : "error" }),
-					h("span", null, installed ? (library.running ? t("weRunning") : t("weNotRunning")) : t("weMissing")),
-					current && current.title ? h("span", { className: "lg-hint" }, `${t("weCurrent")} ${current.title}`) : null
-				),
-				installed ? null : h("p", { className: "lg-group-hint" }, t("weNoEngine")),
-				h(
-					Row,
-					{ label: t("moduleWeGlass"), hint: t("moduleWeGlassHint") },
-					h(Switch, { on: value.weGlass, onChange: (next) => setSettings({ weGlass: next }), label: t("moduleWeGlass") })
-				),
-				// The glass sliders belong to this switch: off means the wallpaper is shown
-				// raw, so the controls that would do nothing are not even rendered.
-				value.weGlass
-					? h(
-						"div",
-						{ className: "lg-accordion", "data-open": glassOpen ? "on" : undefined },
+					{ className: "lg-ws-sec", "data-open": openSection === id ? "on" : undefined },
+					h(
+						"button",
+						{
+							type: "button",
+							className: "lg-ws-sec-head",
+							"aria-expanded": openSection === id ? "true" : "false",
+							onClick: () => setOpenSection((current) => (current === id ? "" : id))
+						},
 						h(
-							"button",
-							{
-								type: "button",
-								className: "lg-accordion-head",
-								"aria-expanded": glassOpen ? "true" : "false",
-								onClick: () => setGlassOpen((open) => !open)
-							},
-							h("span", null, t("weGlassGroup")),
-							h("span", { className: "lg-accordion-chevron", "data-open": glassOpen ? "on" : undefined }, "›")
+							"span",
+							{ className: "lg-ws-sec-head-main" },
+							h("span", null, title),
+							meta ? h("span", { className: "lg-ws-sec-meta" }, meta) : null
 						),
-						glassOpen
-							? h(
-								"div",
-								{ className: "lg-accordion-body" },
-								h(Slider, {
-									label: t("blur"),
-									value: value.blur,
-									min: 0,
-									max: 48,
-									step: 1,
-									display: value.blur + " px",
-									onChange: (next) => setSettings({ blur: next })
-								}),
-								h(Slider, {
-									label: t("saturation"),
-									value: value.saturation,
-									min: 1,
-									max: 2.4,
-									step: 0.05,
-									display: value.saturation.toFixed(2),
-									onChange: (next) => setSettings({ saturation: next })
-								}),
-								h(Slider, {
-									label: t("tint"),
-									value: value.tint,
-									min: 0,
-									max: 1,
-									step: 0.01,
-									display: Math.round(value.tint * 100) + "%",
-									onChange: (next) => setSettings({ tint: next })
-								}),
-								h(Slider, {
-									label: t("veil"),
-									value: value.veil,
-									min: 0,
-									max: 1,
-									step: 0.01,
-									display: Math.round(value.veil * 100) + "%",
-									onChange: (next) => setSettings({ veil: next })
-								}),
-								h("p", { className: "lg-group-hint" }, t("veilHint")),
-								h(Slider, {
-									label: t("dim"),
-									value: value.dim,
-									min: 0,
-									max: 0.6,
-									step: 0.01,
-									display: Math.round(value.dim * 100) + "%",
-									onChange: (next) => setSettings({ dim: next })
-								}),
-								h(Slider, {
-									label: t("flow"),
-									value: value.flow,
-									min: 0,
-									max: 1.5,
-									step: 0.05,
-									display: value.flow.toFixed(2),
-									onChange: (next) => setSettings({ flow: next })
-								}),
-								h("p", { className: "lg-group-hint" }, t("flowHint")),
-								// The ink colour is a per-module setting, so it belongs next to the
-								// sliders that decide what the glass looks like, not only in the glass tab.
-								h(
-									"div",
-									{ className: "lg-row" },
-									h(
-										"div",
-										{ className: "lg-label" },
-										h("span", null, t("ink")),
-										h(
-											"span",
-											{ className: "lg-hint" },
-											value.source === "web"
-												? t("inkHintWeb")
-												: inkProbe.sample
-													? `${t("inkHint")} · ${Math.round((inkProbe.sample.content ?? inkProbe.sample.lum) * 100)}%`
-													: t("inkHint")
-										)
-									),
-									h(
-										"select",
-										{ className: "lg-select", value: value.ink, onChange: (event) => setSettings({ ink: event.target.value }) },
-										h("option", { value: "auto" }, t("inkAuto")),
-										h("option", { value: "dark" }, t("inkDark")),
-										h("option", { value: "light" }, t("inkLight"))
-									)
-								),
-								h(AppearanceModes, { key: "modes" })
-							)
-							: null
+						h("span", { className: "lg-ws-sec-chevron", "aria-hidden": "true" }, "›")
+					),
+					h(
+						"div",
+						{ className: "lg-ws-sec-body" },
+						h(
+							"div",
+							{ className: "lg-ws-sec-clip" },
+							h("div", { className: "lg-ws-sec-content" }, body)
+						)
 					)
-					: null,
-				installed
-					? h(
-							"div",
-							{ className: "lg-we-tools" },
-							h("input", {
-								className: "lg-input lg-we-search",
-								type: "search",
-								placeholder: t("weSearch"),
-								value: search,
-								onChange: (event) => setSearch(event.target.value)
-							}),
-							h(
-								"div",
-								{ className: "lg-chips" },
-								["all", "video", "scene", "web"].map((id) =>
-									h(
-										"button",
-										{
-											key: id,
-											type: "button",
-											className: "lg-chip",
-											"data-on": filter === id ? "on" : undefined,
-											onClick: () => setFilter(id)
-										},
-										t(`weFilter_${id}`)
-									)
-								)
-							),
-							h("button", { type: "button", className: "lg-button", disabled: loading, onClick: () => load(true) }, loading ? t("weLoading") : t("weRefresh")),
-						)
-					: h(
-							"div",
-							{ className: "lg-we-tools" },
-							h(
-								"a",
-								{
-									className: "lg-button",
-									href: "https://store.steampowered.com/app/431960/Wallpaper_Engine/",
-									target: "_blank",
-									rel: "noreferrer"
-								},
-								t("weStorePage")
-							)
-						),
-				installed && shown.length
-					? h(
-							"div",
-							{ className: "lg-we-grid" },
-							shown.map((item) =>
-								h(
-									"button",
-									{
-										key: item.id,
-										type: "button",
-										className: "lg-we-card",
-										title: item.type === "scene" ? `${item.title} · ${t("weSceneUnsupported")}` : item.title,
-										"data-applied": value.source === "we" && value.weId === item.id ? "on" : undefined,
-										"data-blocked": item.type === "scene" ? "on" : undefined,
-										onClick: () => applyItem(item)
-									},
-									h(
-										"span",
-										{ className: "lg-we-thumb" },
-										item.preview
-											? h("img", { src: `${API}/we/preview?id=${encodeURIComponent(item.id)}`, alt: "", loading: "lazy" })
-											: h("span", { className: "lg-we-fallback" }, String(item.type || "").toUpperCase())
-									),
-									h("span", { className: "lg-we-name" }, item.title),
-									h(
-										"span",
-										{ className: "lg-we-meta" },
-										h("span", { className: "lg-we-gold", title: t("weGold") }, "WE"),
-										h(WeTypeLabel, { t, type: item.type }),
-										item.type === "scene" ? h("span", { className: "lg-we-flag" }, t("weSceneFlag")) : null
-									)
-								)
-							)
-						)
-					: installed
-						? h("p", { className: "lg-group-hint" }, t("weEmpty"))
-						: null,
-				sheet,
-				ownSheet,
-				// Web wallpapers draw their own control drawer; hide it unless asked.
-				value.source === "web"
-					? h(
-							Row,
-							{ label: t("wePanelShow"), hint: t("wePanelShowHint") },
-							h(Switch, {
-								on: value.wePanel === true,
-								onChange: (next) => setSettings({ wePanel: next }),
-								label: t("wePanelShow")
-							})
-						)
-					: null,
+				);
+
+			const glassBody = h(
+				Fragment,
+				null,
+				h(Slider, {
+					label: t("blur"),
+					value: value.blur,
+					min: 0,
+					max: 48,
+					step: 1,
+					display: value.blur + " px",
+					onChange: (next) => setSettings({ blur: next })
+				}),
+				h(Slider, {
+					label: t("saturation"),
+					value: value.saturation,
+					min: 1,
+					max: 2.4,
+					step: 0.05,
+					display: value.saturation.toFixed(2),
+					onChange: (next) => setSettings({ saturation: next })
+				}),
+				h(Slider, {
+					label: t("tint"),
+					value: value.tint,
+					min: 0,
+					max: 1,
+					step: 0.01,
+					display: Math.round(value.tint * 100) + "%",
+					onChange: (next) => setSettings({ tint: next })
+				}),
+				h(Slider, {
+					label: t("veil"),
+					value: value.veil,
+					min: 0,
+					max: 1,
+					step: 0.01,
+					display: Math.round(value.veil * 100) + "%",
+					onChange: (next) => setSettings({ veil: next })
+				}),
+				h("p", { className: "lg-group-hint" }, t("veilHint")),
+				h(Slider, {
+					label: t("dim"),
+					value: value.dim,
+					min: 0,
+					max: 0.6,
+					step: 0.01,
+					display: Math.round(value.dim * 100) + "%",
+					onChange: (next) => setSettings({ dim: next })
+				}),
+				h(Slider, {
+					label: t("flow"),
+					value: value.flow,
+					min: 0,
+					max: 1.5,
+					step: 0.05,
+					display: value.flow.toFixed(2),
+					onChange: (next) => setSettings({ flow: next })
+				}),
+				h("p", { className: "lg-group-hint" }, t("flowHint")),
 				h(
 					"div",
 					{ className: "lg-row" },
 					h(
 						"div",
 						{ className: "lg-label" },
-						h("span", null, t("weCustom")),
-						h("span", { className: "lg-hint" }, value.filePath || t("weCustomHint"))
+						h("span", null, t("ink")),
+						h(
+							"span",
+							{ className: "lg-hint" },
+							value.source === "web"
+								? t("inkHintWeb")
+								: inkProbe.sample
+									? t("inkHint") + " · " + Math.round((inkProbe.sample.content ?? inkProbe.sample.lum) * 100) + "%"
+									: t("inkHint")
+						)
 					),
 					h(
-						"div",
-						{ className: "lg-actions" },
-						h("button", { type: "button", className: "lg-button", onClick: () => setBrowser((open) => !open) }, t("weBrowse")),
-						value.filePath
-							? h("button", { type: "button", className: "lg-button", onClick: () => setSettings({ source: "desktop", filePath: "", wallpaper: true }) }, t("weClear"))
-							: null
+						"select",
+						{ className: "lg-select", value: value.ink, onChange: (event) => setSettings({ ink: event.target.value }) },
+						h("option", { value: "auto" }, t("inkAuto")),
+						h("option", { value: "dark" }, t("inkDark")),
+						h("option", { value: "light" }, t("inkLight"))
 					)
 				),
-				browser ? h(WeFileBrowser, { path: value.filePath || "", kind: "media", onPick: pickFile, onClose: () => setBrowser(false) }) : null,
-				presetsBlock,
-				notice ? h("p", { className: "lg-group-hint" }, notice) : null,
+				h("div", { className: "lg-ws-uni-wide" }, h(AppearanceModes, { key: "modes", embedded: true }))
+			);
+
+			const panels = h(
+				Fragment,
+				null,
+				selected && selected.type !== "scene" ? section("props", t("weProps"), typeName, sheet) : null,
+				ownSheet ? section("own", t("weOwnProps"), "", ownSheet) : null,
+				section("presets", t("wePresets"), presets.length ? String(presets.length) : "", presetsBlock),
+				value.source === "web"
+					? section(
+							"web",
+							t("wePanelShow"),
+							"",
+							h(
+								Row,
+								{ label: t("wePanelShow"), hint: t("wePanelShowHint") },
+								h(Switch, {
+									on: value.wePanel === true,
+									onChange: (next) => setSettings({ wePanel: next }),
+									label: t("wePanelShow")
+								})
+							)
+						)
+					: null
+			);
+
+			const hero = selected
+				? h(
+						"div",
+						{ className: "lg-ws-hero" },
+						h(
+							"div",
+							{ className: "lg-ws-preview" },
+							selected.preview
+								? h("img", { src: API + "/we/preview?id=" + encodeURIComponent(selected.id), alt: "" })
+								: h("span", { className: "lg-we-fallback" }, String(selected.type || "").toUpperCase())
+						),
+						h(
+							"div",
+							{ className: "lg-ws-hero-text" },
+							h("h3", { className: "lg-ws-name" }, selected.title || "WE"),
+							h(
+								"div",
+								{ className: "lg-ws-meta" },
+								h("span", { className: "lg-we-gold", title: t("weGold") }, "WE"),
+								h(WeTypeLabel, { t, type: selected.type }),
+								isApplied ? h("span", { className: "lg-ws-inuse" }, t("weInUse")) : null,
+								selected.type === "scene" ? h("span", { className: "lg-we-flag" }, t("weSceneFlag")) : null
+							)
+						),
+						h(
+							"div",
+							{ className: "lg-ws-actions" },
+							h(
+								"button",
+								{
+									type: "button",
+									className: "lg-ws-apply",
+									disabled: weBusy || (selected.type !== "scene" && isApplied),
+									"data-applied": isApplied ? "on" : undefined,
+									onClick: () => applyItem(selected)
+								},
+								weBusy
+									? t("weSwitching")
+									: isApplied
+										? t("weInUse")
+										: selected.type === "scene"
+											? t("weScenePlay")
+											: t("weApply")
+							),
+							h(
+								"button",
+								{
+									type: "button",
+									className: "lg-button lg-ws-alt",
+									disabled: weBusy,
+									onClick: () => playInWe(selected)
+								},
+								t("weOpenInWe")
+							)
+						),
+						selected.type === "scene" ? h("p", { className: "lg-ws-note" }, t("weSceneEngineHint")) : null,
+						selected.type === "scene"
+							? h(
+									"label",
+									{ className: "lg-ws-scripts", title: t("weSceneScriptsHint") },
+									h("input", {
+										type: "checkbox",
+										checked: value.weScripts !== false,
+										onChange: (event) => setSettings({ weScripts: event.target.checked })
+									}),
+									h("span", null, t("weSceneScripts"))
+								)
+							: null,
+						notice ? h("p", { className: "lg-ws-note" }, notice) : null
+					)
+				: h(
+						"div",
+						{ className: "lg-ws-empty" },
+						h(
+							"div",
+							{ className: "lg-ws-empty-mark", "aria-hidden": "true" },
+							h("i"),
+							h("i"),
+							h("i"),
+							h("i")
+						),
+						h("p", null, t("weSelectHint"))
+					);
+
+			const detail = h(
+				"div",
+				{ className: "lg-ws-detail-inner", key: selected ? selected.id : "empty" },
+				hero,
+				panels
+			);
+
+			const wallpaperHeader = h(
+				"header",
+				{ className: "lg-ws-head lg-ws-head-compact" },
+					h(
+						"div",
+						{ className: "lg-ws-head-side" },
+						h(
+							"div",
+							{ className: "lg-we-status" },
+							h("span", { className: "lg-dot", "data-state": installed ? (library.running ? "ready" : "idle") : "error" }),
+							h("span", null, installed ? (library.running ? t("weRunning") : t("weNotRunning")) : t("weMissing")),
+							current && current.title ? h("span", { className: "lg-hint" }, t("weCurrent") + " " + current.title) : null
+						),
+						h(
+							"div",
+							{ className: "lg-ws-switch" },
+							h("span", null, t("moduleWeGlass")),
+							h(Switch, { on: value.weGlass, onChange: (next) => setSettings({ weGlass: next }), label: t("moduleWeGlass") })
+						)
+					)
+			);
+
+			const wallpaperBody = h(
+				"div",
+				{ className: "lg-ws-wall" },
+				installed ? null : h("p", { className: "lg-group-hint" }, t("weNoEngine")),
+				h(
+					"div",
+					{ className: "lg-ws-body" },
+					h(
+						"div",
+						{ className: "lg-ws-library" },
+						installed
+							? h(
+									"div",
+									{ className: "lg-ws-tools" },
+									h("input", {
+										className: "lg-input lg-we-search",
+										type: "search",
+										placeholder: t("weSearch"),
+										value: search,
+										onChange: (event) => setSearch(event.target.value)
+									}),
+									h(
+										"div",
+										{ className: "lg-chips" },
+										["all", "video", "scene", "web"].map((id) =>
+											h(
+												"button",
+												{
+													key: id,
+													type: "button",
+													className: "lg-chip",
+													"data-on": filter === id ? "on" : undefined,
+													onClick: () => setFilter(id)
+												},
+												t("weFilter_" + id)
+											)
+										)
+									),
+									h(
+										"button",
+										{ type: "button", className: "lg-button", disabled: loading, onClick: () => load(true) },
+										loading ? t("weLoading") : t("weRefresh")
+									)
+								)
+							: h(
+									"div",
+									{ className: "lg-ws-tools" },
+									h(
+										"a",
+										{
+											className: "lg-button",
+											href: "https://store.steampowered.com/app/431960/Wallpaper_Engine/",
+											target: "_blank",
+											rel: "noreferrer"
+										},
+										t("weStorePage")
+									)
+								),
+						installed && shown.length
+							? h(
+									"div",
+									{ className: "lg-we-grid" },
+									shown.map((item) =>
+										h(
+											"button",
+											{
+												key: item.id,
+												type: "button",
+												className: "lg-we-card",
+												title: item.type === "scene" ? item.title + " · " + t("weScenePlay") : item.title,
+												"data-selected": String(item.id) === String(selectedId) ? "on" : undefined,
+												"data-applied":
+													value.wallpaper && value.source !== "desktop" && String(value.weId) === String(item.id) ? "on" : undefined,
+												onClick: () => {
+													setSelectedId(item.id);
+													setNotice("");
+												}
+											},
+											h(
+												"span",
+												{ className: "lg-we-thumb" },
+												item.preview
+													? h("img", { src: API + "/we/preview?id=" + encodeURIComponent(item.id), alt: "", loading: "lazy" })
+													: h("span", { className: "lg-we-fallback" }, String(item.type || "").toUpperCase())
+											),
+											h("span", { className: "lg-we-name" }, item.title),
+											h(
+												"span",
+												{ className: "lg-we-meta" },
+												h("span", { className: "lg-we-gold", title: t("weGold") }, "WE"),
+												h(WeTypeLabel, { t, type: item.type }),
+												item.type === "scene" ? h("span", { className: "lg-we-flag" }, t("weSceneFlag")) : null
+											)
+										)
+									)
+								)
+							: installed
+								? h("p", { className: "lg-group-hint" }, t("weEmpty"))
+								: null
+					),
+					h("aside", { className: "lg-ws-detail", ref: detailRef }, detail)
+				),
 				error ? h("p", { className: "lg-group-hint", "data-warn": "on" }, error) : null
 			);
+
+			const categoryHead = (id, title, meta) =>
+				h(
+					"div",
+					{ className: "lg-ws-cat", "data-open": openCategory === id ? "on" : undefined },
+					h(
+						"button",
+						{
+							type: "button",
+							className: "lg-ws-cat-head",
+							"aria-expanded": openCategory === id ? "true" : "false",
+							onClick: () => setOpenCategory(id)
+						},
+						h(
+							"span",
+							{ className: "lg-ws-cat-main" },
+							h("span", { className: "lg-ws-cat-title" }, title),
+							meta ? h("span", { className: "lg-ws-cat-meta" }, meta) : null
+						),
+						h("span", { className: "lg-ws-cat-chevron", "aria-hidden": "true" }, "›")
+					)
+				);
+
+			const activeBody =
+				openCategory === "glass" && value.weGlass
+					? h("div", { className: "lg-ws-uni lg-ws-uni-glass", key: "glass" }, glassBody)
+					: openCategory === "upscale"
+						? h("div", { className: "lg-ws-uni lg-ws-uni-upscale", key: "upscale" }, h(UpscalePanel))
+					: openCategory === "audio"
+						? h("div", { className: "lg-ws-uni lg-ws-uni-audio", key: "audio" }, h(AudioPanel, { embedded: true }))
+						: wallpaperBody;
+
+			return h(
+				"div",
+				{ className: "lg-ws" },
+				wallpaperHeader,
+				h(
+					"div",
+					{ className: "lg-ws-shell" },
+					h(
+						"div",
+						{ className: "lg-ws-cats" },
+						categoryHead("wallpaper", t("wePick"), current && current.title ? current.title : ""),
+						value.weGlass ? categoryHead("glass", t("weGlassGroup"), "") : null,
+						categoryHead("audio", t("audioGroup"), audioList.length ? String(audioList.length) : ""),
+						categoryHead("upscale", t("upscaleGroup"), "")
+					),
+					h("div", { className: "lg-ws-panel", key: openCategory, "data-kind": openCategory }, activeBody)
+				)
+			);
 		}
-		function AppearanceModes() {
+		function AppearanceModes({ embedded = false } = {}) {
 			const value = useSettings();
 			const lang = useLang();
 			const t = makeTranslate(lang);
@@ -8871,12 +25921,9 @@ h(
 					autoInvertRow
 				);
 			}
-			return h(
-				"section",
-				{ className: "lg-group" },
-				h("h2", { className: "lg-group-title" }, t("modesGroup")),
-				h("p", { className: "lg-group-hint" }, t("modesHint")),
-				h("p", { className: "lg-group-hint" }, t("modesIndependentHint")),
+			const modesBlock = h(
+				Fragment,
+				null,
 				h(
 					"div",
 					{ className: "lg-modes" },
@@ -8890,8 +25937,8 @@ h(
 								"data-on": mode === id || undefined,
 								onClick: () => setSettings({ colorMode: id })
 							},
-							h("strong", null, t(`mode_${id}`)),
-							h("span", null, t(`modeHint_${id}`))
+							h("strong", null, t("mode_" + id)),
+							h("span", null, t("modeHint_" + id))
 						)
 					)
 				),
@@ -8900,8 +25947,17 @@ h(
 				// modes render nothing at all.
 				h("div", { className: "lg-mode-panel", "data-mode": mode, key: mode }, h("div", null, body))
 			);
+			if (embedded) return modesBlock;
+			return h(
+				"section",
+				{ className: "lg-group" },
+				h("h2", { className: "lg-group-title" }, t("modesGroup")),
+				h("p", { className: "lg-group-hint" }, t("modesHint")),
+				h("p", { className: "lg-group-hint" }, t("modesIndependentHint")),
+				modesBlock
+			);
 		}
-		function AudioPanel() {
+		function AudioPanel({ embedded = false } = {}) {
 			const value = useSettings();
 			const lang = useLang();
 			const t = makeTranslate(lang);
@@ -8927,11 +25983,9 @@ h(
 					setError(audioBus.error);
 				});
 			};
-			return h(
-				"section",
-				{ className: "lg-group" },
-				h("h2", { className: "lg-group-title" }, t("audioGroup")),
-				h("p", { className: "lg-group-hint" }, t("audioHint")),
+			const body = h(
+				Fragment,
+				null,
 				h(
 					Row,
 					{ label: t("audioEnable") },
@@ -9014,6 +26068,15 @@ h(
 				error ? h("p", { className: "lg-warn-inline" }, error) : null,
 				browser ? h(WeFileBrowser, { path: "", kind: "audio", onPick: addFile, onClose: () => setBrowser(false) }) : null
 			);
+			return embedded
+				? body
+				: h(
+						"section",
+						{ className: "lg-group" },
+						h("h2", { className: "lg-group-title" }, t("audioGroup")),
+						h("p", { className: "lg-group-hint" }, t("audioHint")),
+						body
+					);
 		}
 /**
  * Audio bus.
@@ -9067,7 +26130,7 @@ function audioContext() {
 	if (audioBus.ctx) return audioBus.ctx;
 	const Ctor = window.AudioContext || window.webkitAudioContext;
 	if (!Ctor) {
-		audioSetError("当前环境不支持 Web Audio");
+		audioSetError(uiT("audioErrNoWebAudio"));
 		return null;
 	}
 	try {
@@ -9085,7 +26148,7 @@ function audioElement() {
 	el.preload = "auto";
 	el.addEventListener("ended", () => audioNext());
 	el.addEventListener("error", () => {
-		if (audioBus.enabled) audioSetError("音频加载失败");
+		if (audioBus.enabled) audioSetError(uiT("audioFailed"));
 	});
 	audioBus.el = el;
 	return el;
@@ -9138,7 +26201,7 @@ function audioApply() {
 	const playing = el.play();
 	if (playing && typeof playing.catch === "function") {
 		playing.catch(() => {
-			audioSetError("浏览器拦截了自动播放，点「试听」开始播放");
+			audioSetError(uiT("audioBlocked"));
 		});
 	}
 }
@@ -9176,7 +26239,7 @@ function audioNext() {
 function audioStartSystem() {
 	const media = navigator.mediaDevices;
 	if (!media?.getDisplayMedia) {
-		audioSetError("当前环境不支持系统音频采集");
+		audioSetError(uiT("audioErrSystemUnsupported"));
 		return Promise.resolve(false);
 	}
 	return media
@@ -9185,7 +26248,7 @@ function audioStartSystem() {
 			const audioTracks = stream.getAudioTracks();
 			if (audioTracks.length === 0) {
 				for (const track of stream.getTracks()) track.stop();
-				audioSetError("没有捕获到音频轨道，请勾选「分享系统音频」");
+				audioSetError(uiT("audioErrNoTrack"));
 				return false;
 			}
 			for (const track of stream.getVideoTracks()) track.stop();
@@ -9208,7 +26271,7 @@ function audioStartSystem() {
 			return true;
 		})
 		.catch((error) => {
-			audioSetError(error?.name === "NotAllowedError" ? "已取消系统音频授权" : String(error?.message ?? error));
+			audioSetError(error?.name === "NotAllowedError" ? uiT("audioSystemDenied") : String(error?.message ?? error));
 			return false;
 		});
 }
@@ -9264,6 +26327,4162 @@ function audioBeat() {
 	audioBus.smooth += (target - audioBus.smooth) * k;
 	return audioBus.smooth;
 }
+/*
+ * Region ink.
+ *
+ * The pane has one global ink pair, chosen once for the whole window. That is
+ * wrong the moment the wallpaper is light on the left and dark on the right:
+ * one half of every label disappears. This pass samples the remembered
+ * wallpaper bitmap under each text-bearing region, composites that region's own
+ * translucent fill (the card, the button chip) over the sample, and stamps
+ * data-lg-ink-local="dark|light" on it. The label tokens cascade from that node,
+ * so the region flips as a block while its neighbour over the other half keeps
+ * the other pair.
+ *
+ * It never paints a background and never adds a halo: the sampled wall is still
+ * the wall. Only the ink changes.
+ */
+const LOCAL_INK_SELECTOR = [
+	".lg-page-heading",
+	".lg-page-actions",
+	".lg-branch-tab",
+	".lg-page-body > div > .lg-group-hint",
+	".lg-group",
+	".lg-ws-head",
+	".lg-ws-cat",
+	".lg-ws-library",
+	".lg-ws-detail",
+	"main"
+].join(",");
+
+/** Parse the resolved background-color a computed style reports. */
+function parseInkColor(value) {
+	const text = String(value || "").trim().toLowerCase();
+	if (!text || text === "transparent") return null;
+	const clamp01 = (n) => Math.min(1, Math.max(0, n));
+	const channel = (part) => {
+		const n = parseFloat(part);
+		if (!Number.isFinite(n)) return NaN;
+		return Math.min(255, Math.max(0, part.trim().endsWith("%") ? n * 2.55 : n));
+	};
+	const alpha = (part) => {
+		if (part === undefined) return 1;
+		const n = parseFloat(part);
+		if (!Number.isFinite(n)) return NaN;
+		return clamp01(part.trim().endsWith("%") ? n / 100 : n);
+	};
+	let match = text.match(/^rgba?\(([^)]+)\)$/);
+	if (match) {
+		const parts = match[1].split(/[\s,\/]+/).filter(Boolean);
+		if (parts.length < 3) return null;
+		const r = channel(parts[0]);
+		const g = channel(parts[1]);
+		const b = channel(parts[2]);
+		const a = alpha(parts[3]);
+		if (![r, g, b, a].every(Number.isFinite)) return null;
+		return { r, g, b, a };
+	}
+	// Chromium resolves color-mix() on a computed background to
+	// color(srgb r g b / a) with 0…1 channels.
+	match = text.match(/^color\(srgb\s+([^)]+)\)$/);
+	if (match) {
+		const parts = match[1].split(/[\s\/]+/).filter(Boolean);
+		if (parts.length < 3) return null;
+		const r = parseFloat(parts[0]) * 255;
+		const g = parseFloat(parts[1]) * 255;
+		const b = parseFloat(parts[2]) * 255;
+		const a = alpha(parts[3]);
+		if (![r, g, b, a].every(Number.isFinite)) return null;
+		return { r, g, b, a };
+	}
+	return null;
+}
+
+function localInkFromRect(rect) {
+	const pixels = liveInkMapPixels;
+	if (!pixels || !pixels.data || !rect) return null;
+	const vw = window.innerWidth || 0;
+	const vh = window.innerHeight || 0;
+	if (!vw || !vh) return null;
+	const width = pixels.width;
+	const height = pixels.height;
+	const x0 = Math.max(0, Math.min(width - 1, Math.floor((rect.left / vw) * width)));
+	const y0 = Math.max(0, Math.min(height - 1, Math.floor((rect.top / vh) * height)));
+	const x1 = Math.max(x0 + 1, Math.min(width, Math.ceil((rect.right / vw) * width)));
+	const y1 = Math.max(y0 + 1, Math.min(height, Math.ceil((rect.bottom / vh) * height)));
+	const data = pixels.data;
+	// A full-width row can cover thousands of map pixels; cap the loop so this
+	// stays a cheap 6 Hz task even with ten regions.
+	const area = (x1 - x0) * (y1 - y0);
+	const step = Math.max(1, Math.floor(Math.sqrt(area / 4096)));
+	let r = 0;
+	let g = 0;
+	let b = 0;
+	let n = 0;
+	for (let y = y0; y < y1; y += step) {
+		for (let x = x0; x < x1; x += step) {
+			const i = (y * width + x) * 4;
+			r += data[i];
+			g += data[i + 1];
+			b += data[i + 2];
+			n += 1;
+		}
+	}
+	if (!n) return null;
+	return [r / n, g / n, b / n];
+}
+
+function effectiveRegionRgb(el, sampled) {
+	// Collect the chain first: the outermost fill is the floor, each inner layer
+	// is composited over it, and the element's own chip is last.
+	const layers = [];
+	for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
+		try {
+			const color = parseInkColor(getComputedStyle(node).backgroundColor);
+			if (color && color.a > 0.002) layers.push(color);
+		} catch {
+			// A detached node during a React commit: keep the layers we have.
+		}
+		if (node === document.body) break;
+	}
+	let rgb = sampled;
+	for (let i = layers.length - 1; i >= 0; i -= 1) {
+		const layer = layers[i];
+		rgb = [
+			layer.r * layer.a + rgb[0] * (1 - layer.a),
+			layer.g * layer.a + rgb[1] * (1 - layer.a),
+			layer.b * layer.a + rgb[2] * (1 - layer.a)
+		];
+	}
+	return rgb;
+}
+
+/*
+ * A single sample is not a decision. A moving wallpaper crosses the mid-grey
+ * point twice per cycle, and the old "whichever side wins now" rule followed it
+ * every 120 ms: the text strobed between black and white at roughly 8 Hz. Keep
+ * a per-region vote instead. The challenger must win clearly, repeatedly, and
+ * not sooner than the cooldown after the previous flip; until then the region
+ * keeps the ink it already has.
+ */
+const LOCAL_INK_CONFIRM = 6;
+const LOCAL_INK_HOLD_MS = 3000;
+const LOCAL_INK_MARGIN = 1.35;
+const localInkStates = new WeakMap();
+// A still wallpaper cannot change its pixels, so any later flip can only be
+// sampling noise. Freeze the first complete decision; new nodes still get an
+// initial decision when they appear, but an existing label never re-votes.
+let localInkStatic = false;
+let localInkStaticPending = false;
+
+function setLocalInkStatic(next, force = false) {
+	const value = !!next;
+	if (value === localInkStatic && !force) return;
+	localInkStatic = value;
+	localInkStaticPending = value;
+	scheduleLocalInk();
+}
+
+function stabilizeLocalInk(el, darkRatio, lightRatio, now) {
+	const current = el.dataset.lgInkLocal || "";
+	let state = localInkStates.get(el);
+	if (!state || (state.stable && current && state.stable !== current)) {
+		state = { stable: current, candidate: "", count: 0, lastSwitch: now };
+		localInkStates.set(el, state);
+	}
+	// First decision for this node: there is nothing to protect yet.
+	if (!current) {
+		const picked = darkRatio >= lightRatio ? "dark" : "light";
+		state.stable = picked;
+		state.candidate = "";
+		state.count = 0;
+		state.lastSwitch = now;
+		return picked;
+	}
+	state.stable = current;
+	// Keep the current side unless the other one is genuinely better. Clearing
+	// AA is the strongest reason to move; otherwise demand a wide margin so a
+	// wallpaper sitting on the threshold cannot keep nominating a challenger.
+	const currentRatio = current === "dark" ? darkRatio : lightRatio;
+	const challenger = current === "dark" ? "light" : "dark";
+	const challengerRatio = current === "dark" ? lightRatio : darkRatio;
+	const clearlyBetter =
+		challengerRatio >= 4.5 && currentRatio < 4.5
+			? challengerRatio > currentRatio + 0.35
+			: challengerRatio > currentRatio * LOCAL_INK_MARGIN + 0.1;
+	if (!clearlyBetter || now - state.lastSwitch < LOCAL_INK_HOLD_MS) {
+		state.candidate = "";
+		state.count = 0;
+		return current;
+	}
+	if (state.candidate === challenger) state.count += 1;
+	else {
+		state.candidate = challenger;
+		state.count = 1;
+	}
+	if (state.count < LOCAL_INK_CONFIRM) return current;
+	state.stable = challenger;
+	state.candidate = "";
+	state.count = 0;
+	state.lastSwitch = now;
+	return challenger;
+}
+
+function regionInk(el) {
+	const rect = el.getBoundingClientRect();
+	if (rect.width < 6 || rect.height < 6) return "";
+	if (rect.bottom <= 0 || rect.top >= (window.innerHeight || 0)) return "";
+	const sampled = localInkFromRect(rect);
+	if (!sampled) return "";
+	const [r, g, b] = effectiveRegionRgb(el, sampled);
+	const under = relativeLum(r, g, b);
+	const darkInk = relativeLum(12, 14, 20);
+	const lightInk = relativeLum(246, 248, 252);
+	const contrast = (a, c) => (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05);
+	return stabilizeLocalInk(el, contrast(under, darkInk), contrast(under, lightInk), performance.now());
+}
+
+let localInkTimer = 0;
+let localInkStarted = false;
+let localInkObserver = null;
+let localInkAbort = null;
+
+function applyLocalInk() {
+	if (document.documentElement.dataset.lgEnabled !== "on") return;
+	let nodes;
+	try {
+		nodes = document.querySelectorAll(LOCAL_INK_SELECTOR);
+	} catch {
+		return;
+	}
+	for (const el of nodes) {
+		// Frozen: keep the ink a node already has. The one pass that enters
+		// static mode is allowed through so live-mode values can settle.
+		if (localInkStatic && !localInkStaticPending && el.dataset.lgInkLocal) continue;
+		const ink = regionInk(el);
+		if (!ink) continue;
+		if (el.dataset.lgInkLocal !== ink) el.dataset.lgInkLocal = ink;
+	}
+	if (localInkStatic) localInkStaticPending = false;
+}
+
+function scheduleLocalInk() {
+	if (localInkTimer) return;
+	localInkTimer = window.setTimeout(() => {
+		localInkTimer = 0;
+		applyLocalInk();
+	}, 120);
+}
+
+function startLocalInk() {
+	if (localInkStarted) return;
+	localInkStarted = true;
+	localInkAbort = new AbortController();
+	const { signal } = localInkAbort;
+	window.addEventListener("resize", scheduleLocalInk, { passive: true, signal });
+	window.addEventListener("scroll", scheduleLocalInk, { passive: true, capture: true, signal });
+	localInkObserver = new MutationObserver(scheduleLocalInk);
+	localInkObserver.observe(document.documentElement, {
+		subtree: true,
+		childList: true,
+		attributes: true,
+		attributeFilter: ["class", "style", "data-on", "data-lg-ink"]
+	});
+	scheduleLocalInk();
+}
+
+function stopLocalInk() {
+	if (!localInkStarted) return;
+	localInkStarted = false;
+	localInkAbort?.abort();
+	localInkAbort = null;
+	localInkObserver?.disconnect();
+	localInkObserver = null;
+	if (localInkTimer) {
+		clearTimeout(localInkTimer);
+		localInkTimer = 0;
+	}
+	document.querySelectorAll("[data-lg-ink-local]").forEach((el) => el.removeAttribute("data-lg-ink-local"));
+}
+
+function syncLocalInkGate() {
+	if (document.documentElement.dataset.lgEnabled === "on") startLocalInk();
+	else stopLocalInk();
+}
+
+if (typeof document !== "undefined" && document.documentElement) {
+	const gate = new MutationObserver(syncLocalInkGate);
+	gate.observe(document.documentElement, { attributes: true, attributeFilter: ["data-lg-enabled"] });
+	syncLocalInkGate();
+}
+
+		// ---------------------------------------------------------------------------
+		// Dynamic Island (island/* sub-plugins, web presentation host)
+		//
+		// The host half lives in host/island.js and owns IslandState. This half is a
+		// projection: it long-polls /liquid-glass/island/state, merges the host's
+		// event-derived rows with the client's live session status, and answers real
+		// approvals/questions through the SAME PendingApproval/PendingQuestion objects
+		// the main window publishes. It never registers a second approval waterfall
+		// listener, so there is exactly one decision write-back path.
+		// ---------------------------------------------------------------------------
+
+		const ISLAND_FOCUS_STORAGE_KEY = "dsh-liquid-glass.island.focus.v1";
+		const ISLAND_FOCUS_SESSION_KEY = "dsh-liquid-glass.island.session";
+		const ISLAND_LOWFX_KEY = "dsh-liquid-glass.island.lowfx.v3";
+		const ISLAND_FOCUS_DEFAULT = Object.freeze({
+			enabled: true,
+			idleMinutes: 15,
+			autoRepeatMinutes: 2,
+			strict: false
+		});
+		// Island-only material defaults. These are intentionally independent of
+		// DEFAULT_SETTINGS.moduleValues: the island keeps its own optical budget
+		// even when the background module's tint/veil changes.
+		const ISLAND_MATERIAL_DEFAULT = Object.freeze({
+			mode: "auto",
+			opacity: 0.66,
+			blur: 30,
+			saturation: 1.34,
+			brightness: 1.02,
+			highlight: 0.5,
+			grain: 0.18
+		});
+		let islandFocusInitial = null;
+		const ISLAND_STATUS_KEYS = {
+			idle: "islandStatusIdle",
+			thinking: "islandStatusThinking",
+			tool_running: "islandStatusToolRunning",
+			awaiting_approval: "islandStatusApproval",
+			awaiting_input: "islandStatusInput",
+			completed: "islandStatusCompleted",
+			failed: "islandStatusFailed",
+			cancelled: "islandStatusCancelled"
+		};
+
+		function islandText(t, key, vars) {
+			let value = t(key);
+			if (vars) {
+				for (const name of Object.keys(vars)) {
+					value = value.split("{" + name + "}").join(String(vars[name]));
+				}
+			}
+			return value;
+		}
+
+		function islandMinutesLabel(t, minutes) {
+			return islandText(t, "islandFocusMinutes", { n: minutes });
+		}
+
+		function islandShort(value, max) {
+			const text = typeof value === "string" ? value.trim() : "";
+			if (!text) return "";
+			if (text.length <= max) return text;
+			return text.slice(0, Math.max(1, max - 1)) + "…";
+		}
+
+		const ISLAND_APPROVAL_DETAIL_KEYS = {
+			command: "islandApprovalCommand",
+			path: "islandApprovalPath",
+			url: "islandApprovalUrl",
+			query: "islandApprovalQuery",
+			code: "islandApprovalCode",
+			arguments: "islandApprovalArguments"
+		};
+
+		const ISLAND_APPROVAL_DETAIL_LIMIT = 4000;
+		const ISLAND_APPROVAL_SHELL_TOOLS = { bash: true, shell: true, sh: true, zsh: true, pwsh: true, powershell: true, cmd: true, terminal_send: true, execute: true };
+		/**
+		 * Approval detail bridge. shell.overlay cannot read Chat state directly
+		 * (its standard props have no useChat), but conversation.approval.detail
+		 * does receive useChat and { callId }. A dynamic registration shadows the
+		 * shipped ApprovalCommand entry for single slots; this probe resolves the
+		 * call recursively through subCalls (PTC approvals target a subCallId),
+		 * publishes the human-visible operation for the island, and still returns
+		 * the same command string the shipped component returned so the main
+		 * approval card is unchanged.
+		 */
+		const islandApprovalDetailStore = (() => {
+			const entries = new Map();
+			const listeners = new Set();
+			let version = 0;
+			const emit = () => {
+				version += 1;
+				for (const listener of Array.from(listeners)) {
+					try {
+						listener();
+					} catch (error) {
+						// A projection subscriber must never break the approval card.
+					}
+				}
+			};
+			const drop = (id) => {
+				if (!entries.has(id)) return;
+				entries.delete(id);
+				emit();
+			};
+			return {
+				subscribe(listener) {
+					if (typeof listener !== "function") return () => {};
+					listeners.add(listener);
+					return () => listeners.delete(listener);
+				},
+				getVersion() {
+					return version;
+				},
+				get(callId) {
+					return callId ? entries.get(String(callId)) || null : null;
+				},
+				publish(callId, detail) {
+					if (!callId) return;
+					const id = String(callId);
+					if (!detail || typeof detail.text !== "string" || !detail.text.trim()) {
+						drop(id);
+						return;
+					}
+					const next = {
+						kind: typeof detail.kind === "string" && detail.kind ? detail.kind : "arguments",
+						text: detail.text,
+						truncated: detail.truncated === true
+					};
+					const current = entries.get(id);
+					if (current && current.kind === next.kind && current.text === next.text && current.truncated === next.truncated) return;
+					entries.set(id, next);
+					emit();
+				}
+			};
+		})();
+
+		function islandApprovalDetailText(kind, text) {
+			const normalized = typeof text === "string" ? text : "";
+			if (!normalized.trim()) return null;
+			return {
+				kind,
+				text: normalized.length > ISLAND_APPROVAL_DETAIL_LIMIT ? normalized.slice(0, ISLAND_APPROVAL_DETAIL_LIMIT) : normalized,
+				truncated: normalized.length > ISLAND_APPROVAL_DETAIL_LIMIT
+			};
+		}
+
+		function islandApprovalArgField(args, names) {
+			for (const name of names) {
+				const value = args && args[name];
+				if (typeof value === "string" && value.trim()) return value;
+			}
+			return "";
+		}
+
+		function islandApprovalParseArguments(raw) {
+			if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw;
+			if (typeof raw !== "string" || !raw.trim()) return null;
+			try {
+				const parsed = JSON.parse(raw);
+				return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+			} catch (error) {
+				return null;
+			}
+		}
+
+		/** Mirrors host/island.js approvalDetailFromArguments. */
+		function islandApprovalDetailFromArguments(raw, toolName) {
+			if (raw === undefined || raw === null || raw === "") return null;
+			let args = raw;
+			if (typeof raw === "string") {
+				const text = raw.trim();
+				if (!text) return null;
+				try {
+					args = JSON.parse(text);
+				} catch (error) {
+					return islandApprovalDetailText("arguments", raw);
+				}
+			}
+			if (!args || typeof args !== "object" || Array.isArray(args)) {
+				return typeof raw === "string" ? islandApprovalDetailText("arguments", raw) : null;
+			}
+			const tool = typeof toolName === "string" ? toolName.toLowerCase() : "";
+			const path = islandApprovalArgField(args, ["file_path", "filePath", "path", "filename", "file"]);
+			if (tool === "write") {
+				const content = islandApprovalArgField(args, ["content", "text", "data"]);
+				const parts = [path, content].filter(Boolean);
+				if (parts.length) return islandApprovalDetailText("code", parts.join("\n\n"));
+			}
+			if (tool === "edit" || tool === "str_replace" || tool === "str-replace") {
+				const oldText = typeof args.old_string === "string" ? args.old_string : "";
+				const newText = typeof args.new_string === "string" ? args.new_string : "";
+				if (oldText || newText) {
+					const parts = [];
+					if (path) parts.push(path);
+					if (oldText) parts.push("--- old_string\n" + oldText);
+					if (newText) parts.push("+++ new_string\n" + newText);
+					return islandApprovalDetailText("code", parts.join("\n\n"));
+				}
+				if (path) return islandApprovalDetailText("path", path);
+			}
+			const command = islandApprovalArgField(args, ["command", "cmd", "script"]);
+			if (command) return islandApprovalDetailText("command", command);
+			if (path) return islandApprovalDetailText("path", path);
+			const url = islandApprovalArgField(args, ["url", "uri", "href"]);
+			if (url) return islandApprovalDetailText("url", url);
+			const query = islandApprovalArgField(args, ["query", "pattern", "glob"]);
+			if (query) {
+				const scope = islandApprovalArgField(args, ["path", "file_path", "filePath"]);
+				return islandApprovalDetailText("query", scope && scope !== query ? query + "\n" + scope : query);
+			}
+			const code = islandApprovalArgField(args, ["patch", "diff", "code", "source"]);
+			if (code) return islandApprovalDetailText("code", code);
+			try {
+				return islandApprovalDetailText("arguments", JSON.stringify(args, null, 2));
+			} catch (error) {
+				return islandApprovalDetailText("arguments", String(raw));
+			}
+		}
+
+		function islandFindChatToolCall(root, callId) {
+			if (!root || !callId) return null;
+			if (root.callId === callId) return root;
+			const subCalls = Array.isArray(root.subCalls) ? root.subCalls : [];
+			for (const sub of subCalls) {
+				const found = islandFindChatToolCall(sub, callId);
+				if (found) return found;
+			}
+			return null;
+		}
+
+		function islandFindChatToolCallInSnapshot(snapshot, callId) {
+			if (!snapshot || !callId || !snapshot.nodes) return null;
+			const nodes = typeof snapshot.nodes.values === "function" ? snapshot.nodes.values() : Array.isArray(snapshot.nodes) ? snapshot.nodes : [];
+			for (const node of nodes) {
+				if (!node || node.kind !== "tool-call" || !node.data || !node.data.root) continue;
+				const found = islandFindChatToolCall(node.data.root, callId);
+				if (found) return found;
+			}
+			return null;
+		}
+
+		function islandApprovalDetailFromChatCall(call) {
+			if (!call) return null;
+			const args = islandApprovalParseArguments(call.argsRaw) || (call.args && typeof call.args === "object" ? call.args : null);
+			return islandApprovalDetailFromArguments(args, call.name);
+		}
+
+		function islandApprovalCommandFromChatCall(call) {
+			if (!call) return null;
+			const args = islandApprovalParseArguments(call.argsRaw) || (call.args && typeof call.args === "object" ? call.args : null);
+			if (!args) return null;
+			if (typeof args.command === "string" && args.command.trim()) return args.command;
+			if (call.name === "terminal_send" && typeof args.text === "string" && args.text.trim()) return args.text;
+			return null;
+		}
+
+		function islandApprovalDetailKind(text, toolName) {
+			const value = typeof text === "string" ? text.trim() : "";
+			if (!value) return "arguments";
+			if (/^https?:\/\/\S+$/i.test(value)) return "url";
+			if (/^(?:diff --git |--- |\+\+\+ |@@ )/m.test(value)) return "code";
+			if (/^[A-Za-z]:[\\/][^\n]*$/.test(value) || (/^\/[^\n]*$/.test(value) && !/\s/.test(value))) return "path";
+			const tool = typeof toolName === "string" ? toolName.toLowerCase() : "";
+			if (ISLAND_APPROVAL_SHELL_TOOLS[tool] || /^(?:git|npm|pnpm|node|python|python3|pwsh|powershell|cd|ls|dir|rm|mv|cp|curl)\b/i.test(value)) return "command";
+			return "arguments";
+		}
+
+		/** Last-resort fallback: the shipped detail slot still renders the command
+		 * for root-call approvals, so read it from the main card when the bridge
+		 * has not published yet (first frame) or the probe is not mounted. */
+		function islandApprovalDetailFromDom(pending) {
+			if (typeof document === "undefined" || !document.querySelectorAll) return null;
+			// Only exact request-key/callId matches are safe: reading the sole
+			// on-screen approval card for a different session would attach the wrong
+			// command to a decision, which is worse than showing no detail.
+			const keys = [pending && pending.key, pending && pending.callId].filter(Boolean).map(String);
+			if (!keys.length) return null;
+			try {
+				const cards = document.querySelectorAll("[data-approval-key]");
+				let card = null;
+				for (const candidate of cards) {
+					if (keys.includes(String(candidate.getAttribute("data-approval-key") || ""))) {
+						card = candidate;
+						break;
+					}
+				}
+				if (!card) return null;
+				const block = card.querySelector("div[class*='_command']");
+				const text = block && block.textContent ? block.textContent.trim() : "";
+				if (!text) return null;
+				return islandApprovalDetailText(islandApprovalDetailKind(text, pending && pending.toolName), text);
+			} catch (error) {
+				return null;
+			}
+		}
+
+		function islandApprovalReason(row, pending, lang) {
+			const display = pending && pending.displayReason;
+			let localized = "";
+			if (typeof display === "string") localized = display;
+			else if (display && typeof display === "object") localized = display[lang] || display[String(lang).split("-")[0]] || display.en || "";
+			return localized || (pending && pending.reason) || (row && row.approval && row.approval.reason) || "";
+		}
+
+		function islandApprovalDetail(row, pending) {
+			const candidates = [pending && pending.detail, row && row.approval && row.approval.detail];
+			for (const source of candidates) {
+				if (!source) continue;
+				if (typeof source === "string" && source.trim()) return { kind: "arguments", text: source, truncated: false };
+				if (typeof source === "object" && typeof source.text === "string" && source.text.trim()) {
+					return {
+						kind: typeof source.kind === "string" && source.kind ? source.kind : "arguments",
+						text: source.text,
+						truncated: source.truncated === true
+					};
+				}
+			}
+			// Host detail is authoritative when the host is new enough; the chat
+			// bridge covers hosts that predate tool/ptc-dispatch-start, and the DOM
+			// fallback covers the first frame before the probe publishes.
+			const callId = (pending && pending.callId) || (row && row.approval && row.approval.callId) || "";
+			const bridged = islandApprovalDetailStore.get(callId);
+			if (bridged) return bridged;
+			return islandApprovalDetailFromDom(pending);
+		}
+
+		/** The collapsed capsule names the decision itself: the first line of the
+		 * pending operation, or the first question text. Kept outside the component
+		 * so it can be tested without a DOM. */
+		function islandCollapsedDecisionPreview(row, expanded) {
+			if (expanded || !row) return null;
+			if (row.status === "awaiting_approval") {
+				const detail = islandApprovalDetail(row, row.pending);
+				if (!detail || typeof detail.text !== "string") return null;
+				const line = detail.text.split(/\r?\n/).map((part) => part.trim()).find(Boolean) || "";
+				return line ? { kind: "approval", text: islandShort(line, 34) } : null;
+			}
+			if (row.status === "awaiting_input") {
+				const questions = row.pending && Array.isArray(row.pending.questions) ? row.pending.questions : [];
+				const first = questions.find((question) => question && typeof question.question === "string" && question.question.trim());
+				return first ? { kind: "question", text: islandShort(first.question.trim(), 34) } : null;
+			}
+			return null;
+		}
+
+		function islandApprovalDetailLabel(t, kind) {
+			return t(ISLAND_APPROVAL_DETAIL_KEYS[kind] || ISLAND_APPROVAL_DETAIL_KEYS.arguments);
+		}
+
+		function IslandApprovalDetail(props) {
+			const { detail, t } = props;
+			if (!detail) return null;
+			return h(
+				"div",
+				{ className: "lg-island-approval-detail" },
+				h(
+					"div",
+					{ className: "lg-island-approval-detail-head" },
+					h("span", null, t("islandApprovalOperation")),
+					h("span", { className: "lg-island-approval-kind" }, islandApprovalDetailLabel(t, detail.kind)),
+					detail.truncated ? h("span", { className: "lg-island-approval-truncated" }, t("islandApprovalTruncated")) : null
+				),
+				h("pre", null, detail.text)
+			);
+		}
+
+		/**
+		 * Replacement for the shipped conversation.approval.detail entry. Single
+		 * slots shadow by priority, and a dynamically registered entry wins, so
+		 * this mounts inside every main approval card. It returns exactly the
+		 * command string the shipped component returned, preserving the main UI,
+		 * while publishing the richer island projection (edit/path/URL/query too).
+		 */
+		function IslandApprovalDetailProbe(props) {
+			const callId = props && typeof props.callId === "string" ? props.callId : "";
+			const useChat = props && props.useChat;
+			const call = useChat((snapshot) => islandFindChatToolCallInSnapshot(snapshot, callId));
+			const detail = islandApprovalDetailFromChatCall(call);
+			const command = islandApprovalCommandFromChatCall(call);
+			const kind = detail ? detail.kind : "";
+			const text = detail ? detail.text : "";
+			const truncated = detail ? detail.truncated === true : false;
+			useEffect(() => {
+				if (!callId) return undefined;
+				islandApprovalDetailStore.publish(callId, kind ? { kind, text, truncated } : null);
+				return () => islandApprovalDetailStore.publish(callId, null);
+			}, [callId, kind, text, truncated]);
+			return command || null;
+		}
+
+		function islandFormatTokens(value) {
+			const n = Number(value);
+			if (!Number.isFinite(n) || n <= 0) return "0";
+			if (n >= 1e9) return (n / 1e9).toFixed(1).replace(/\.0$/, "") + "B";
+			if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+			if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, "") + "k";
+			return String(Math.round(n));
+		}
+
+		function islandFormatBytes(value) {
+			const n = Number(value);
+			if (!Number.isFinite(n) || n <= 0) return "0 B";
+			const units = ["B", "KB", "MB", "GB", "TB"];
+			let scaled = n;
+			let index = 0;
+			while (scaled >= 1024 && index < units.length - 1) {
+				scaled /= 1024;
+				index += 1;
+			}
+			return scaled.toFixed(scaled >= 100 || index === 0 ? 0 : 1) + " " + units[index];
+		}
+
+		function islandFormatDuration(ms) {
+			const total = Math.max(0, Math.floor(Number(ms) / 1000));
+			const hours = Math.floor(total / 3600);
+			const minutes = Math.floor((total % 3600) / 60);
+			const seconds = total % 60;
+			const pad = (value) => String(value).padStart(2, "0");
+			return hours > 0 ? hours + ":" + pad(minutes) + ":" + pad(seconds) : minutes + ":" + pad(seconds);
+		}
+
+		function islandFocusConfig(settings) {
+			const raw = settings && settings.islandFocus;
+			const source = raw && typeof raw === "object" ? raw : {};
+			const number = (value, fallback, min, max) => {
+				const parsed = typeof value === "number" ? value : Number.parseFloat(value);
+				return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+			};
+			return {
+				enabled: source.enabled !== false,
+				idleMinutes: Math.round(number(source.idleMinutes, ISLAND_FOCUS_DEFAULT.idleMinutes, 1, 180)),
+				autoRepeatMinutes: Math.round(number(source.autoRepeatMinutes, ISLAND_FOCUS_DEFAULT.autoRepeatMinutes, 0, 10)),
+				strict: source.strict === true
+			};
+		}
+
+		/**
+		 * Resolve the island's own material. "auto" follows the background module:
+		 * the built-in liquid wallpaper gets a refractive glass capsule, while
+		 * Wallpaper Engine / elysia / a custom image gets the island's own frost.
+		 * Explicit "liquid"/"frost" pins the look without changing the theme mode.
+		 * The returned vars are applied to the island root, so every surface
+		 * (compact capsule, expanded skin, panel) samples one coherent material.
+		 */
+		function islandMaterialConfig(settings) {
+			const raw = settings && settings.islandMaterial && typeof settings.islandMaterial === "object" ? settings.islandMaterial : {};
+			const number = (value, fallback, min, max) => {
+				const parsed = typeof value === "number" ? value : Number.parseFloat(value);
+				return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+			};
+			const requested = ["auto", "liquid", "frost"].includes(raw.mode) ? raw.mode : ISLAND_MATERIAL_DEFAULT.mode;
+			const moduleId = settings && typeof settings.module === "string" ? settings.module : "glass";
+			const mode = requested === "auto" ? (moduleId === "glass" ? "liquid" : "frost") : requested;
+			const opacity = number(raw.opacity, ISLAND_MATERIAL_DEFAULT.opacity, 0.2, 0.95);
+			const strongOpacity = Math.min(0.97, opacity + 0.1);
+			const blur = Math.round(number(raw.blur, ISLAND_MATERIAL_DEFAULT.blur, 0, 64));
+			const saturation = number(raw.saturation, ISLAND_MATERIAL_DEFAULT.saturation, 0.6, 2.4);
+			const brightness = number(raw.brightness, ISLAND_MATERIAL_DEFAULT.brightness, 0.75, 1.5);
+			const highlight = number(raw.highlight, ISLAND_MATERIAL_DEFAULT.highlight, 0, 1);
+			const grain = number(raw.grain, ISLAND_MATERIAL_DEFAULT.grain, 0, 0.6);
+			// Encode the grain into the SVG itself: one static texture, no extra
+			// pseudo-element and no runtime canvas. The alpha is the slider value,
+			// so 0 really means "no frost".
+			const noiseSvg =
+				"<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180' color-interpolation-filters='sRGB'>" +
+				"<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.86' numOctaves='3' stitchTiles='stitch'/>" +
+				"<feColorMatrix type='saturate' values='0'/>" +
+				"<feComponentTransfer><feFuncA type='linear' slope='" + grain.toFixed(3) + "' intercept='0'/></feComponentTransfer>" +
+				"</filter><rect width='100%' height='100%' filter='url(#n)'/></svg>";
+			return {
+				mode,
+				requestedMode: requested,
+				opacity,
+				strongOpacity,
+				blur,
+				saturation,
+				brightness,
+				highlight,
+				grain,
+				vars: {
+					"--island-glass-pct": (opacity * 100).toFixed(1) + "%",
+					"--island-glass-strong-pct": (strongOpacity * 100).toFixed(1) + "%",
+					"--island-material-blur": blur + "px",
+					"--island-material-saturation": saturation.toFixed(2),
+					"--island-material-brightness": brightness.toFixed(2),
+					"--island-material-highlight": highlight.toFixed(2),
+					"--island-material-grain": grain.toFixed(3),
+					"--island-hi": "rgba(255,255,255," + (0.16 + highlight * 0.42).toFixed(3) + ")",
+					"--island-hi-soft": "rgba(255,255,255," + (0.03 + highlight * 0.13).toFixed(3) + ")",
+					"--island-noise": "url(\"data:image/svg+xml," + encodeURIComponent(noiseSvg) + "\")"
+				}
+			};
+		}
+
+		function islandFocusLoad() {
+			// React StrictMode may invoke a state initializer twice. Cache the first
+			// result so the second invocation cannot observe the session marker we
+			// just wrote and mistake a cold start for a refresh.
+			if (islandFocusInitial) return islandFocusInitial;
+			let cold = true;
+			try {
+				cold = sessionStorage.getItem(ISLAND_FOCUS_SESSION_KEY) === null;
+				sessionStorage.setItem(ISLAND_FOCUS_SESSION_KEY, "1");
+			} catch (error) {
+				cold = true;
+			}
+			const now = Date.now();
+			if (cold) {
+				islandFocusInitial = { accumulatedMs: 0, roundStartedAt: now, reminders: 0, reminderAt: 0, autoRepeatAt: 0, roundThresholdMs: 0 };
+				return islandFocusInitial;
+			}
+			try {
+				const raw = JSON.parse(localStorage.getItem(ISLAND_FOCUS_STORAGE_KEY) || "null");
+				if (raw && typeof raw === "object") {
+					const finite = (value) => (Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0);
+					islandFocusInitial = {
+						accumulatedMs: finite(raw.accumulatedMs),
+						roundStartedAt: finite(raw.roundStartedAt) || now,
+						reminders: Math.floor(finite(raw.reminders)),
+						reminderAt: finite(raw.reminderAt),
+						autoRepeatAt: finite(raw.autoRepeatAt),
+						roundThresholdMs: finite(raw.roundThresholdMs)
+					};
+					return islandFocusInitial;
+				}
+			} catch (error) {
+				// Corrupt focus state is disposable.
+			}
+			islandFocusInitial = { accumulatedMs: 0, roundStartedAt: now, reminders: 0, reminderAt: 0, autoRepeatAt: 0, roundThresholdMs: 0 };
+			return islandFocusInitial;
+		}
+
+		function islandFocusSave(state) {
+			try {
+				localStorage.setItem(
+					ISLAND_FOCUS_STORAGE_KEY,
+					JSON.stringify({
+						accumulatedMs: Math.max(0, Math.floor(state.accumulatedMs)),
+						roundStartedAt: state.roundStartedAt,
+						reminders: state.reminders,
+						reminderAt: state.reminderAt,
+						autoRepeatAt: state.autoRepeatAt,
+						roundThresholdMs: Math.max(0, Math.floor(Number(state.roundThresholdMs) || 0))
+					})
+				);
+			} catch (error) {
+				// Storage can be unavailable; the timer still works for this page.
+			}
+		}
+
+		function islandPageActive() {
+			try {
+				return document.visibilityState === "visible" && document.hasFocus();
+			} catch (error) {
+				return document.visibilityState === "visible";
+			}
+		}
+
+		function useIslandFocus(settings) {
+			const [state, setState] = useState(islandFocusLoad);
+			const stateRef = useRef(state);
+			stateRef.current = state;
+			const settingsRef = useRef(settings);
+			settingsRef.current = settings;
+			const savedRef = useRef(0);
+
+			useEffect(() => {
+				let last = Date.now();
+				const timer = setInterval(() => {
+					const now = Date.now();
+					const delta = Math.min(2000, Math.max(0, now - last));
+					last = now;
+					const config = islandFocusConfig(settingsRef.current);
+					setState((previous) => {
+						if (!config.enabled) return previous;
+						const threshold = previous.roundThresholdMs > 0 ? previous.roundThresholdMs : config.idleMinutes * 60000;
+						const next = { ...previous };
+						if (islandPageActive()) next.accumulatedMs = previous.accumulatedMs + delta;
+						if (next.reminderAt) {
+							if (!config.strict && config.autoRepeatMinutes > 0 && next.autoRepeatAt > 0 && now >= next.autoRepeatAt) {
+								next.accumulatedMs = 0;
+								next.roundStartedAt = now;
+								next.reminderAt = now;
+								next.autoRepeatAt = now + config.autoRepeatMinutes * 60000;
+								next.reminders = previous.reminders + 1;
+							}
+						} else if (next.accumulatedMs >= threshold) {
+							next.reminderAt = now;
+							next.autoRepeatAt = config.autoRepeatMinutes > 0 ? now + config.autoRepeatMinutes * 60000 : 0;
+							next.reminders = previous.reminders + 1;
+						}
+						return next;
+					});
+				}, 1000);
+
+				const persist = () => islandFocusSave(stateRef.current);
+				const onHide = () => {
+					persist();
+					last = Date.now();
+				};
+				document.addEventListener("visibilitychange", onHide);
+				window.addEventListener("focus", onHide);
+				window.addEventListener("blur", onHide);
+				window.addEventListener("beforeunload", persist);
+				return () => {
+					clearInterval(timer);
+					persist();
+					document.removeEventListener("visibilitychange", onHide);
+					window.removeEventListener("focus", onHide);
+					window.removeEventListener("blur", onHide);
+					window.removeEventListener("beforeunload", persist);
+				};
+			}, []);
+
+			useEffect(() => {
+				const now = Date.now();
+				if (now - savedRef.current < 5000) return;
+				savedRef.current = now;
+				islandFocusSave(state);
+			}, [state]);
+
+			const restart = useCallback(() => {
+				setState((previous) => ({ ...previous, accumulatedMs: 0, roundStartedAt: Date.now(), reminderAt: 0, autoRepeatAt: 0, roundThresholdMs: 0 }));
+			}, []);
+			const continueRound = useCallback(() => {
+				setState((previous) => ({ ...previous, accumulatedMs: 0, roundStartedAt: Date.now(), reminderAt: 0, autoRepeatAt: 0, roundThresholdMs: 0 }));
+			}, []);
+			const skipRound = useCallback((strict) => {
+				const at = Date.now();
+				setState((previous) => ({
+					...previous,
+					accumulatedMs: 0,
+					roundStartedAt: at,
+					reminderAt: 0,
+					autoRepeatAt: 0,
+					// Strict skip always buys five more minutes, even when the configured
+					// passive-stay period itself is shorter than five minutes.
+					roundThresholdMs: strict ? 5 * 60000 : 0
+				}));
+			}, []);
+			const config = islandFocusConfig(settings);
+			const thresholdMs = state.roundThresholdMs > 0 ? state.roundThresholdMs : config.idleMinutes * 60000;
+			const accumulatedMs = Math.min(thresholdMs, Math.max(0, state.accumulatedMs));
+			return {
+				...state,
+				config,
+				thresholdMs,
+				accumulatedMs,
+				remainingMs: Math.max(0, thresholdMs - accumulatedMs),
+				ratio: thresholdMs > 0 ? accumulatedMs / thresholdMs : 0,
+				// A disabled focus timer must not keep the island expanded. The
+				// reminder progress is preserved in storage and resumes when the
+				// user enables the timer again.
+				reminding: Boolean(config.enabled && state.reminderAt > 0),
+				strict: Boolean(config.enabled && config.strict && state.reminderAt > 0),
+				active: islandPageActive(),
+				actions: { restart, continueRound, skipRound }
+			};
+		}
+
+		function createIslandHostClient() {
+			let snapshot = { phase: "idle", state: null, receivedAt: 0, error: "", attempts: 0 };
+			const listeners = new Set();
+			let running = false;
+			let stopped = false;
+			let controller = null;
+			let retryTimer = null;
+
+			function emit(patch) {
+				snapshot = { ...snapshot, ...patch };
+				for (const listener of Array.from(listeners)) {
+					try {
+						listener();
+					} catch (error) {
+						// A projection listener must never break the poller.
+					}
+				}
+			}
+
+			function ackJump(id) {
+				const token = snapshot.state && snapshot.state.token;
+				if (!token || !id) return;
+				fetch(API + "/island/jump/ack", {
+					method: "POST",
+					credentials: "same-origin",
+					cache: "no-store",
+					headers: { "content-type": "application/json", "x-island-token": token },
+					body: JSON.stringify({ id })
+				}).catch(() => {});
+			}
+
+			async function loop() {
+				if (!running || stopped) return;
+				const startedAt = Date.now();
+				const myController = typeof AbortController === "function" ? new AbortController() : null;
+				controller = myController;
+				let timeout = null;
+				if (myController) timeout = setTimeout(() => myController.abort(), 20000);
+				try {
+					const since = snapshot.state && snapshot.state.rev ? snapshot.state.rev : 0;
+					const response = await fetch(API + "/island/state?wait=1&since=" + encodeURIComponent(String(since)), {
+						credentials: "same-origin",
+						cache: "no-store",
+						headers: { Accept: "application/json" },
+						signal: myController ? myController.signal : undefined
+					});
+					if (!response.ok) throw new Error("HTTP " + response.status);
+					const state = await response.json();
+					if (!state || !Array.isArray(state.sessions)) throw new Error("invalid island state");
+					emit({ phase: "live", state, receivedAt: Date.now(), error: "", attempts: 0 });
+					if (state.jump && state.jump.id) ackJump(state.jump.id);
+				} catch (error) {
+					if (!running || stopped) return;
+					const attempts = snapshot.attempts + 1;
+					emit({
+						phase: snapshot.state ? "stale" : "error",
+						error: String((error && error.message) || error || "offline"),
+						attempts
+					});
+				} finally {
+					if (timeout) clearTimeout(timeout);
+					if (controller === myController) controller = null;
+				}
+				if (!running || stopped) return;
+				const elapsed = Date.now() - startedAt;
+				const delay =
+					snapshot.phase === "live"
+						? Math.max(120, 700 - elapsed)
+						: Math.min(15000, 1000 * Math.pow(2, Math.min(snapshot.attempts, 4)));
+				retryTimer = setTimeout(() => {
+					retryTimer = null;
+					void loop();
+				}, delay);
+			}
+
+			return {
+				snapshot() {
+					return snapshot;
+				},
+				subscribe(listener) {
+					listeners.add(listener);
+					return () => listeners.delete(listener);
+				},
+				start() {
+					if (running && !stopped) return;
+					running = true;
+					stopped = false;
+					void loop();
+				},
+				stop() {
+					stopped = true;
+					running = false;
+					if (retryTimer) clearTimeout(retryTimer);
+					retryTimer = null;
+					if (controller) controller.abort();
+					controller = null;
+				},
+				ackJump,
+				emit
+			};
+		}
+
+		function islandCurrentSessionId(sessionList) {
+			if (!sessionList || !Array.isArray(sessionList.ids)) return null;
+			for (const id of sessionList.ids) {
+				const summary = sessionList.byId && sessionList.byId[id];
+				if (summary && summary.retainedBy && Number(summary.retainedBy.mainView) > 0) return id;
+			}
+			return null;
+		}
+
+		function islandWorkspacePath(workspaceList, currentSummary) {
+			const items = workspaceList && Array.isArray(workspaceList.items) ? workspaceList.items : [];
+			const cwd = currentSummary && currentSummary.cwd;
+			if (!cwd) return null;
+			const found = items.find((item) => item && (item.path === cwd || cwd.indexOf(item.path + "\\") === 0 || cwd.indexOf(item.path + "/") === 0));
+			return found ? found.path : cwd;
+		}
+
+		function islandPriorityOf(row, now, weights, activeWorkspacePath) {
+			const config = weights && typeof weights === "object" ? weights : {};
+			const approval =
+				row.status === "awaiting_approval" || row.status === "awaiting_input" ? Number(config.approval) || 1000 : 0;
+			const failure = row.status === "failed" ? Number(config.failure) || 120 : 0;
+			const tau = Math.max(1, Number(config.recencyTauMs) || Number(config.tau) || 300000);
+			const recency = (Number(config.recency) || 25) * Math.exp(-(now - (row.lastActivityAt || now)) / tau);
+			const subagents = (Number(config.subagents) || 8) * Math.log1p(row.subagentCount || 0);
+			const workspace = (Number(config.workspace) || 15) * (activeWorkspacePath && row.workspaceId === activeWorkspacePath ? 1 : 0);
+			return approval + failure + recency + subagents + workspace + (row.isCurrent ? 1 : 0);
+		}
+
+		function islandCollapseRank(row) {
+			const score = Number(row.priority) || 0;
+			if (row.status === "awaiting_approval") return 6000000 + score;
+			if (row.status === "awaiting_input") return 5000000 + score;
+			if (row.status === "failed") return 4000000 + score;
+			if (row.status === "tool_running" || row.status === "thinking") return 3000000 + score;
+			if (row.completionUnread) return 2000000 + score;
+			if (row.isCurrent) return 1000000 + score;
+			return score;
+		}
+
+		function islandStatusLabel(t, row) {
+			if (row.status === "thinking" && row.subagentCount > 0) {
+				return t("islandStatusThinking") + " +" + row.subagentCount;
+			}
+			return t(ISLAND_STATUS_KEYS[row.status] || "islandStatusIdle");
+		}
+
+		function islandRows(input) {
+			const hostState = input.hostState;
+			const sessionList = input.sessionList;
+			const statusMap = input.statusMap;
+			const now = input.now;
+			const weights = hostState && hostState.config ? hostState.config.weights : null;
+			const hostSessions = hostState && Array.isArray(hostState.sessions) ? hostState.sessions : [];
+			const hostById = new Map(hostSessions.map((entry) => [entry.sessionId, entry]));
+			const rows = [];
+			const seen = new Set();
+			const ids = sessionList && Array.isArray(sessionList.ids) ? sessionList.ids : [];
+			const statusOf = (id) => {
+				if (!statusMap) return null;
+				if (typeof statusMap.get === "function") return statusMap.get(id) || null;
+				return statusMap[id] || null;
+			};
+
+			for (const id of ids) {
+				const summary = sessionList && sessionList.byId ? sessionList.byId[id] : null;
+				if (!summary || summary.origin === "subagent") continue;
+				const host = hostById.get(id) || null;
+				seen.add(id);
+				const live = statusOf(id);
+				const pending = live && live.pendingInteraction ? live.pendingInteraction : null;
+				const isCurrent = id === input.currentSessionId;
+				let status = "idle";
+				if (pending) status = pending.kind === "approval" ? "awaiting_approval" : "awaiting_input";
+				else if (live && live.running === true) status = host && host.status === "tool_running" ? "tool_running" : "thinking";
+				else if (host && (host.status === "failed" || host.status === "cancelled" || host.status === "completed")) status = host.status;
+				else if (host && (host.status === "awaiting_approval" || host.status === "awaiting_input")) status = host.status;
+				else if (live && live.completionUnread) status = "completed";
+				else if (live && live.running === false) status = "idle";
+				else if (host && host.status) status = host.status;
+
+				const completedAt = host && host.completedAt ? host.completedAt : status === "completed" ? summary.updatedAt || 0 : 0;
+				if (!isCurrent && status !== "failed" && completedAt && now - completedAt > 600000) continue;
+				if (!isCurrent && status === "idle" && !host && !(live && live.running)) continue;
+				if (summary.blank && !isCurrent && !host && !pending) continue;
+
+				const title = summary.displayTitle || summary.title || (host && host.title) || id.slice(0, 8);
+				const row = {
+					id,
+					sessionId: id,
+					title,
+					status,
+					hostStatus: host ? host.status : null,
+					displayStatus: host ? host.displayStatus : null,
+					startedAt: (host && host.startedAt) || summary.updatedAt || now,
+					lastActivityAt: (host && host.lastActivityAt) || summary.updatedAt || now,
+					completedAt,
+					turn: host ? host.turn : 0,
+					step: host ? host.step : 0,
+					currentStep: host ? host.currentStep : null,
+					cwd: (host && host.cwd) || summary.cwd || "",
+					workspaceId: (host && host.workspaceId) || summary.cwd || "",
+					recentTools: host && Array.isArray(host.recentTools) ? host.recentTools : [],
+					context: host && host.context ? host.context : null,
+					usage: host && host.usage ? host.usage : null,
+					subagents: host && Array.isArray(host.subagents) ? host.subagents : [],
+					subagentCount: host && Number.isFinite(host.subagentCount) ? host.subagentCount : 0,
+					approval: host ? host.approval : null,
+					question: host ? host.question : null,
+					pending,
+					pendingInteraction: pending ? (pending.kind === "approval" ? "approval" : "question") : host ? host.pendingInteraction : null,
+					error: host ? host.error : null,
+					origin: summary.origin || (host ? host.origin : null),
+					parentSessionId: summary.parentId || (host ? host.parentSessionId : null),
+					isCurrent,
+					completionUnread: Boolean(live && live.completionUnread)
+				};
+				row.priority = islandPriorityOf(row, now, weights, input.activeWorkspacePath);
+				row.rank = islandCollapseRank(row);
+				rows.push(row);
+			}
+
+			for (const host of hostSessions) {
+				if (!host || seen.has(host.sessionId) || host.origin === "subagent") continue;
+				if (host.status === "completed" && !host.completedAt) continue;
+				const hostCurrent = host.sessionId === input.currentSessionId;
+				if (!hostCurrent && (host.status === "completed" || host.status === "cancelled") && host.completedAt && now - host.completedAt > 600000) continue;
+				if (!hostCurrent && host.status === "idle") continue;
+				const row = {
+					id: host.sessionId,
+					sessionId: host.sessionId,
+					title: host.title || host.sessionId.slice(0, 8),
+					status: host.status || "idle",
+					hostStatus: host.status,
+					displayStatus: host.displayStatus,
+					startedAt: host.startedAt || now,
+					lastActivityAt: host.lastActivityAt || now,
+					completedAt: host.completedAt || 0,
+					turn: host.turn || 0,
+					step: host.step || 0,
+					currentStep: host.currentStep || null,
+					cwd: host.cwd || "",
+					workspaceId: host.workspaceId || host.cwd || "",
+					recentTools: Array.isArray(host.recentTools) ? host.recentTools : [],
+					context: host.context || null,
+					usage: host.usage || null,
+					subagents: Array.isArray(host.subagents) ? host.subagents : [],
+					subagentCount: host.subagentCount || 0,
+					approval: host.approval || null,
+					question: host.question || null,
+					pending: null,
+					pendingInteraction: host.pendingInteraction || null,
+					error: host.error || null,
+					origin: host.origin || null,
+					parentSessionId: host.parentSessionId || null,
+					isCurrent: host.sessionId === input.currentSessionId,
+					completionUnread: false
+				};
+				row.priority = islandPriorityOf(row, now, weights, input.activeWorkspacePath);
+				row.rank = islandCollapseRank(row);
+				rows.push(row);
+			}
+
+			rows.sort((a, b) => b.rank - a.rank);
+			return rows;
+		}
+
+		function islandCounts(rows) {
+			const counts = { total: rows.length, active: 0, awaiting: 0, failed: 0, subagents: 0 };
+			for (const row of rows) {
+				if (row.status === "thinking" || row.status === "tool_running") counts.active += 1;
+				if (row.status === "awaiting_approval" || row.status === "awaiting_input") counts.awaiting += 1;
+				if (row.status === "failed") counts.failed += 1;
+				counts.subagents += row.subagentCount || 0;
+			}
+			return counts;
+		}
+
+		function useIslandNow(active) {
+			const [now, setNow] = useState(Date.now());
+			useEffect(() => {
+				if (!active) return undefined;
+				// Three seconds is plenty for recency decay and the completion
+				// window; a 1 Hz clock here re-rendered the whole overlay every
+				// second for no visible gain.
+				const timer = setInterval(() => setNow(Date.now()), 3000);
+				return () => clearInterval(timer);
+			}, [active]);
+			return now;
+		}
+
+		function islandLowFxStored() {
+			try {
+				return sessionStorage.getItem(ISLAND_LOWFX_KEY) === "1";
+			} catch (error) {
+				return false;
+			}
+		}
+
+		function useIslandLowFx(active, expanded) {
+			const [lowFx, setLowFx] = useState(islandLowFxStored);
+			useEffect(() => {
+				if (!active) return undefined;
+				let cancelled = false;
+				let raf = 0;
+				let timer = 0;
+				let started = 0;
+				let frames = 0;
+				const sample = (ts) => {
+					if (cancelled) return;
+					if (!started) started = ts;
+					frames += 1;
+					const elapsed = ts - started;
+					if (elapsed < 700) {
+						raf = requestAnimationFrame(sample);
+						return;
+					}
+					const fps = (frames * 1000) / elapsed;
+					if (fps < 24) {
+						if (!lowFx) {
+							setLowFx(true);
+							try {
+								sessionStorage.setItem(ISLAND_LOWFX_KEY, "1");
+							} catch (error) {
+								// A blocked sessionStorage still allows the in-memory flag.
+							}
+						}
+					} else if (lowFx && fps >= 40) {
+						// Hysteresis: a short startup dip must not remove the spring for
+						// the rest of the session, and a healthy window restores it.
+						setLowFx(false);
+						try {
+							sessionStorage.removeItem(ISLAND_LOWFX_KEY);
+						} catch (error) {
+							// Ignore a blocked sessionStorage.
+						}
+					}
+				};
+				const canSample = () => {
+					try {
+						return document.visibilityState === "visible" && document.hasFocus();
+					} catch (error) {
+						return true;
+					}
+				};
+				const begin = () => {
+					if (cancelled || !canSample()) return;
+					if (raf) cancelAnimationFrame(raf);
+					started = 0;
+					frames = 0;
+					raf = requestAnimationFrame(sample);
+				};
+				const onFocus = () => begin();
+				const onBlur = () => {
+					// Chromium throttles rAF for an unfocused window; sampling
+					// then would misread "occluded" as "the island is slow".
+					if (raf) cancelAnimationFrame(raf);
+					raf = 0;
+					started = 0;
+					frames = 0;
+				};
+				// While low-FX is on, probe less often: enough to notice a recovered
+				// page, cheap enough not to become its own animation cost.
+				timer = setTimeout(begin, lowFx ? 1800 : expanded ? 80 : 1200);
+				window.addEventListener("focus", onFocus);
+				window.addEventListener("blur", onBlur);
+				document.addEventListener("visibilitychange", onFocus);
+				return () => {
+					cancelled = true;
+					clearTimeout(timer);
+					if (raf) cancelAnimationFrame(raf);
+					window.removeEventListener("focus", onFocus);
+					window.removeEventListener("blur", onBlur);
+					document.removeEventListener("visibilitychange", onFocus);
+				};
+			}, [active, expanded, lowFx]);
+			return lowFx;
+		}
+
+		function IslandDot(props) {
+			return h("span", { className: "lg-island-dot", "data-tone": props.tone || "muted", "aria-hidden": "true" });
+		}
+
+		function IslandIcon(props) {
+			const kind = props.kind;
+			const common = {
+				className: "lg-island-icon",
+				viewBox: "0 0 16 16",
+				width: 16,
+				height: 16,
+				fill: "none",
+				stroke: "currentColor",
+				strokeWidth: 1.5,
+				strokeLinecap: "round",
+				strokeLinejoin: "round",
+				"aria-hidden": "true",
+				focusable: "false"
+			};
+			if (kind === "approval") {
+				return h("svg", common, h("path", { d: "M8 2.2 14 13.2H2Z" }), h("path", { d: "M8 6.2v3.1" }), h("path", { d: "M8 11.5h.01" }));
+			}
+			if (kind === "question") {
+				return h("svg", common, h("circle", { cx: 8, cy: 8, r: 5.8 }), h("path", { d: "M6.4 6.2a1.7 1.7 0 0 1 3.3.5c0 1.1-1.7 1.2-1.7 2.4" }), h("path", { d: "M8 11.6h.01" }));
+			}
+			if (kind === "failed") {
+				return h("svg", common, h("circle", { cx: 8, cy: 8, r: 5.8 }), h("path", { d: "m6.2 6.2 3.6 3.6" }), h("path", { d: "m9.8 6.2-3.6 3.6" }));
+			}
+			return h("svg", common, h("circle", { cx: 8, cy: 8, r: 5.6 }), h("path", { d: "M8 4.7V8l2.2 1.4" }));
+		}
+
+		function IslandSessionCard(props) {
+			const { row, t, onOpen } = props;
+			const context = row.context;
+			const ratio = context && Number.isFinite(context.ratio) ? Math.min(1, Math.max(0, context.ratio)) : 0;
+			const health = context && context.health ? context.health : "unknown";
+			const lastTool = row.recentTools.length ? row.recentTools[row.recentTools.length - 1] : null;
+			const stepLabel = row.currentStep ? row.currentStep.label : "";
+			const showStep = Boolean(stepLabel) && stepLabel !== (lastTool && lastTool.name);
+			const active = row.status === "thinking" || row.status === "tool_running";
+			return h(
+				"div",
+				{
+					className: "lg-island-session",
+					"data-status": row.status,
+					"data-current": row.isCurrent ? "true" : "false",
+					role: "button",
+					tabIndex: 0,
+					onClick: () => onOpen(row.id),
+					onKeyDown: (event) => {
+						if (event.key === "Enter" || event.key === " ") {
+							event.preventDefault();
+							onOpen(row.id);
+						}
+					}
+				},
+				h(
+					"div",
+					{ className: "lg-island-session-head" },
+					h(IslandDot, { tone: active ? "active" : row.status }),
+					h("span", { className: "lg-island-session-title" }, row.title),
+					row.isCurrent ? h("span", { className: "lg-island-mini" }, t("islandCurrent")) : null,
+					h("span", { className: "lg-island-session-status" }, islandStatusLabel(t, row))
+				),
+				h(
+					"div",
+					{ className: "lg-island-session-meta" },
+					h("span", null, t("islandTurn") + " " + (row.turn || 0) + (showStep ? " · " + islandShort(stepLabel, 28) : "")),
+					lastTool ? h("span", { className: "lg-island-tool" }, lastTool.name + (lastTool.status === "error" ? " ✕" : "")) : null,
+					row.subagentCount ? h("span", null, row.subagentCount + " " + t("islandSubagents")) : null,
+					row.completionUnread ? h("span", { className: "lg-island-mini" }, t("islandUnread")) : null
+				),
+				context && context.window
+					? h(
+							"div",
+							{ className: "lg-island-context" },
+							h("div", { className: "lg-island-bar", "data-health": health }, h("span", { style: { width: Math.round(ratio * 100) + "%" } })),
+							h(
+								"span",
+								{ className: "lg-island-context-text" },
+								islandFormatTokens(context.used) + " / " + islandFormatTokens(context.window) + " · " + Math.round(ratio * 100) + "%"
+							)
+						)
+					: null,
+				row.subagents.length
+					? h(
+							"div",
+							{ className: "lg-island-subagents" },
+							row.subagents.slice(0, 4).map((subagent) =>
+								h(
+									"span",
+									{ key: subagent.id || subagent.runId, className: "lg-island-subagent", "data-status": subagent.status },
+									h(IslandDot, { tone: subagent.status === "stopped" ? "muted" : "active" }),
+									islandShort(subagent.label || subagent.id || "", 24)
+								)
+							),
+							row.subagents.length > 4 ? h("span", { className: "lg-island-mini" }, "+" + (row.subagents.length - 4)) : null
+						)
+					: null
+			);
+		}
+
+		function IslandApprovalCard(props) {
+			const { row, t, lang } = props;
+			const pending = row.pending;
+			const timeoutMs =
+				Number.isFinite(Number(props.timeoutMs)) && Number(props.timeoutMs) > 0
+					? Math.max(5000, Math.min(300000, Number(props.timeoutMs)))
+					: 30000;
+			const pendingKey = pending ? String(pending.callId || "pending") : "";
+			const [busy, setBusy] = useState(false);
+			const [error, setError] = useState("");
+			const [remainingMs, setRemainingMs] = useState(timeoutMs);
+			// B4: a renderer that stops responding must never turn into a silent
+			// allow. The island disables its own buttons after the timeout and
+			// leaves the decision to the main window; it never auto-approves.
+			useEffect(() => {
+				setRemainingMs(timeoutMs);
+				if (!pending) return undefined;
+				const deadline = Date.now() + timeoutMs;
+				let timer = 0;
+				const tick = () => {
+					const left = Math.max(0, deadline - Date.now());
+					setRemainingMs(left);
+					if (left <= 0 && timer) {
+						clearInterval(timer);
+						timer = 0;
+					}
+				};
+				timer = setInterval(tick, 1000);
+				return () => {
+					if (timer) clearInterval(timer);
+				};
+			}, [pendingKey, timeoutMs]);
+			const expired = Boolean(pending) && remainingMs <= 0;
+			const reason = islandApprovalReason(row, pending, lang);
+			const toolName = (pending && pending.toolName) || (row.approval && row.approval.toolName) || "tool";
+			const detail = islandApprovalDetail(row, pending);
+			const answer = async (outcome) => {
+				if (!pending || typeof pending.answer !== "function" || busy || expired) return;
+				setBusy(true);
+				setError("");
+				try {
+					await pending.answer(outcome);
+				} catch (failure) {
+					setError(String((failure && failure.message) || failure));
+				} finally {
+					setBusy(false);
+				}
+			};
+			return h(
+				"section",
+				{ className: "lg-island-action", "data-tone": "approval", "data-busy": busy ? "true" : "false" },
+				h("div", { className: "lg-island-action-head" }, h(IslandIcon, { kind: "approval" }), h("strong", null, t("islandApprovalTitle")), h("span", { className: "lg-island-code" }, toolName)),
+				reason ? h("p", { className: "lg-island-approval-reason" }, reason) : null,
+				detail ? h(IslandApprovalDetail, { detail, t }) : null,
+				!detail && !reason ? h("p", { className: "lg-island-action-detail" }, t("islandApprovalNoDetail")) : null,
+				pending && pending.callId
+					? h(
+							"p",
+							{ className: "lg-island-action-id" },
+							"callId " + pending.callId,
+							h(
+								"span",
+								{ className: "lg-island-action-time", "data-expired": expired ? "true" : "false" },
+								expired ? t("islandAwaitingMain") : Math.max(0, Math.ceil(remainingMs / 1000)) + "s"
+							)
+						)
+					: null,
+				error ? h("p", { className: "lg-island-error" }, error) : null,
+				h(
+					"div",
+					{ className: "lg-island-actions" },
+					h(
+						"button",
+						{ type: "button", className: "lg-island-btn", "data-variant": "primary", disabled: busy || !pending || expired, onClick: () => answer("allowed-once") },
+						t("islandApprove")
+					),
+					h(
+						"button",
+						{ type: "button", className: "lg-island-btn", disabled: busy || !pending || expired, onClick: () => answer("rejected") },
+						t("islandReject")
+					)
+				),
+				expired || !pending ? h("p", { className: "lg-island-note" }, t("islandAwaitingMain")) : null
+			);
+		}
+
+		function IslandHostApprovalCard(props) {
+			const { row, t, lang, onOpen } = props;
+			const reason = islandApprovalReason(row, null, lang);
+			const detail = islandApprovalDetail(row, null);
+			const toolName = (row.approval && row.approval.toolName) || "tool";
+			return h(
+				"section",
+				{ className: "lg-island-action", "data-tone": "approval" },
+				h("div", { className: "lg-island-action-head" }, h(IslandIcon, { kind: "approval" }), h("strong", null, t("islandApprovalTitle")), h("span", { className: "lg-island-code" }, toolName)),
+				reason ? h("p", { className: "lg-island-approval-reason" }, reason) : null,
+				detail ? h(IslandApprovalDetail, { detail, t }) : null,
+				!detail && !reason ? h("p", { className: "lg-island-action-detail" }, t("islandApprovalNoDetail")) : null,
+				h("p", { className: "lg-island-note" }, t("islandAwaitingMain")),
+				h(
+					"div",
+					{ className: "lg-island-actions" },
+					h("button", { type: "button", className: "lg-island-btn", "data-variant": "primary", onClick: () => onOpen && onOpen(row.id) }, t("islandOpenSession"))
+				)
+			);
+		}
+
+		function IslandQuestionCard(props) {
+			const { row, t } = props;
+			const pending = row.pending;
+			const questions = pending && Array.isArray(pending.questions) ? pending.questions : [];
+			const [selection, setSelection] = useState({});
+			const [custom, setCustom] = useState({});
+			const [busy, setBusy] = useState(false);
+			const [error, setError] = useState("");
+			const choose = (question, label) => {
+				const current = selection[question.id] || [];
+				if (question.multiSelect) {
+					const next = current.includes(label) ? current.filter((value) => value !== label) : current.concat(label);
+					setSelection({ ...selection, [question.id]: next });
+				} else {
+					setSelection({ ...selection, [question.id]: [label] });
+				}
+			};
+			const submit = async () => {
+				if (!pending || typeof pending.answer !== "function" || busy) return;
+				const answers = [];
+				for (const question of questions) {
+					const selected = selection[question.id] || [];
+					const typed = String(custom[question.id] || "").trim();
+					if (!selected.length && !typed) {
+						setError(t("islandNoAnswer"));
+						return;
+					}
+					answers.push({ id: question.id, selected, ...(typed ? { custom: typed } : {}) });
+				}
+				setBusy(true);
+				setError("");
+				try {
+					await pending.answer({ answers });
+				} catch (failure) {
+					setError(String((failure && failure.message) || failure));
+				} finally {
+					setBusy(false);
+				}
+			};
+			if (!pending) {
+				return h(
+					"section",
+					{ className: "lg-island-action", "data-tone": "question" },
+					h("div", { className: "lg-island-action-head" }, h(IslandIcon, { kind: "question" }), h("strong", null, t("islandQuestionTitle"))),
+					h("p", { className: "lg-island-note" }, t("islandAwaitingMain"))
+				);
+			}
+			return h(
+				"section",
+				{ className: "lg-island-action", "data-tone": "question", "data-busy": busy ? "true" : "false" },
+				h("div", { className: "lg-island-action-head" }, h(IslandIcon, { kind: "question" }), h("strong", null, t("islandQuestionTitle"))),
+				questions.map((question) =>
+					h(
+						"div",
+						{ key: question.id, className: "lg-island-question" },
+						question.header ? h("span", { className: "lg-island-question-header" }, question.header) : null,
+						h("p", { className: "lg-island-question-text" }, question.question),
+						question.detail ? h("p", { className: "lg-island-action-detail" }, question.detail) : null,
+						Array.isArray(question.options) && question.options.length
+							? h(
+									"div",
+									{ className: "lg-island-options" },
+									question.options.map((option) =>
+										h(
+											"button",
+											{
+												key: option.label,
+												type: "button",
+												className: "lg-island-option",
+												"data-on": (selection[question.id] || []).includes(option.label) ? "true" : "false",
+												onClick: () => choose(question, option.label),
+												title: option.description || option.label
+											},
+											option.label
+										)
+									)
+								)
+							: null,
+						h("input", {
+							className: "lg-island-input",
+							type: "text",
+							value: custom[question.id] || "",
+							placeholder: t("islandCustomAnswer"),
+							onChange: (event) => setCustom({ ...custom, [question.id]: event.target.value })
+						})
+					)
+				),
+				error ? h("p", { className: "lg-island-error" }, error) : null,
+				h(
+					"div",
+					{ className: "lg-island-actions" },
+					h("button", { type: "button", className: "lg-island-btn", "data-variant": "primary", disabled: busy, onClick: submit }, t("islandSubmitAnswer"))
+				)
+			);
+		}
+
+		function IslandFocusCard(props) {
+			const { focus, t, actions } = props;
+			const [skipConfirm, setSkipConfirm] = useState(false);
+			if (!focus.config.enabled) return null;
+			if (focus.reminding) {
+				return h(
+					"section",
+					{ className: "lg-island-action", "data-tone": "focus" },
+					h(
+						"div",
+						{ className: "lg-island-action-head" },
+						h(IslandIcon, { kind: "focus" }),
+						h("strong", null, t("islandFocusReminder")),
+						h("span", { className: "lg-island-code" }, focus.config.idleMinutes + " min")
+					),
+					h("p", { className: "lg-island-action-detail" }, islandText(t, "islandFocusReminderBody", { n: focus.config.idleMinutes })),
+					skipConfirm
+						? h(
+								"div",
+								{ className: "lg-island-confirm" },
+								h("p", { className: "lg-island-warn" }, t("islandFocusSkipWarn")),
+								h(
+									"div",
+									{ className: "lg-island-actions" },
+									h(
+										"button",
+										{
+											type: "button",
+											className: "lg-island-btn",
+											"data-variant": "danger",
+											onClick: () => {
+												actions.skipRound(focus.config.strict);
+												setSkipConfirm(false);
+											}
+										},
+										t("islandFocusConfirmSkip")
+									),
+									h("button", { type: "button", className: "lg-island-btn", onClick: () => setSkipConfirm(false) }, t("islandFocusCancel"))
+								)
+							)
+						: h(
+								"div",
+								{ className: "lg-island-actions" },
+								h("button", { type: "button", className: "lg-island-btn", "data-variant": "primary", onClick: actions.continueRound }, t("islandFocusContinue")),
+								h("button", { type: "button", className: "lg-island-btn", onClick: () => setSkipConfirm(true) }, t("islandFocusSkip"))
+							)
+				);
+			}
+			const percent = Math.round(focus.ratio * 100);
+			const health = focus.ratio >= 0.9 ? "red" : focus.ratio >= 0.7 ? "yellow" : "green";
+			return h(
+				"section",
+				{ className: "lg-island-card lg-island-focus", "data-health": health },
+				h(
+					"div",
+					{ className: "lg-island-focus-hero" },
+					h(
+						"div",
+						{ className: "lg-island-ring", "data-health": health, style: { "--island-progress": percent + "%" }, "aria-hidden": "true" },
+						h("span", null, String(percent), h("small", null, "%"))
+					),
+					h(
+						"div",
+						{ className: "lg-island-focus-copy" },
+						h("span", { className: "lg-island-kicker" }, t("islandFocus")),
+						h("strong", { className: "lg-island-focus-time" }, islandFormatDuration(focus.remainingMs), h("small", null, t("islandFocusRemaining"))),
+						h("span", { className: "lg-island-focus-sub" }, islandFormatDuration(focus.accumulatedMs) + " / " + islandFormatDuration(focus.thresholdMs))
+					)
+				),
+				h(
+					"div",
+					{ className: "lg-island-focus-foot" },
+					h("span", null, t("islandFocusRounds") + " " + focus.reminders),
+					focus.config.strict ? h("span", { className: "lg-island-focus-tag" }, t("islandFocusStrictOn")) : null,
+					h("button", { type: "button", className: "lg-island-link", onClick: actions.restart }, t("islandFocusRestart"))
+				)
+			);
+		}
+
+		function IslandUsageCard(props) {
+			const { state, primary, t } = props;
+			const windows = (state && state.usageWindows) || {};
+			const today = windows.today || {};
+			const seven = windows.rolling7d || {};
+			const thirty = windows.rolling30d || {};
+			const totalOf = (entry) =>
+				Number(entry.uncachedInputTokens || 0) +
+				Number(entry.cacheReadTokens || 0) +
+				Number(entry.cacheWriteTokens || 0) +
+				Number(entry.outputTokens || 0);
+			const cost = (entry) =>
+				entry && typeof entry.estimatedCost === "number" ? entry.estimatedCost.toFixed(4) + " " + (entry.currency || "USD") : t("islandCostUnknown");
+			const context = primary && primary.context ? primary.context : null;
+			return h(
+				"section",
+				{ className: "lg-island-card" },
+				h("div", { className: "lg-island-card-head" }, h("strong", null, t("islandUsage"))),
+				h(
+					"div",
+					{ className: "lg-island-metrics" },
+					h("div", { className: "lg-island-metric" }, h("span", null, t("islandToday")), h("strong", null, islandFormatTokens(totalOf(today))), h("small", null, t("islandCacheHit") + " " + Math.round((today.cacheHitRatio || 0) * 100) + "%")),
+					h("div", { className: "lg-island-metric" }, h("span", null, t("island7d")), h("strong", null, islandFormatTokens(totalOf(seven))), h("small", null, t("islandTools") + " " + (seven.toolCallCount || 0))),
+					h("div", { className: "lg-island-metric" }, h("span", null, t("island30d")), h("strong", null, islandFormatTokens(totalOf(thirty))), h("small", null, t("islandCost") + " " + cost(thirty)))
+				),
+				context && context.window
+					? h(
+							"div",
+							{ className: "lg-island-context" },
+							h(
+								"div",
+								{ className: "lg-island-bar", "data-health": context.health || "unknown" },
+								h("span", { style: { width: Math.round(Math.min(1, Math.max(0, context.ratio || 0)) * 100) + "%" } })
+							),
+							h("span", { className: "lg-island-context-text" }, t("islandContext") + " " + islandFormatTokens(context.used) + " / " + islandFormatTokens(context.window))
+						)
+					: null,
+				h("p", { className: "lg-island-note" }, t("islandUsageNote"))
+			);
+		}
+
+		function IslandSystemCard(props) {
+			const { system, t } = props;
+			if (!system) {
+				return h("section", { className: "lg-island-card" }, h("div", { className: "lg-island-card-head" }, h("strong", null, t("islandSystem"))), h("p", { className: "lg-island-note" }, t("islandUnavailable")));
+			}
+			const cpu = system.cpu ? Math.round(system.cpu.usagePercent || 0) : null;
+			const memory = system.memory ? Math.round((system.memory.ratio || 0) * 100) : null;
+			const rss = system.process ? system.process.rssBytes : null;
+			return h(
+				"section",
+				{ className: "lg-island-card" },
+				h("div", { className: "lg-island-card-head" }, h("strong", null, t("islandSystem")), h("span", { className: "lg-island-mini" }, system.enabled ? system.platform || "" : t("islandDisabled"))),
+				h(
+					"div",
+					{ className: "lg-island-metrics" },
+					h("div", { className: "lg-island-metric" }, h("span", null, t("islandCPU")), h("strong", null, cpu === null ? t("islandUnavailable") : cpu + "%")),
+					h("div", { className: "lg-island-metric" }, h("span", null, t("islandMemory")), h("strong", null, memory === null ? t("islandUnavailable") : memory + "%"), h("small", null, system.memory ? islandFormatBytes(system.memory.usedBytes) + " / " + islandFormatBytes(system.memory.totalBytes) : "")),
+					h("div", { className: "lg-island-metric" }, h("span", null, t("islandProcess")), h("strong", null, rss === null ? t("islandUnavailable") : islandFormatBytes(rss))),
+					h("div", { className: "lg-island-metric" }, h("span", null, t("islandGPU")), h("strong", null, system.gpu ? Math.round(system.gpu.usagePercent || 0) + "%" : t("islandUnavailable"))),
+					h("div", { className: "lg-island-metric" }, h("span", null, t("islandTemp")), h("strong", null, typeof system.temperatureC === "number" ? system.temperatureC + "°C" : t("islandUnavailable")))
+				)
+			);
+		}
+
+		function IslandCapabilitiesCard(props) {
+			const { t } = props;
+			const [attempt, setAttempt] = useState(0);
+			const [data, setData] = useState(null);
+			const [health, setHealth] = useState(null);
+			const [error, setError] = useState("");
+			const [loading, setLoading] = useState(false);
+			useEffect(() => {
+				let alive = true;
+				setLoading(true);
+				setError("");
+				Promise.all([
+					fetch(API + "/island/capabilities", { credentials: "same-origin", cache: "no-store" }).then((response) => {
+						if (!response.ok) throw new Error("capabilities HTTP " + response.status);
+						return response.json();
+					}),
+					fetch(API + "/island/health", { credentials: "same-origin", cache: "no-store" }).then((response) => {
+						if (!response.ok) throw new Error("health HTTP " + response.status);
+						return response.json();
+					})
+				])
+					.then((result) => {
+						if (!alive) return;
+						setData(result[0]);
+						setHealth(result[1]);
+					})
+					.catch((failure) => {
+						if (alive) setError(String((failure && failure.message) || failure));
+					})
+					.finally(() => {
+						if (alive) setLoading(false);
+					});
+				return () => {
+					alive = false;
+				};
+			}, [attempt]);
+			const native = data && Array.isArray(data.native) ? data.native : [];
+			const plugins = data && Array.isArray(data.plugins) ? data.plugins : [];
+			return h(
+				"section",
+				{ className: "lg-island-card" },
+				h(
+					"div",
+					{ className: "lg-island-card-head" },
+					h("strong", null, t("islandCapabilities")),
+					h("button", { type: "button", className: "lg-island-link", onClick: () => setAttempt((value) => value + 1), disabled: loading }, loading ? "…" : t("islandRefresh"))
+				),
+				error ? h("p", { className: "lg-island-error" }, error) : null,
+				health
+					? h(
+							"div",
+							{ className: "lg-island-cap-line" },
+							h("span", null, "heartbeat " + health.heartbeatLagMs + "ms"),
+							h("span", null, "approvals " + health.pendingApprovals),
+							h("span", null, "questions " + health.pendingQuestions),
+							health.degradedReasons && health.degradedReasons.length ? h("span", { className: "lg-island-warn" }, health.degradedReasons.join(" · ")) : null
+						)
+					: null,
+				h(
+					"div",
+					{ className: "lg-island-cap" },
+					h("div", { className: "lg-island-cap-title" }, t("islandNative")),
+					native.slice(0, 12).map((item) =>
+						h(
+							"div",
+							{ key: item.id, className: "lg-island-cap-item" },
+							h(IslandDot, { tone: item.status === "running" ? "active" : item.status === "degraded" ? "warning" : "muted" }),
+							h("span", null, item.id),
+							h("span", { className: "lg-island-mini" }, item.version || "")
+						)
+					)
+				),
+				h(
+					"div",
+					{ className: "lg-island-cap" },
+					h("div", { className: "lg-island-cap-title" }, t("islandPlugins")),
+					plugins.length
+						? plugins.slice(0, 10).map((plugin) =>
+								h(
+									"div",
+									{ key: plugin.id, className: "lg-island-cap-item" },
+									h(IslandDot, { tone: plugin.status === "running" ? "active" : plugin.status === "stopped" ? "error" : "warning" }),
+									h("span", { className: "lg-island-cap-name" }, plugin.name || plugin.id),
+									h("span", { className: "lg-island-mini" }, plugin.status + (plugin.enabled === false ? " · off" : ""))
+								)
+							)
+						: h("p", { className: "lg-island-note" }, t("islandNoPlugins"))
+				),
+				h("p", { className: "lg-island-note" }, t("islandCapNote"))
+			);
+		}
+
+		function islandV2Ratio(context) {
+			if (!context || !Number.isFinite(context.ratio)) return null;
+			return Math.min(1, Math.max(0, context.ratio));
+		}
+
+		function islandV2LastTool(row) {
+			return row.recentTools && row.recentTools.length ? row.recentTools[row.recentTools.length - 1] : null;
+		}
+
+		function IslandV2NowCard(props) {
+			const { row, t, onOpen } = props;
+			const lastTool = islandV2LastTool(row);
+			const stepLabel = row.currentStep && row.currentStep.label ? row.currentStep.label : "";
+			const showStep = Boolean(stepLabel) && stepLabel !== (lastTool && lastTool.name);
+			const ratio = islandV2Ratio(row.context);
+			return h(
+				"button",
+				{
+					type: "button",
+					className: "li2-now",
+					"data-status": row.status,
+					"data-current": row.isCurrent ? "true" : "false",
+					onClick: () => onOpen(row.id)
+				},
+				h(
+					"span",
+					{ className: "li2-now-top" },
+					h("span", { className: "li2-now-kicker" }, row.isCurrent ? t("islandCurrent") : t("islandRunning")),
+					h("span", { className: "li2-now-status" }, islandStatusLabel(t, row))
+				),
+				h("span", { className: "li2-now-title" }, row.title),
+				h(
+					"span",
+					{ className: "li2-now-meta" },
+					h("span", null, t("islandTurn") + " " + (row.turn || 0) + (showStep ? " · " + islandShort(stepLabel, 42) : "")),
+					lastTool ? h("span", { className: "li2-now-tool" }, lastTool.name) : null,
+					row.subagentCount ? h("span", null, row.subagentCount + " " + t("islandSubagents")) : null
+				),
+				ratio === null
+					? null
+					: h(
+							"span",
+							{ className: "li2-now-context" },
+							h("span", { className: "li2-now-context-bar" }, h("i", { style: { width: Math.round(ratio * 100) + "%" } })),
+							h("span", null, Math.round(ratio * 100) + "% " + t("islandContext"))
+						)
+			);
+		}
+
+		function IslandV2FocusStrip(props) {
+			const { focus, t, actions } = props;
+			const percent = Math.round(Math.min(1, Math.max(0, focus.ratio || 0)) * 100);
+			const health = focus.ratio >= 0.9 ? "red" : focus.ratio >= 0.7 ? "yellow" : "green";
+			return h(
+				"div",
+				{ className: "li2-focus", "data-health": health },
+				h("div", { className: "li2-focus-ring", style: { "--li2-progress": percent + "%" }, "aria-hidden": "true" }, h("span", null, percent)),
+				h(
+					"span",
+					{ className: "li2-focus-copy" },
+					h("span", { className: "li2-focus-kicker" }, t("islandFocus")),
+					h("span", { className: "li2-focus-time" }, islandFormatDuration(focus.remainingMs), h("small", null, t("islandFocusRemaining"))),
+					h("span", { className: "li2-focus-sub" }, islandFormatDuration(focus.accumulatedMs) + " / " + islandFormatDuration(focus.thresholdMs) + " · " + t("islandFocusRounds") + " " + focus.reminders)
+				),
+				h("button", { type: "button", className: "li2-focus-restart", onClick: actions.restart }, t("islandFocusRestart"))
+			);
+		}
+
+		function IslandV2SessionRow(props) {
+			const { row, t, onOpen } = props;
+			const lastTool = islandV2LastTool(row);
+			const ratio = islandV2Ratio(row.context);
+			return h(
+				"button",
+				{
+					type: "button",
+					className: "li2-session",
+					"data-status": row.status,
+					"data-current": row.isCurrent ? "true" : "false",
+					onClick: () => onOpen(row.id)
+				},
+				h("span", { className: "li2-session-rail", "aria-hidden": "true" }),
+				h(
+					"span",
+					{ className: "li2-session-copy" },
+					h(
+						"span",
+						{ className: "li2-session-line" },
+						h("span", { className: "li2-session-title" }, row.title),
+						row.isCurrent ? h("span", { className: "li2-tag" }, t("islandCurrent")) : null,
+						row.completionUnread ? h("span", { className: "li2-tag", "data-tone": "accent" }, t("islandUnread")) : null
+					),
+					h(
+						"span",
+						{ className: "li2-session-meta" },
+						h("span", { className: "li2-session-status" }, islandStatusLabel(t, row)),
+						h("span", null, t("islandTurn") + " " + (row.turn || 0)),
+						lastTool ? h("span", { className: "li2-session-tool" }, lastTool.name) : null,
+						row.subagentCount ? h("span", null, row.subagentCount + " " + t("islandSubagents")) : null
+					)
+				),
+				ratio === null
+					? null
+					: h(
+							"span",
+							{ className: "li2-session-ctx" },
+							h("span", null, Math.round(ratio * 100) + "%"),
+							h("span", { className: "li2-ctx-bar" }, h("i", { style: { width: Math.round(ratio * 100) + "%" } }))
+						)
+			);
+		}
+
+		const ISLAND_TOOL_ACTIONS = {
+			read: "islandToolRead",
+			edit: "islandToolEdit",
+			write: "islandToolWrite",
+			run: "islandToolRun",
+			search: "islandToolSearch",
+			browse: "islandToolBrowse",
+			delegate: "islandToolDelegate",
+			other: "islandToolOther"
+		};
+
+		/** run_code is a wrapper: the visible verb should describe what the code
+		 * actually did (edit/read/search...), not always "run". */
+		function islandToolInnerKind(text) {
+			const code = typeof text === "string" ? text : "";
+			if (!code) return "run";
+			const counts = {};
+			const pattern = /tools\.([a-zA-Z_][\w]*)\s*\(/g;
+			let match = pattern.exec(code);
+			while (match) {
+				const inner = match[1].toLowerCase();
+				counts[inner] = (counts[inner] || 0) + 1;
+				match = pattern.exec(code);
+			}
+			if (counts.edit || counts.str_replace || counts.apply_patch) return "edit";
+			if (counts.write || counts.create_file) return "write";
+			if (counts.read || counts.read_file || counts.view) return "read";
+			if (counts.grep || counts.glob || counts.search) return "search";
+			if (counts.web_search || counts.web_fetch || counts.fetch || counts.browse) return "browse";
+			if (counts.subagent || counts.subagent_fork || counts.delegate) return "delegate";
+			return "run";
+		}
+
+		function islandToolKind(name, text) {
+			const tool = typeof name === "string" ? name.toLowerCase() : "";
+			if (tool === "read" || tool === "read_file" || tool === "view" || tool === "open_file") return "read";
+			if (tool === "edit" || tool === "str_replace" || tool === "str-replace" || tool === "apply_patch") return "edit";
+			if (tool === "write" || tool === "create_file") return "write";
+			if (tool === "run_code" || tool === "execute") return islandToolInnerKind(text);
+			if (tool === "pwsh" || tool === "shell" || tool === "bash" || tool === "terminal" || tool === "terminal_send") return "run";
+			if (tool === "grep" || tool === "glob" || tool === "search") return "search";
+			if (tool === "web_search" || tool === "web_fetch" || tool === "fetch" || tool === "browse") return "browse";
+			if (tool === "subagent" || tool === "subagent_fork" || tool === "delegate") return "delegate";
+			return "other";
+		}
+
+		function islandToolDetailText(tool) {
+			return tool && tool.detail && typeof tool.detail.text === "string" ? tool.detail.text : "";
+		}
+
+		function islandToolFirstLine(tool) {
+			return islandToolDetailText(tool).split(/\r?\n/).map((part) => part.trim()).find(Boolean) || "";
+		}
+
+		function islandToolDescription(tool) {
+			const text = islandToolDetailText(tool);
+			const match = text.match(/(?:^|[,{\s])description\s*:\s*["']([^"']{2,120})["']/);
+			return match ? match[1].trim() : "";
+		}
+
+		function islandToolBaseName(value) {
+			const clean = String(value || "").trim().replace(/^["']|["']$/g, "");
+			const parts = clean.split(/[\\/]/).filter(Boolean);
+			return parts.length ? parts[parts.length - 1] : clean;
+		}
+
+		/** Plain-language step text instead of the raw run_code body: a normal
+		 * user should see "运行 · 构建客户端", never "const a=await tools.edit". */
+		function islandToolLabel(tool, t) {
+			const kind = islandToolKind(tool && tool.name, islandToolDetailText(tool));
+			return t(ISLAND_TOOL_ACTIONS[kind] || "islandToolOther");
+		}
+
+		function islandToolTarget(tool) {
+			if (!tool) return "";
+			const kind = islandToolKind(tool.name, islandToolDetailText(tool));
+			const detail = tool.detail && typeof tool.detail === "object" ? tool.detail : {};
+			const text = islandToolDetailText(tool);
+			const first = islandToolFirstLine(tool);
+			const description = islandToolDescription(tool);
+			if (description && (kind === "run" || kind === "delegate" || kind === "other")) return islandShort(description, 64);
+			const pathMatch = text.match(/(?:file_path|filePath|path)\s*[:=]\s*["']([^"']+)["']/);
+			if (pathMatch) return islandToolBaseName(pathMatch[1]);
+			if (kind === "read" || kind === "edit" || kind === "write") {
+				if (detail.kind === "path") return islandToolBaseName(first);
+				if (detail.kind === "code" && first && !/\s/.test(first) && /[\\/]/.test(first)) return islandToolBaseName(first);
+			}
+			if (kind === "search") return first ? islandShort(first, 56) : "";
+			if (kind === "browse") {
+				if (detail.kind === "url" && first) {
+					try { return new URL(first).hostname; } catch { return islandShort(first, 56); }
+				}
+				return first ? islandShort(first, 56) : "";
+			}
+			if (description) return islandShort(description, 64);
+			if (detail.kind === "query" || detail.kind === "url") return first ? islandShort(first, 56) : "";
+			return "";
+		}
+
+		function islandDeckStep(tool, t) {
+			if (!tool) return { label: "—", target: "" };
+			return { label: islandToolLabel(tool, t), target: islandToolTarget(tool) };
+		}
+
+		const ISLAND_LOCALE_TAGS = {
+			zh: "zh-CN",
+			en: "en-US",
+			de: "de-DE",
+			es: "es-ES",
+			fr: "fr-FR",
+			ja: "ja-JP",
+			pt: "pt-BR",
+			ru: "ru-RU"
+		};
+
+		function islandLocaleTag(lang) {
+			return ISLAND_LOCALE_TAGS[lang] || "en-US";
+		}
+
+		function islandLunarText(lang, date) {
+			if (lang !== "zh") return "";
+			try {
+				const parts = new Intl.DateTimeFormat("zh-CN-u-ca-chinese", { month: "long", day: "numeric" }).formatToParts(date);
+				const month = (parts.find((part) => part.type === "month")?.value || "").replace(/日$/, "");
+				const rawDay = (parts.find((part) => part.type === "day")?.value || "").replace(/日$/, "");
+				const dayValue = Number(rawDay.replace(/\D/g, ""));
+				const digits = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+				let day = "";
+				if (Number.isFinite(dayValue) && dayValue > 0) {
+					if (dayValue <= 10) day = dayValue === 10 ? "十" : digits[dayValue];
+					else if (dayValue < 20) day = "十" + digits[dayValue - 10];
+					else if (dayValue === 20) day = "二十";
+					else if (dayValue < 30) day = "二十" + digits[dayValue - 20];
+					else if (dayValue === 30) day = "三十";
+					else day = String(dayValue);
+				} else {
+					day = rawDay;
+				}
+				return (month + day).trim();
+			} catch (error) {
+				return "";
+			}
+		}
+
+		/** DeepSeek off-peak is 00:30-08:30 Beijing time; everything else is peak. */
+		function islandPeakNow(date) {
+			try {
+				const parts = new Intl.DateTimeFormat("en-GB", {
+					timeZone: "Asia/Shanghai",
+					hour: "2-digit",
+					minute: "2-digit",
+					hourCycle: "h23"
+				}).formatToParts(date);
+				const hour = Number(parts.find((part) => part.type === "hour")?.value);
+				const minute = Number(parts.find((part) => part.type === "minute")?.value);
+				const total = hour * 60 + minute;
+				return !(total >= 30 && total < 510);
+			} catch (error) {
+				const total = date.getHours() * 60 + date.getMinutes();
+				return !(total >= 30 && total < 510);
+			}
+		}
+
+		function islandWeatherGlyph(code, isDay) {
+			const value = Number(code);
+			if (!Number.isFinite(value)) return "·";
+			if (value === 0) return isDay === false ? "☾" : "☀";
+			if (value <= 2) return "⛅";
+			if (value === 3) return "☁";
+			if (value === 45 || value === 48) return "≋";
+			if ((value >= 51 && value <= 67) || (value >= 80 && value <= 82)) return "☂";
+			if ((value >= 71 && value <= 77) || value === 85 || value === 86) return "❄";
+			if (value >= 95) return "⚡";
+			return "·";
+		}
+
+		function islandWeatherView(weather) {
+			if (!weather || weather.enabled === false) return null;
+			if (weather.status === "loading") return { glyph: "·", text: "…", title: "" };
+			if (weather.status === "disabled" || weather.status === "error") return null;
+			const temperature = Number(weather.temperatureC);
+			const city = String(weather.city || "").trim();
+			const high = Number(weather.highC);
+			const low = Number(weather.lowC);
+			const title = [
+				city,
+				Number.isFinite(high) && Number.isFinite(low) ? "最高 " + Math.round(high) + "° / 最低 " + Math.round(low) + "°" : ""
+			].filter(Boolean).join(" · ");
+			return {
+				glyph: islandWeatherGlyph(weather.weatherCode, weather.isDay),
+				text: (Number.isFinite(temperature) ? Math.round(temperature) + "°" : "—") + (city ? " " + city : ""),
+				title
+			};
+		}
+
+		/** Normalize a 7-day forecast whether it came from the host or the
+		 * browser fallback. Older payloads only carried today's high/low. */
+		function islandWeatherDailyList(weather) {
+			if (!weather) return [];
+			const source = Array.isArray(weather.daily) ? weather.daily : [];
+			const days = source.slice(0, 7).map((day) => ({
+				date: String(day.date || ""),
+				code: Number(day.weatherCode ?? day.code),
+				highC: Number.isFinite(Number(day.highC)) ? Number(day.highC) : null,
+				lowC: Number.isFinite(Number(day.lowC)) ? Number(day.lowC) : null,
+				precipProb: Number.isFinite(Number(day.precipProb)) ? Number(day.precipProb) : null
+			}));
+			if (days.length) return days;
+			if (Number.isFinite(Number(weather.highC)) || Number.isFinite(Number(weather.lowC))) {
+				return [{
+					date: "",
+					code: Number(weather.weatherCode),
+					highC: Number.isFinite(Number(weather.highC)) ? Number(weather.highC) : null,
+					lowC: Number.isFinite(Number(weather.lowC)) ? Number(weather.lowC) : null,
+					precipProb: null
+				}];
+			}
+			return [];
+		}
+
+		function islandWeatherDayLabel(index, dateText, lang, t) {
+			if (index === 0) return t("islandToday");
+			if (!dateText) return "·";
+			try {
+				return new Intl.DateTimeFormat(islandLocaleTag(lang), { weekday: "short" }).format(new Date(dateText + "T12:00:00"));
+			} catch (error) {
+				return "·";
+			}
+		}
+
+		function islandChineseDay(value) {
+			const dayValue = Number(value);
+			const digits = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+			if (!Number.isFinite(dayValue) || dayValue <= 0) return "";
+			if (dayValue <= 10) return dayValue === 10 ? "十" : digits[dayValue];
+			if (dayValue < 20) return "十" + digits[dayValue - 10];
+			if (dayValue === 20) return "二十";
+			if (dayValue < 30) return "二十" + digits[dayValue - 20];
+			if (dayValue === 30) return "三十";
+			return String(dayValue);
+		}
+
+		function islandLunarDayText(lang, date) {
+			if (lang !== "zh") return "";
+			try {
+				const parts = new Intl.DateTimeFormat("zh-CN-u-ca-chinese", { day: "numeric" }).formatToParts(date);
+				const rawDay = (parts.find((part) => part.type === "day")?.value || "").replace(/\D/g, "");
+				return islandChineseDay(rawDay);
+			} catch (error) {
+				return "";
+			}
+		}
+
+		function islandDateKey(date) {
+			return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+		}
+
+		function islandWeekdayLabels(lang) {
+			if (lang === "zh") return ["一", "二", "三", "四", "五", "六", "日"];
+			try {
+				const formatter = new Intl.DateTimeFormat(islandLocaleTag(lang), { weekday: "narrow" });
+				return Array.from({ length: 7 }, (_, index) => formatter.format(new Date(2024, 0, 1 + index)));
+			} catch (error) {
+				return ["M", "T", "W", "T", "F", "S", "S"];
+			}
+		}
+
+		/** Monday-first 6x7 month grid. Lunar days are only computed for the
+		 * visible month, never for the hidden clock ticks. */
+		function islandCalendarDays(monthDate, today, lang) {
+			const year = monthDate.getFullYear();
+			const month = monthDate.getMonth();
+			const first = new Date(year, month, 1);
+			const lead = (first.getDay() + 6) % 7;
+			const start = new Date(year, month, 1 - lead);
+			const todayKey = islandDateKey(today);
+			return Array.from({ length: 42 }, (_, index) => {
+				const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index);
+				return {
+					date,
+					key: islandDateKey(date),
+					inMonth: date.getMonth() === month,
+					today: islandDateKey(date) === todayKey,
+					weekend: date.getDay() === 0 || date.getDay() === 6,
+					lunar: islandLunarDayText(lang, date)
+				};
+			});
+		}
+
+		function islandCalendarTitle(monthDate, lang) {
+			try {
+				return new Intl.DateTimeFormat(islandLocaleTag(lang), { year: "numeric", month: "long" }).format(monthDate);
+			} catch (error) {
+				return monthDate.getFullYear() + " / " + (monthDate.getMonth() + 1);
+			}
+		}
+
+		function islandTodayTokens(hostState, primary) {
+			const today = hostState && hostState.usageWindows ? hostState.usageWindows.today : null;
+			if (today) {
+				const total =
+					(Number(today.uncachedInputTokens) || 0) +
+					(Number(today.cacheReadTokens) || 0) +
+					(Number(today.cacheWriteTokens) || 0) +
+					(Number(today.outputTokens) || 0);
+				if (total > 0) return total;
+			}
+			const context = primary && primary.context ? Number(primary.context.used) || 0 : 0;
+			return context;
+		}
+
+		function islandMoney(value, currency, lang) {
+			const number = Number(value);
+			if (!Number.isFinite(number)) return "—";
+			try {
+				return new Intl.NumberFormat(islandLocaleTag(lang), {
+					style: "currency",
+					currency: currency || "CNY",
+					maximumFractionDigits: 2
+				}).format(number);
+			} catch (error) {
+				return "¥" + number.toFixed(2);
+			}
+		}
+
+		function islandStepSummary(row, t, lastTool) {
+			const step = islandDeckStep(lastTool, t);
+			if (row.status === "tool_running" && lastTool) return step.label + (step.target ? " · " + step.target : "");
+			if (row.status === "awaiting_approval" || row.status === "awaiting_input") return islandStatusLabel(t, row);
+			if (row.status === "failed") return islandStatusLabel(t, row) + (row.error ? " · " + islandShort(row.error, 42) : "");
+			if (row.status === "completed") return islandStatusLabel(t, row) + (row.turn ? " · " + t("islandTurn") + " " + row.turn : "");
+			return islandStatusLabel(t, row);
+		}
+
+		function islandDecodeLiteral(raw) {
+			const text = String(raw || "").trim();
+			if (!text) return "";
+			try {
+				if (text[0] === '"' || text[0] === "'") return JSON.parse(text[0] === "'" ? '"' + text.slice(1, -1).replace(/\\'/g, "'").replace(/"/g, '\\"') + '"' : text);
+				if (text[0] === "\u0060" && text[text.length - 1] === "\u0060") {
+					return text.slice(1, -1).replace(/\\\u0060/g, "\u0060").replace(/\\\\/g, "\\");
+				}
+			} catch (error) {
+				/* escape decoding is best effort */
+			}
+			return text.replace(/^["'\u0060]|["'\u0060]$/g, "");
+		}
+
+		/** The step detail is already in the event payload: run_code edit calls
+		 * carry the exact old_string/new_string. Parse those, never synthesize. */
+		function islandStepDiff(tool) {
+			if (!tool) return null;
+			const text = islandToolDetailText(tool);
+			if (!text) return null;
+			const kind = islandToolKind(tool.name, text);
+			if (kind !== "edit" && kind !== "write") return null;
+			const literalSource = "(\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*')";
+			const oldMatch = new RegExp("old_string\\s*:\\s*" + literalSource).exec(text);
+			const newMatch = new RegExp("new_string\\s*:\\s*" + literalSource).exec(text);
+			const pathMatch = new RegExp("(?:file_path|filePath|path)\\s*:\\s*" + literalSource).exec(text);
+			const path = pathMatch ? islandDecodeLiteral(pathMatch[1]) : "";
+			if (kind === "write") {
+				const contentMatch = new RegExp("content\\s*:\\s*" + literalSource).exec(text);
+				if (!contentMatch) return null;
+				return { kind, path, before: "", after: islandDecodeLiteral(contentMatch[1]), truncated: Boolean(tool.detail && tool.detail.truncated) };
+			}
+			if (!oldMatch && !newMatch) return null;
+			return {
+				kind,
+				path,
+				before: oldMatch ? islandDecodeLiteral(oldMatch[1]) : "",
+				after: newMatch ? islandDecodeLiteral(newMatch[1]) : "",
+				truncated: Boolean(tool.detail && tool.detail.truncated)
+			};
+		}
+
+		function islandDiffLines(before, after) {
+			const a = String(before || "").split("\n");
+			const b = String(after || "").split("\n");
+			const n = a.length;
+			const m = b.length;
+			const ops = [];
+			if (n * m > 250000) {
+				a.forEach((text) => ops.push({ type: "del", text }));
+				b.forEach((text) => ops.push({ type: "add", text }));
+			} else {
+				const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+				for (let i = n - 1; i >= 0; i -= 1) {
+					for (let j = m - 1; j >= 0; j -= 1) {
+						dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+					}
+				}
+				let i = 0;
+				let j = 0;
+				while (i < n && j < m) {
+					if (a[i] === b[j]) {
+						ops.push({ type: "same", text: a[i] });
+						i += 1;
+						j += 1;
+					} else if (dp[i + 1][j] >= dp[i][j + 1]) {
+						ops.push({ type: "del", text: a[i] });
+						i += 1;
+					} else {
+						ops.push({ type: "add", text: b[j] });
+						j += 1;
+					}
+				}
+				while (i < n) ops.push({ type: "del", text: a[i++] });
+				while (j < m) ops.push({ type: "add", text: b[j++] });
+			}
+			const keep = new Set();
+			ops.forEach((op, index) => {
+				if (op.type === "same") return;
+				for (let k = Math.max(0, index - 2); k <= Math.min(ops.length - 1, index + 2); k += 1) keep.add(k);
+			});
+			const lines = [];
+			let skipped = 0;
+			ops.forEach((op, index) => {
+				if (keep.has(index)) {
+					if (skipped > 0) {
+						lines.push({ type: "gap", text: "…" });
+						skipped = 0;
+					}
+					lines.push(op);
+				} else {
+					skipped += 1;
+				}
+			});
+			if (skipped > 0) lines.push({ type: "gap", text: "…" });
+			let added = 0;
+			let removed = 0;
+			ops.forEach((op) => {
+				if (op.type === "add") added += 1;
+				if (op.type === "del") removed += 1;
+			});
+			return { lines: lines.slice(0, 180), added, removed };
+		}
+
+		function IslandConsole(props) {
+			const { hostState, primary, t, lang, hostSub, onCollapse, settings } = props;
+			const [now, setNow] = useState(() => new Date());
+			const [fallbackWeather, setFallbackWeather] = useState(null);
+			const [calendarOpen, setCalendarOpen] = useState(false);
+			const [forecastOpen, setForecastOpen] = useState(false);
+			const [selectedDay, setSelectedDay] = useState("");
+			const [calendarMonth, setCalendarMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+			const calendarCache = useRef({ key: "", days: [] });
+			useEffect(() => {
+				const timer = setInterval(() => setNow(new Date()), 1000);
+				return () => clearInterval(timer);
+			}, []);
+			const hostWeather = hostState && hostState.weather ? hostState.weather : null;
+			const citySetting = String((settings && settings.islandWeatherCity) || "").trim();
+			const city = citySetting && citySetting.toLowerCase() !== "auto" ? citySetting : "";
+			// A host started before the city setting (or on a different network)
+			// must not win over the configured city.
+			const hostCity = String((hostWeather && hostWeather.city) || "").trim();
+			const hostCityMatches = !city || !hostCity || hostCity.includes(city) || city.includes(hostCity);
+			const hostUsable = Boolean(hostCityMatches && hostWeather && (hostWeather.status === "ready" || hostWeather.status === "stale"));
+			// Prefer the configured city: network egress geolocates to Jiaxing while
+			// the user is in Hangzhou. IP is only a fallback when no city is set.
+			useEffect(() => {
+				if (hostUsable) return undefined;
+				let cancelled = false;
+				const cacheKey = "dsh-liquid-glass.island.weather.v2";
+				try {
+					const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
+					const fresh = cached && cached.weather && Date.now() - Number(cached.at || 0) < 1800000;
+					const sameCity = !city || cached.city === city;
+					if (fresh && sameCity) {
+						setFallbackWeather(cached.weather);
+						return undefined;
+					}
+				} catch (error) {
+					/* private mode */
+				}
+				setFallbackWeather((previous) => {
+					if (previous && previous.status === "ready" && (!city || previous.city === city)) return previous;
+					return { enabled: true, status: "loading", city, region: "", source: "client", daily: [] };
+				});
+				const geocode = async (name) => {
+					const url = "https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(name) + "&count=5&language=zh&format=json";
+					const response = await fetch(url, { cache: "no-store" });
+					if (!response.ok) return null;
+					const data = await response.json();
+					const hit = Array.isArray(data.results) ? data.results[0] : null;
+					if (!hit) return null;
+					const latitude = Number(hit.latitude);
+					const longitude = Number(hit.longitude);
+					if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+					return {
+						latitude,
+						longitude,
+						city: hit.name || name,
+						region: [hit.admin1, hit.country].filter(Boolean).join(" · "),
+						source: "city"
+					};
+				};
+				const ipPlace = async () => {
+					for (const provider of [
+						{ url: "https://ipwho.is/", read: (data) => ({ latitude: data.latitude, longitude: data.longitude, city: data.city, region: [data.region, data.country].filter(Boolean).join(" · ") }) },
+						{ url: "https://ipapi.co/json/", read: (data) => ({ latitude: data.latitude, longitude: data.longitude, city: data.city, region: [data.region, data.country_name].filter(Boolean).join(" · ") }) }
+					]) {
+						try {
+							const response = await fetch(provider.url, { cache: "no-store" });
+							if (!response.ok) continue;
+							const place = provider.read(await response.json());
+							if (Number.isFinite(Number(place.latitude)) && Number.isFinite(Number(place.longitude))) {
+								return { ...place, source: "ip" };
+							}
+						} catch (error) {
+							/* try the next provider */
+						}
+					}
+					return null;
+				};
+				const load = async () => {
+					try {
+						const place = city ? await geocode(city) : await ipPlace();
+						if (!place) {
+							if (!cancelled) setFallbackWeather({ enabled: true, status: "error", city, region: "", source: "client", daily: [] });
+							return;
+						}
+						const url =
+							"https://api.open-meteo.com/v1/forecast?latitude=" +
+							Number(place.latitude).toFixed(4) +
+							"&longitude=" +
+							Number(place.longitude).toFixed(4) +
+							"&current=temperature_2m,apparent_temperature,is_day,weather_code,relative_humidity_2m,wind_speed_10m,precipitation" +
+							"&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max" +
+							"&timezone=auto&forecast_days=7";
+						const response = await fetch(url, { cache: "no-store" });
+						if (!response.ok) throw new Error("forecast " + response.status);
+						const data = await response.json();
+						const current = data.current || {};
+						const daily = data.daily || {};
+						const dates = Array.isArray(daily.time) ? daily.time : [];
+						const dailyList = dates.slice(0, 7).map((date, index) => ({
+							date,
+							weatherCode: Array.isArray(daily.weather_code) ? daily.weather_code[index] : null,
+							highC: Array.isArray(daily.temperature_2m_max) ? daily.temperature_2m_max[index] : null,
+							lowC: Array.isArray(daily.temperature_2m_min) ? daily.temperature_2m_min[index] : null,
+							precipProb: Array.isArray(daily.precipitation_probability_max) ? daily.precipitation_probability_max[index] : null,
+							sunrise: Array.isArray(daily.sunrise) ? daily.sunrise[index] : "",
+							sunset: Array.isArray(daily.sunset) ? daily.sunset[index] : "",
+							uv: Array.isArray(daily.uv_index_max) ? daily.uv_index_max[index] : null
+						}));
+						const weather = {
+							enabled: true,
+							status: "ready",
+							city: place.city || city || "",
+							region: place.region || "",
+							source: place.source,
+							latitude: Number(place.latitude),
+							longitude: Number(place.longitude),
+							timezone: data.timezone || "",
+							temperatureC: current.temperature_2m,
+							apparentC: current.apparent_temperature,
+							humidity: current.relative_humidity_2m,
+							windKph: current.wind_speed_10m,
+							precipitationMm: current.precipitation,
+							weatherCode: current.weather_code,
+							isDay: current.is_day === 1,
+							highC: dailyList[0] ? dailyList[0].highC : null,
+							lowC: dailyList[0] ? dailyList[0].lowC : null,
+							daily: dailyList,
+							observedAt: current.time ? Date.parse(current.time) : Date.now(),
+							fetchedAt: Date.now()
+						};
+						if (cancelled) return;
+						setFallbackWeather(weather);
+						try {
+							localStorage.setItem(cacheKey, JSON.stringify({ at: Date.now(), city, weather }));
+						} catch (error) {
+							/* private mode */
+						}
+					} catch (error) {
+						if (!cancelled) {
+							setFallbackWeather((previous) => previous && previous.status === "ready" ? previous : { enabled: true, status: "error", city, region: "", source: "client", daily: [] });
+						}
+					}
+				};
+				load();
+				const timer = setInterval(load, 1800000);
+				return () => {
+					cancelled = true;
+					clearInterval(timer);
+				};
+			}, [hostUsable, city]);
+			const tag = islandLocaleTag(lang);
+			let time = "";
+			try {
+				const parts = new Intl.DateTimeFormat("en-GB", {
+					hour: "2-digit",
+					minute: "2-digit",
+					second: "2-digit",
+					hourCycle: "h23"
+				}).formatToParts(now);
+				time = ["hour", "minute", "second"].map((type) => parts.find((part) => part.type === type)?.value || "00").join(":");
+			} catch (error) {
+				time = [now.getHours(), now.getMinutes(), now.getSeconds()].map((value) => String(value).padStart(2, "0")).join(":");
+			}
+			let date = "";
+			let weekday = "";
+			try {
+				date = new Intl.DateTimeFormat(tag, { year: "numeric", month: "long", day: "numeric" }).format(now);
+				weekday = new Intl.DateTimeFormat(tag, { weekday: "long" }).format(now);
+			} catch (error) {
+				date = now.toLocaleDateString();
+			}
+			const lunar = islandLunarText(lang, now);
+			const weather = hostUsable ? hostWeather : fallbackWeather;
+			const weatherView = islandWeatherView(weather);
+			const forecastDays = islandWeatherDailyList(weather);
+			const today = islandTodayTokens(hostState, primary);
+			const balanceRaw = hostState ? hostState.apiBalance : null;
+			const balance =
+				typeof balanceRaw === "number"
+					? balanceRaw
+					: balanceRaw && typeof balanceRaw === "object" && Number.isFinite(Number(balanceRaw.amount))
+						? Number(balanceRaw.amount)
+						: null;
+			const currency = (balanceRaw && typeof balanceRaw === "object" && balanceRaw.currency) || (hostState && hostState.currency) || "CNY";
+			const peak = islandPeakNow(now);
+			const todayKey = islandDateKey(now);
+			const selected = selectedDay || todayKey;
+			const calendarKey = islandDateKey(calendarMonth) + "|" + lang;
+			if (calendarOpen && calendarCache.current.key !== calendarKey) {
+				calendarCache.current = { key: calendarKey, days: islandCalendarDays(calendarMonth, now, lang) };
+			}
+			const calendarDays = calendarCache.current.days;
+			const selectedCell = calendarDays.find((day) => day.key === selected) || null;
+			let selectedText = "";
+			if (selectedCell) {
+				try {
+					selectedText = new Intl.DateTimeFormat(tag, { month: "long", day: "numeric", weekday: "long" }).format(selectedCell.date);
+				} catch (error) {
+					selectedText = selectedCell.key;
+				}
+			}
+			const shiftMonth = (delta) => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + delta, 1));
+			const toggleCalendar = () => {
+				setForecastOpen(false);
+				setCalendarOpen((value) => !value);
+			};
+			const toggleForecast = () => {
+				setCalendarOpen(false);
+				setForecastOpen((value) => !value);
+			};
+			const weatherReady = Boolean(weather && (weather.status === "ready" || weather.status === "stale"));
+			const weatherBits = weather && weatherReady ? [
+				Number.isFinite(Number(weather.apparentC)) ? t("islandFeels") + " " + Math.round(Number(weather.apparentC)) + "°" : "",
+				Number.isFinite(Number(weather.humidity)) ? t("islandHumidity") + " " + Math.round(Number(weather.humidity)) + "%" : "",
+				Number.isFinite(Number(weather.windKph)) ? t("islandWind") + " " + Math.round(Number(weather.windKph)) + " km/h" : ""
+			].filter(Boolean) : [];
+			const calendarPop = calendarOpen && h(
+				"div",
+				{ className: "li2-calendar", onClick: (event) => event.stopPropagation() },
+				h(
+					"div",
+					{ className: "li2-cal-head" },
+					h("button", { type: "button", className: "li2-cal-nav", title: "Previous month", onClick: () => shiftMonth(-1) }, "‹"),
+					h("b", null, islandCalendarTitle(calendarMonth, lang)),
+					h("button", { type: "button", className: "li2-cal-nav", title: "Next month", onClick: () => shiftMonth(1) }, "›")
+				),
+				h(
+					"div",
+					{ className: "li2-cal-week", "aria-hidden": "true" },
+					islandWeekdayLabels(lang).map((label, index) => h("span", { key: index }, label))
+				),
+				h(
+					"div",
+					{ className: "li2-cal-grid" },
+					calendarDays.map((day) =>
+						h(
+							"button",
+							{
+								key: day.key,
+								type: "button",
+								className: "li2-cal-day",
+								"data-outside": day.inMonth ? "false" : "true",
+								"data-today": day.today ? "true" : "false",
+								"data-weekend": day.weekend ? "true" : "false",
+								"data-selected": day.key === selected ? "true" : "false",
+								"aria-label": day.key,
+								onClick: () => setSelectedDay(day.key)
+							},
+							h("b", null, String(day.date.getDate())),
+							day.lunar ? h("small", null, day.lunar) : null
+						)
+					)
+				),
+				h(
+					"div",
+					{ className: "li2-cal-foot" },
+					h("span", null, selectedText),
+					h(
+						"button",
+						{
+							type: "button",
+							className: "li2-cal-today",
+							onClick: () => {
+								setSelectedDay(todayKey);
+								setCalendarMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+							}
+						},
+						t("islandCalendarToday")
+					)
+				)
+			);
+			const forecastPop = forecastOpen && h(
+				"div",
+				{ className: "li2-forecast", onClick: (event) => event.stopPropagation() },
+				h(
+					"div",
+					{ className: "li2-forecast-head" },
+					h("div", null, h("b", null, (weather && weather.city) || city || t("islandWeather")), h("small", null, (weather && weather.region) || "")),
+					h("button", { type: "button", className: "li2-cal-nav", title: t("islandCollapse"), onClick: () => setForecastOpen(false) }, "×")
+				),
+				weatherReady && weatherView
+					? h(
+							"div",
+							{ className: "li2-forecast-now" },
+							h("i", { "aria-hidden": "true" }, weatherView.glyph),
+							h("b", null, Number.isFinite(Number(weather.temperatureC)) ? Math.round(Number(weather.temperatureC)) + "°" : "—"),
+							h("div", null, weatherBits.length ? h("span", null, weatherBits.join(" · ")) : null, h("small", null, weatherView.title || ""))
+						)
+					: h("div", { className: "li2-forecast-empty" }, weather && weather.status === "loading" ? t("islandWeatherLoading") : t("islandWeatherEmpty")),
+				forecastDays.length
+					? h(
+							"div",
+							{ className: "li2-forecast-days" },
+							forecastDays.map((day, index) => h(
+								"div",
+								{ key: day.date || index, className: "li2-forecast-day", "data-today": index === 0 ? "true" : "false" },
+								h("span", { className: "li2-forecast-name" }, islandWeatherDayLabel(index, day.date, lang, t)),
+								h("i", { "aria-hidden": "true" }, islandWeatherGlyph(day.code, true)),
+								h("b", null, (Number.isFinite(Number(day.highC)) ? Math.round(Number(day.highC)) : "—") + "°"),
+								h("small", null, (Number.isFinite(Number(day.lowC)) ? Math.round(Number(day.lowC)) : "—") + "°"),
+								h("em", null, Number.isFinite(Number(day.precipProb)) && Number(day.precipProb) > 0 ? "☂ " + Math.round(Number(day.precipProb)) + "%" : "")
+							))
+						)
+					: null
+			);
+			return h(
+				"div",
+				{ className: "li2-head li2-console", "data-open": calendarOpen || forecastOpen ? "true" : "false" },
+				h(
+					"div",
+					{ className: "li2-console-main" },
+					h(
+						"div",
+						{ className: "li2-console-clock" },
+						h("b", null, time),
+						h(
+							"button",
+							{ type: "button", className: "li2-console-date", title: t("islandCalendar"), "aria-expanded": calendarOpen ? "true" : "false", onClick: toggleCalendar },
+							h("span", null, date),
+							h("span", { className: "li2-console-week" }, weekday),
+							lunar ? h("em", null, "农历 " + lunar) : null
+						)
+					),
+					h(
+						"div",
+						{ className: "li2-console-stat" },
+						h(
+							"div",
+							{ className: "li2-console-chips" },
+							h("span", { className: "li2-chip li2-chip--peak", "data-peak": peak ? "true" : "false" }, peak ? t("islandPeak") : t("islandOffPeak")),
+							h("span", { className: "li2-chip li2-chip--balance", title: t("islandApiBalanceHint") }, t("islandApiBalance") + " " + (balance !== null ? islandMoney(balance, currency, lang) : "—"))
+						),
+						h(
+							"div",
+							{ className: "li2-console-weather-row" },
+							h("span", { className: "li2-console-used" }, t("islandDeckUsed") + " " + islandFormatTokens(today)),
+							weatherView
+								? h(
+										"button",
+										{ type: "button", className: "li2-weather", title: weatherView.title || t("islandWeatherForecast"), "aria-expanded": forecastOpen ? "true" : "false", onClick: toggleForecast },
+										h("i", { "aria-hidden": "true" }, weatherView.glyph),
+										h("span", null, weatherView.text),
+										h("em", { "aria-hidden": "true" }, "⌄")
+									)
+								: h("span", { className: "li2-weather li2-weather--none" }, t("islandWeatherEmpty"))
+						)
+					)
+				),
+				h(
+					"div",
+					{ className: "li2-console-sub" },
+					h("span", { className: "li2-live", "data-live": hostState ? "true" : "false" }, h("i", { "aria-hidden": "true" }), hostSub),
+					h(
+						"button",
+						{ type: "button", className: "li2-close", title: t("islandCollapse"), "aria-label": t("islandCollapse"), onClick: onCollapse },
+						h("span", { "aria-hidden": "true" }, "×")
+					)
+				),
+				calendarPop,
+				forecastPop
+			);
+		}
+
+		/** Scroll mode is one conversation per viewport, not another compact
+		 * list: the card fills the deck height and follows the hand-drawn
+		 * console (status, tokens, approval, prev/current step, context). */
+		function IslandV2DeckCard(props) {
+			const { row, t, onOpen, index, total, lang, offset } = props;
+			const [stepDetail, setStepDetail] = useState(null);
+			const usage = row.usage || {};
+			const context = row.context || {};
+			const tools = Array.isArray(row.recentTools) ? row.recentTools : [];
+			const lastTool = tools.length ? tools[tools.length - 1] : null;
+			const prevTool = tools.length > 1 ? tools[tools.length - 2] : null;
+			const stepLabel = row.currentStep && row.currentStep.label ? row.currentStep.label : "";
+			const input = Number(usage.inputTokens) || 0;
+			const output = Number(usage.outputTokens) || 0;
+			const hit = Number(usage.cacheReadTokens) || 0;
+			const miss = (Number(usage.uncachedInputTokens) || 0) + (Number(usage.cacheWriteTokens) || 0);
+			const window = Number(context.window) || 0;
+			const used = Number(context.used) || input + output;
+			const totalTokens = input + output;
+			const remaining = window > 0 ? Math.max(0, window - used) : 0;
+			const ratio = window > 0 ? Math.min(1, Math.max(0, used / window)) : 0;
+			const pending = row.pending || null;
+			const detail = islandApprovalDetail(row, pending);
+			const reason = islandApprovalReason(row, pending, lang);
+			const pendingApproval = Boolean(pending || row.approval);
+			const approvalLine = pendingApproval
+				? reason || (detail && detail.text ? detail.text.split(/\r?\n/).map((part) => part.trim()).find(Boolean) || "" : "")
+				: "";
+			const approvalTool = (pending && pending.toolName) || (row.approval && row.approval.toolName) || "";
+			const active = row.status === "thinking" || row.status === "tool_running";
+			const stepAttrs = (tool, label, extraClass) => {
+				const attrs = { className: "li2-deck-step" + (extraClass ? " " + extraClass : "") };
+				const diff = islandStepDiff(tool);
+				if (diff && (diff.before || diff.after)) {
+					attrs["data-detail"] = "true";
+					attrs.role = "button";
+					attrs.tabIndex = offset === 0 || offset === undefined ? 0 : -1;
+					attrs.title = t("islandDiffTitle");
+					attrs.onClick = (event) => {
+						event.stopPropagation();
+						setStepDetail({ label, diff });
+					};
+					attrs.onKeyDown = (event) => {
+						if (event.key === "Enter" || event.key === " ") {
+							event.preventDefault();
+							event.stopPropagation();
+							setStepDetail({ label, diff });
+						}
+					};
+				}
+				return attrs;
+			};
+			const onKeyDown = (event) => {
+				if (event.key === "Enter" || event.key === " ") {
+					event.preventDefault();
+					onOpen(row.id);
+				}
+			};
+			const diffView = stepDetail ? islandDiffLines(stepDetail.diff.before, stepDetail.diff.after) : null;
+			return h(
+				"article",
+				{
+					className: "li2-deck-card",
+					"data-status": row.status,
+					"data-current": row.isCurrent ? "true" : "false",
+					role: "button",
+					tabIndex: offset === 0 || offset === undefined ? 0 : -1,
+					"aria-label": row.title,
+					onClick: () => onOpen(row.id),
+					onKeyDown
+				},
+				h(
+					"div",
+					{ className: "li2-deck-head" },
+					h("span", { className: "li2-deck-index" }, String(index + 1).padStart(2, "0") + " / " + String(total).padStart(2, "0")),
+					h(IslandDot, { tone: active ? "active" : row.status }),
+					h("span", { className: "li2-deck-status" }, islandStatusLabel(t, row)),
+					row.isCurrent ? h("span", { className: "li2-tag" }, t("islandCurrent")) : null,
+					h("span", { className: "li2-deck-head-tokens" }, t("islandDeckUsed") + " " + islandFormatTokens(used)),
+					window ? h("span", { className: "li2-deck-head-left" }, t("islandDeckLeft") + " " + islandFormatTokens(remaining)) : null
+				),
+				h("div", { className: "li2-deck-title" }, row.title),
+				h("div", { className: "li2-deck-summary" }, h("span", { className: "li2-deck-sub" }, islandStepSummary(row, t, lastTool))),
+				h(
+					"div",
+					{ className: "li2-deck-context" },
+					h("div", { className: "li2-deck-bar" }, h("i", { style: { width: Math.round(ratio * 100) + "%" } })),
+					h("span", null, t("islandDeckUsed") + " " + islandFormatTokens(used) + (window ? " / " + islandFormatTokens(window) : "")),
+					window ? h("span", null, t("islandDeckLeft") + " " + islandFormatTokens(Math.max(0, window - used))) : null
+				),
+				h(
+					"div",
+					{ className: "li2-deck-metrics" },
+					h("span", null, h("small", null, t("islandDeckTotal")), h("b", null, islandFormatTokens(totalTokens))),
+					h("span", null, h("small", null, t("islandDeckInput")), h("b", null, islandFormatTokens(input))),
+					h("span", null, h("small", null, t("islandDeckOutput")), h("b", null, islandFormatTokens(output))),
+					h("span", null, h("small", null, t("islandCacheHit")), h("b", null, islandFormatTokens(hit))),
+					h("span", null, h("small", null, t("islandDeckCacheMiss")), h("b", null, islandFormatTokens(miss)))
+				),
+				h(
+					"div",
+					{ className: "li2-deck-steps" },
+					h(
+						"div",
+						stepAttrs(prevTool, t("islandDeckPrev")),
+						h("span", { className: "li2-deck-label" }, t("islandDeckPrev")),
+						h("span", { className: "li2-deck-copy" }, h("b", null, islandDeckStep(prevTool, t).label), h("small", null, islandDeckStep(prevTool, t).target))
+					),
+					h(
+						"div",
+						stepAttrs(lastTool, t("islandDeckNow"), "li2-deck-step--now"),
+						h("span", { className: "li2-deck-label" }, t("islandDeckNow")),
+						h(
+							"span",
+							{ className: "li2-deck-copy" },
+							h("b", null, lastTool ? islandDeckStep(lastTool, t).label : stepLabel || "—"),
+							h("small", null, lastTool ? islandDeckStep(lastTool, t).target : "")
+						)
+					)
+				),
+				pendingApproval
+					? h(
+							"div",
+							{ className: "li2-deck-approval", "data-pending": "true" },
+							h("span", { className: "li2-deck-label" }, t("islandApprovalTitle")),
+							h(
+								"span",
+								{ className: "li2-deck-copy" },
+								h("b", null, approvalTool || "—"),
+								h("small", null, approvalLine ? islandShort(approvalLine, 96) : t("islandDeckNoApproval"))
+							)
+						)
+					: null,
+				h(
+					"div",
+					{ className: "li2-deck-foot" },
+					h("span", null, t("islandTurn") + " " + (row.turn || 0) + " · " + t("islandContext") + " " + (window ? Math.round(ratio * 100) + "%" : "—")),
+					total > 1 ? h("span", { className: "li2-deck-hint" }, "↕ " + t("islandDeckScroll")) : null
+				),
+				stepDetail && diffView
+					? h(
+							"div",
+							{
+								className: "li2-deck-diff",
+								role: "dialog",
+								"aria-label": t("islandDiffTitle"),
+								onClick: (event) => event.stopPropagation(),
+								onKeyDown: (event) => event.stopPropagation()
+							},
+							h(
+								"div",
+								{ className: "li2-deck-diff-head" },
+								h("div", null, h("b", null, stepDetail.label), h("small", null, stepDetail.diff.path || "")),
+								h(
+									"button",
+									{
+										type: "button",
+										className: "li2-deck-diff-close",
+										"aria-label": t("islandCollapse"),
+										onClick: (event) => {
+											event.stopPropagation();
+										setStepDetail(null);
+									}
+									},
+									"×"
+								)
+							),
+							h(
+								"div",
+								{ className: "li2-deck-diff-body" },
+								diffView.lines.length
+									? diffView.lines.map((line, lineIndex) =>
+										h(
+											"div",
+											{ key: lineIndex, className: "li2-diff-line", "data-type": line.type },
+											h("span", { className: "li2-diff-mark", "aria-hidden": "true" }, line.type === "add" ? "+" : line.type === "del" ? "-" : ""),
+											h("code", null, line.text || " ")
+										)
+									)
+									: h("p", { className: "li2-empty" }, t("islandDiffEmpty"))
+							),
+							h(
+								"div",
+								{ className: "li2-deck-diff-foot" },
+								h("span", { "data-type": "add" }, "+" + diffView.added + " " + t("islandDiffAdded")),
+								h("span", { "data-type": "del" }, "-" + diffView.removed + " " + t("islandDiffRemoved")),
+								stepDetail.diff.truncated ? h("span", null, "…") : null
+							)
+						)
+					: null
+			);
+		}
+
+		function islandDeckDistance(index, position, total) {
+			if (total <= 1) return 0;
+			let distance = index - position;
+			distance = ((distance % total) + total) % total;
+			if (distance > total / 2) distance -= total;
+			else if (distance < -total / 2) distance += total;
+			return distance;
+		}
+
+		/** Continuous face pose on the prism. The front face is square to the
+		 * viewer; neighbours rotate away above/below and fade as they leave. */
+		function islandDeckFaceStyle(distance) {
+			const absolute = Math.abs(distance);
+			const near = Math.min(1, absolute);
+			const far = Math.max(0, absolute - 1);
+			const sign = distance < 0 ? -1 : 1;
+			const y = sign * (58 * near + 52 * far);
+			const z = -(90 * near + 90 * far);
+			const rotate = -sign * (62 * near + 18 * far);
+			const scale = 1 - 0.1 * near - 0.1 * far;
+			return {
+				display: absolute <= 2.02 ? "block" : "none",
+				transform: "translate3d(0, " + y.toFixed(2) + "%, " + z.toFixed(2) + "px) rotateX(" + rotate.toFixed(2) + "deg) scale(" + scale.toFixed(3) + ")",
+				opacity: Math.max(0, 1 - 0.72 * near - 0.28 * far),
+				filter: "brightness(" + Math.max(0.5, 1 - 0.28 * near - 0.2 * far).toFixed(2) + ")",
+				zIndex: 10 - Math.round(absolute * 4)
+			};
+		}
+
+		/** A weighted polyhedral wheel. A wheel notch is an impulse, not a step:
+		 * velocity carries the prism through several faces, friction slows it, and
+		 * a magnetic spring settles on the nearest face. The faces are a cycle, so
+		 * the last one rotates into the first without a seam. */
+		function IslandV2Deck(props) {
+			const { rows, t, onOpen, lang, tall } = props;
+			const total = rows.length;
+			const initialId = (rows.find((row) => row.isCurrent) || rows[0] || {}).id || "";
+			const initialIndex = Math.max(0, rows.findIndex((row) => row.id === initialId));
+			const [activeId, setActiveId] = useState(initialId);
+			const activeRef = useRef(initialId);
+			const rowsRef = useRef(rows);
+			const rootRef = useRef(null);
+			const faceRefs = useRef(new Map());
+			const positionRef = useRef(initialIndex);
+			const velocityRef = useRef(0);
+			const rafRef = useRef(0);
+			const lastFrameRef = useRef(0);
+			const lastWheelRef = useRef(0);
+			rowsRef.current = rows;
+			const activeIndex = Math.max(0, rows.findIndex((row) => row.id === activeId));
+
+			function applyFaces(position) {
+				const list = rowsRef.current;
+				const count = list.length;
+				for (let index = 0; index < count; index += 1) {
+					const node = faceRefs.current.get(list[index].id);
+					if (!node) continue;
+					const distance = islandDeckDistance(index, position, count);
+					const style = islandDeckFaceStyle(distance);
+					node.style.display = style.display;
+					node.style.transform = style.transform;
+					node.style.opacity = String(style.opacity);
+					node.style.filter = style.filter;
+					node.style.zIndex = String(style.zIndex);
+					const front = Math.abs(distance) < 0.5;
+					node.style.pointerEvents = front ? "auto" : "none";
+					node.setAttribute("aria-hidden", front ? "false" : "true");
+				}
+			}
+
+			function settleTo(position) {
+				const list = rowsRef.current;
+				const count = list.length;
+				if (!count) return;
+				const target = ((Math.round(position) % count) + count) % count;
+				positionRef.current = target;
+				velocityRef.current = 0;
+				applyFaces(target);
+				const row = list[target];
+				if (row && row.id !== activeRef.current) {
+					activeRef.current = row.id;
+					setActiveId(row.id);
+				}
+			}
+
+			function frame(now) {
+				rafRef.current = 0;
+				const list = rowsRef.current;
+				if (list.length < 2) {
+					settleTo(positionRef.current);
+					return;
+				}
+				const previous = lastFrameRef.current;
+				lastFrameRef.current = now;
+				const dt = previous ? Math.min(0.05, Math.max(0.001, (now - previous) / 1000)) : 1 / 60;
+				let velocity = velocityRef.current;
+				let position = positionRef.current;
+				const target = Math.round(position);
+				const idleFor = now - lastWheelRef.current;
+				if (idleFor > 90 && Math.abs(velocity) < 3.4) {
+					velocity += (target - position) * 36 * dt;
+					velocity *= Math.pow(0.86, dt * 60);
+				} else {
+					velocity *= Math.pow(0.9, dt * 60);
+				}
+				if (Math.abs(velocity) > 30) velocity = Math.sign(velocity) * 30;
+				position += velocity * dt;
+				if (!Number.isFinite(position)) position = target;
+				positionRef.current = position;
+				velocityRef.current = velocity;
+				applyFaces(position);
+				if (Math.abs(velocity) < 0.035 && Math.abs(target - position) < 0.004) {
+					settleTo(target);
+					return;
+				}
+				rafRef.current = requestAnimationFrame(frame);
+			}
+
+			function kick(amount) {
+				const list = rowsRef.current;
+				if (list.length < 2 || !amount) return;
+				const reduced =
+					typeof window !== "undefined" &&
+					typeof window.matchMedia === "function" &&
+					window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+				if (reduced) {
+					jumpTo(Math.round(positionRef.current) + Math.sign(amount));
+					return;
+				}
+				const now = typeof performance !== "undefined" && performance.now ? performance.now() : Date.now();
+				const rapid = now - lastWheelRef.current < 70;
+				lastWheelRef.current = now;
+				const impulse = amount * 0.075 * (rapid ? 1.18 : 1);
+				velocityRef.current = Math.max(-30, Math.min(30, velocityRef.current + impulse));
+				if (!rafRef.current && typeof requestAnimationFrame === "function") {
+					lastFrameRef.current = 0;
+					rafRef.current = requestAnimationFrame(frame);
+				}
+			}
+
+			function jumpTo(index) {
+				if (rafRef.current) {
+					cancelAnimationFrame(rafRef.current);
+					rafRef.current = 0;
+				}
+				const list = rowsRef.current;
+				const count = list.length;
+				if (!count) return;
+				const target = ((Math.round(index) % count) + count) % count;
+				positionRef.current = target;
+				velocityRef.current = 0;
+				applyFaces(target);
+				const row = list[target];
+				if (row && row.id !== activeRef.current) {
+					activeRef.current = row.id;
+					setActiveId(row.id);
+				}
+			}
+
+			useEffect(() => {
+				applyFaces(positionRef.current);
+				return () => {
+					if (rafRef.current) cancelAnimationFrame(rafRef.current);
+					rafRef.current = 0;
+				};
+			}, []);
+
+			useEffect(() => {
+				const list = rowsRef.current;
+				if (!list.length) return;
+				let index = list.findIndex((row) => row.id === activeRef.current);
+				if (index < 0) {
+					index = 0;
+					activeRef.current = list[0].id;
+					setActiveId(list[0].id);
+				}
+				if (!rafRef.current) {
+					positionRef.current = index;
+					applyFaces(index);
+				}
+			}, [rows]);
+
+			useEffect(() => {
+				const node = rootRef.current;
+				if (!node || total < 2) return undefined;
+				const onWheel = (event) => {
+					if (event.ctrlKey) return;
+					event.preventDefault();
+					const raw = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+					if (!raw) return;
+					const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1;
+					kick(raw * unit);
+				};
+				node.addEventListener("wheel", onWheel, { passive: false });
+				return () => node.removeEventListener("wheel", onWheel);
+			}, [total]);
+
+			const onKeyDown = (event) => {
+				if (event.key === "ArrowDown" || event.key === "PageDown") {
+					event.preventDefault();
+					kick(110);
+				} else if (event.key === "ArrowUp" || event.key === "PageUp") {
+					event.preventDefault();
+					kick(-110);
+				} else if (event.key === "Home") {
+					event.preventDefault();
+					jumpTo(0);
+				} else if (event.key === "End") {
+					event.preventDefault();
+					jumpTo(total - 1);
+				}
+			};
+
+			return h(
+				"div",
+				{
+					className: "li2-deck",
+					role: "list",
+					"aria-label": t("islandSessions"),
+					"data-tall": tall ? "true" : "false",
+					ref: rootRef,
+					onKeyDown
+				},
+				h(
+					"div",
+					{ className: "li2-deck-stage" },
+					rows.map((row, index) => {
+						const distance = islandDeckDistance(index, activeIndex, total);
+						const style = islandDeckFaceStyle(distance);
+						const front = Math.abs(distance) < 0.5;
+						return h(
+							"div",
+							{
+								key: row.id,
+								className: "li2-deck-face",
+								"data-offset": Math.round(distance),
+								"aria-hidden": front ? "false" : "true",
+								style: {
+									display: style.display,
+									transform: style.transform,
+									opacity: style.opacity,
+									filter: style.filter,
+									zIndex: style.zIndex,
+									pointerEvents: front ? "auto" : "none",
+									willChange: "transform, opacity, filter"
+								},
+								ref: (node) => {
+									if (node) faceRefs.current.set(row.id, node);
+									else faceRefs.current.delete(row.id);
+								}
+							},
+							h(IslandV2DeckCard, { row, t, onOpen, index, total, lang, offset: front ? 0 : 1 })
+						);
+					})
+				)
+			);
+		}
+
+		function IslandV2Runtime(props) {
+			const { tab, onTab, t, hostState, primary } = props;
+			const tabs = [
+				["usage", t("islandUsage")],
+				["system", t("islandSystem")],
+				["capabilities", t("islandCapabilities")]
+			];
+			return h(
+				"div",
+				{ className: "li2-runtime" },
+				h(
+					"div",
+					{ className: "li2-tabs", role: "tablist", "aria-label": t("islandRuntime") },
+					tabs.map((entry) =>
+						h(
+							"button",
+							{
+								key: entry[0],
+								type: "button",
+								role: "tab",
+								"aria-selected": tab === entry[0] ? "true" : "false",
+								className: "li2-tab",
+								"data-active": tab === entry[0] ? "true" : "false",
+								onClick: () => onTab(entry[0])
+							},
+							entry[1]
+						)
+					)
+				),
+				h(
+					"div",
+					{ className: "li2-runtime-body", role: "tabpanel" },
+					tab === "usage"
+						? h(IslandUsageCard, { state: hostState, primary, t })
+						: tab === "system"
+							? h(IslandSystemCard, { system: hostState ? hostState.system : null, t })
+							: h(IslandCapabilitiesCard, { t })
+				)
+			);
+		}
+
+		function IslandPanel(props) {
+			const { t, rows, counts, focus, actions, hostState, snapshot, onOpen, onCollapse, lang, approvalTimeoutMs, settings } = props;
+			const [runtimeTab, setRuntimeTab] = useState("usage");
+			const [showIdle, setShowIdle] = useState(false);
+			const CARD_MODE_KEY = "dsh-liquid-glass.island.cardmode.v1";
+			const [cardMode, setCardMode] = useState(() => {
+				try {
+					const saved = typeof localStorage !== "undefined" ? localStorage.getItem(CARD_MODE_KEY) : "";
+					return saved === "scroll" || saved === "group" ? saved : "all";
+				} catch (error) {
+					return "all";
+				}
+			});
+			const chooseCardMode = (mode) => {
+				setCardMode(mode);
+				try {
+					if (typeof localStorage !== "undefined") localStorage.setItem(CARD_MODE_KEY, mode);
+				} catch (error) {
+					/* private mode: the choice simply lasts for this mount */
+				}
+			};
+			const pendingApprovals = rows.filter((row) => row.pending && row.pending.kind === "approval");
+			const pendingQuestions = rows.filter((row) => row.pending && (row.pending.kind === "question" || row.pending.kind === "plan-review"));
+			const hostOnlyApprovals = rows.filter((row) => row.status === "awaiting_approval" && !row.pending);
+			// A pending decision is an action surface, not a session row. Keeping it
+			// out of the list avoids the same session appearing twice while the
+			// decision card is on screen.
+			const decisionIds = new Set(pendingApprovals.concat(pendingQuestions, hostOnlyApprovals).map((row) => row.id));
+			const sessionRows = rows.filter((row) => !decisionIds.has(row.id));
+			const hero =
+				sessionRows.find((row) => row.status === "tool_running" || row.status === "thinking") ||
+				sessionRows.find((row) => row.isCurrent) ||
+				sessionRows.find((row) => row.status === "failed" || row.completionUnread) ||
+				sessionRows[0] ||
+				null;
+			const activeRows = sessionRows.filter(
+				(row) =>
+					row.id !== (hero && hero.id) &&
+					(row.status === "thinking" || row.status === "tool_running" || row.status === "failed" || row.completionUnread || row.isCurrent)
+			);
+			const idleRows = sessionRows.filter((row) => row.id !== (hero && hero.id) && !activeRows.includes(row));
+			const deckRows = sessionRows.slice(0, 12);
+			const deckNeedsRoom = deckRows.some((row) => row.pending || row.approval || row.status === "awaiting_approval");
+			const decisionCount = pendingApprovals.length + pendingQuestions.length + hostOnlyApprovals.length;
+			const focusOn = Boolean(focus && focus.config && focus.config.enabled);
+			const visibleIdle = showIdle ? idleRows.slice(0, 8) : [];
+			const primary = sessionRows.find((row) => row.context) || hero || rows[0] || null;
+			const hostSub = hostState
+				? t("islandHost") + " " + String(hostState.hostId || "").slice(0, 8)
+				: snapshot && snapshot.phase === "idle"
+					? t("islandConnecting")
+					: t("islandOffline");
+			const runningRows = [hero].concat(activeRows).filter(Boolean);
+			const renderSessionList = (items, extraClass) =>
+				items && items.length
+					? h(
+							"div",
+							{ className: "li2-session-list" + (extraClass ? " " + extraClass : "") },
+							items.map((row) => h(IslandV2SessionRow, { key: row.id, row, t, onOpen }))
+						)
+					: null;
+			const sessionHead = (label, count) =>
+				h(
+					"div",
+					{ className: "li2-section-head" },
+					h("span", { className: "li2-section-title" }, label),
+					typeof count === "number" ? h("span", { className: "li2-section-count" }, count) : null
+				);
+			return h(
+				"div",
+				{ className: "lg-island-panel lg-island-panel-v2", role: "dialog", "aria-label": t("islandTitle"), "data-card-mode": cardMode },
+				h(IslandConsole, { hostState, primary, t, lang, hostSub, onCollapse, settings }),
+				h(
+					"div",
+					{ className: "li2-body" },
+					focusOn && focus.reminding ? h("div", { className: "li2-focus-reminder" }, h(IslandFocusCard, { focus, t, actions })) : null,
+					decisionCount
+						? h(
+								"div",
+								{ className: "li2-decisions" },
+								h(
+									"div",
+									{ className: "li2-section-head li2-section-head--decision" },
+									h("span", { className: "li2-section-title" }, t("islandAwaiting")),
+									h("span", { className: "li2-section-count", "data-tone": "warn" }, decisionCount)
+								),
+								pendingApprovals.map((row) => h(IslandApprovalCard, { key: "approval-" + row.id, row, t, lang, timeoutMs: approvalTimeoutMs })),
+								pendingQuestions.map((row) => h(IslandQuestionCard, { key: "question-" + row.id, row, t })),
+								hostOnlyApprovals.map((row) => h(IslandHostApprovalCard, { key: "host-approval-" + row.id, row, t, lang, onOpen }))
+							)
+						: null,
+					cardMode === "all" && hero ? h(IslandV2NowCard, { row: hero, t, onOpen }) : null,
+					focusOn && !focus.reminding ? h(IslandV2FocusStrip, { focus, t, actions }) : null,
+					h(
+						"div",
+						{ className: "li2-modes", role: "group", "aria-label": t("islandCards") },
+						h("span", { className: "li2-modes-label" }, t("islandCards")),
+						[
+							["all", t("islandCardsAll")],
+							["scroll", t("islandCardsScroll")],
+							["group", t("islandCardsGroup")]
+						].map((entry) =>
+							h(
+								"button",
+								{
+									key: entry[0],
+									type: "button",
+									className: "li2-mode",
+									"data-active": cardMode === entry[0] ? "true" : "false",
+									"aria-pressed": cardMode === entry[0] ? "true" : "false",
+									onClick: () => chooseCardMode(entry[0])
+								},
+								entry[1]
+							)
+						)
+					),
+					cardMode === "scroll"
+						? h(
+								"div",
+								{ className: "li2-section li2-deck-section" },
+								sessionHead(t("islandSessions"), counts.total),
+								deckRows.length
+									? h(IslandV2Deck, { rows: deckRows, t, onOpen, lang, tall: deckNeedsRoom })
+									: h("p", { className: "li2-empty" }, t("islandNoSessions"))
+							)
+						: null,
+					cardMode === "group"
+						? h(
+								"div",
+								{ className: "li2-section" },
+								sessionHead(t("islandRunning"), runningRows.length),
+								renderSessionList(runningRows),
+								!runningRows.length ? h("p", { className: "li2-empty" }, t("islandNoSessions")) : null
+							)
+						: null,
+					cardMode === "group" && idleRows.length
+						? h(
+								"div",
+								{ className: "li2-section li2-section--idle" },
+								sessionHead(t("islandStatusIdle"), idleRows.length),
+								renderSessionList(idleRows.slice(0, 8), "li2-session-list--idle")
+							)
+						: null,
+					cardMode === "all" && (activeRows.length || idleRows.length)
+						? h(
+						"div",
+						{ className: "li2-section" },
+						h(
+							"div",
+							{ className: "li2-section-head" },
+							h("span", { className: "li2-section-title" }, t("islandSessions")),
+							h("span", { className: "li2-section-count" }, counts.total)
+						),
+						activeRows.length
+							? h("div", { className: "li2-session-list" }, activeRows.slice(0, 6).map((row) => h(IslandV2SessionRow, { key: row.id, row, t, onOpen })))
+							: null,
+						!hero && !activeRows.length && !idleRows.length ? h("p", { className: "li2-empty" }, t("islandNoSessions")) : null,
+						idleRows.length
+							? h(
+									"button",
+									{
+										type: "button",
+										className: "li2-idle-toggle",
+										"data-open": showIdle ? "true" : "false",
+										onClick: () => setShowIdle((value) => !value)
+									},
+									h("span", { className: "li2-idle-mark", "aria-hidden": "true" }, showIdle ? "−" : "+"),
+									h("span", null, idleRows.length + " " + t("islandStatusIdle")),
+									showIdle ? h("span", { className: "li2-idle-action" }, t("islandCollapse")) : null
+								)
+							: null,
+						visibleIdle.length
+							? h("div", { className: "li2-session-list li2-session-list--idle" }, visibleIdle.map((row) => h(IslandV2SessionRow, { key: row.id, row, t, onOpen })))
+							: null
+					)
+						: null,
+					h(
+						"div",
+						{ className: "li2-section li2-runtime-section" },
+						h("div", { className: "li2-section-head" }, h("span", { className: "li2-section-title" }, t("islandRuntime"))),
+						h(IslandV2Runtime, { tab: runtimeTab, onTab: setRuntimeTab, t, hostState, primary })
+					)
+				),
+				h(
+					"div",
+					{ className: "li2-foot" },
+					h("span", { className: "li2-foot-host" }, hostSub),
+					h("span", { className: "li2-foot-note" }, hostState ? t("islandConfigNote") : t("islandConnecting")),
+					focusOn ? h("span", { className: "li2-foot-focus" }, t("islandFocus") + " " + (focus.active ? "●" : "○")) : null
+				)
+			);
+		}
+		function IslandStrictOverlay(props) {
+			const { focus, rows, t, now, actions, exitStrict, lang, timeoutMs } = props;
+			const activeRows = rows.filter(
+				(row) => row.status === "thinking" || row.status === "tool_running" || row.status === "awaiting_approval" || row.status === "awaiting_input" || row.isCurrent
+			);
+			const pendingRows = rows.filter(
+				(row) => row.pending && (row.pending.kind === "approval" || row.pending.kind === "question" || row.pending.kind === "plan-review")
+			);
+			const rootRef = useRef(null);
+			// G2/K3: strict mode is a full-screen decision surface, so pending
+			// approvals and questions remain answerable here. The dialog keeps
+			// keyboard focus inside itself; Escape is intentionally not an exit.
+			useEffect(() => {
+				const node = rootRef.current;
+				if (!node) return undefined;
+				const selector = 'button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+				const focusables = () => Array.from(node.querySelectorAll(selector)).filter((element) => element.getClientRects().length > 0);
+				const preferred = node.querySelector('[data-strict-exit="true"]') || focusables()[0];
+				if (preferred) preferred.focus({ preventScroll: true });
+				const onKeyDown = (event) => {
+					if (event.key !== "Tab") return;
+					const items = focusables();
+					if (!items.length) {
+						event.preventDefault();
+						return;
+					}
+					const first = items[0];
+					const last = items[items.length - 1];
+					const active = document.activeElement;
+					if (event.shiftKey) {
+						if (active === first || !node.contains(active)) {
+							event.preventDefault();
+							last.focus({ preventScroll: true });
+						}
+					} else if (active === last || !node.contains(active)) {
+						event.preventDefault();
+						first.focus({ preventScroll: true });
+					}
+				};
+				node.addEventListener("keydown", onKeyDown);
+				return () => node.removeEventListener("keydown", onKeyDown);
+			}, []);
+			return h(
+				"div",
+				{ ref: rootRef, className: "lg-island-strict", role: "alertdialog", "aria-modal": "true", "aria-label": t("islandFocusStrict") },
+				h(
+					"div",
+					{ className: "lg-island-strict-inner" },
+					h("div", { className: "lg-island-strict-mark", "aria-hidden": "true" }),
+					h("h2", null, t("islandFocusStrictTitle")),
+					h("p", { className: "lg-island-strict-body" }, islandText(t, "islandFocusStrictBody", { n: focus.config.idleMinutes })),
+					h(
+						"div",
+						{ className: "lg-island-strict-list" },
+						activeRows.length
+							? activeRows.map((row) =>
+									h(
+										"div",
+										{ key: row.id, className: "lg-island-strict-row" },
+										h(IslandDot, { tone: row.status === "awaiting_approval" || row.status === "awaiting_input" ? "warning" : "active" }),
+										h("span", { className: "lg-island-strict-name" }, row.title),
+										h("span", { className: "lg-island-strict-status" }, islandStatusLabel(t, row)),
+										h("span", { className: "lg-island-strict-time" }, islandFormatDuration(now - (row.startedAt || now)))
+									)
+								)
+							: h("p", { className: "lg-island-note" }, t("islandNoSessions"))
+					),
+					pendingRows.length
+						? h(
+								"div",
+								{ className: "lg-island-strict-pending", "aria-label": t("islandAwaiting") },
+								pendingRows.map((row) =>
+									row.pending.kind === "approval"
+										? h(IslandApprovalCard, { key: "strict-approval-" + row.id, row, t, lang, timeoutMs })
+										: h(IslandQuestionCard, { key: "strict-question-" + row.id, row, t })
+								)
+							)
+						: null,
+					h(
+						"div",
+						{ className: "lg-island-strict-actions" },
+						h("button", { type: "button", className: "lg-island-btn", "data-variant": "danger", onClick: () => actions.skipRound(true) }, t("islandFocusSkipStrict")),
+						h("button", { type: "button", className: "lg-island-btn", "data-strict-exit": "true", onClick: exitStrict }, t("islandFocusExitStrict"))
+					),
+					h("p", { className: "lg-island-strict-foot" }, t("islandFocusStrictFoot"))
+				)
+			);
+		}
+
+		function makeIslandOverlay(deps) {
+			return function IslandOverlay(props) {
+				const { useSessions, useSessionStatus, useWorkspaces } = props;
+				const settings = deps.useSettings();
+				const material = islandMaterialConfig(settings);
+				const lang = deps.useLang();
+				const t = deps.makeTranslate(lang);
+				const enabled = settings.island === true;
+				// Re-render when the approval detail bridge publishes a resolved call.
+				useSyncExternalStore(islandApprovalDetailStore.subscribe, islandApprovalDetailStore.getVersion, islandApprovalDetailStore.getVersion);
+				const sessionList = typeof useSessions === "function" ? useSessions((state) => state) : null;
+				const statusMap = typeof useSessionStatus === "function" ? useSessionStatus((state) => state) : null;
+				const workspaceList = typeof useWorkspaces === "function" ? useWorkspaces((state) => state) : null;
+				const focusState = useIslandFocus(
+					enabled
+						? settings
+						: { ...settings, islandFocus: { ...(settings.islandFocus || {}), enabled: false } }
+				);
+				// Keep the clock alive for a strict overlay that outlives the module switch.
+				const now = useIslandNow(enabled || focusState.strict);
+				const [hostSnapshot, setHostSnapshot] = useState(() => deps.host.snapshot());
+				const [pinned, setPinned] = useState(false);
+				const [hover, setHover] = useState(false);
+				const [dismissed, setDismissed] = useState(false);
+				const [panelMounted, setPanelMounted] = useState(false);
+				const [panelOpen, setPanelOpen] = useState(false);
+				const [alert, setAlert] = useState(null);
+				const seenCompletions = useRef(null);
+				const jumpHandled = useRef("");
+				const hoverOpenTimer = useRef(0);
+				const hoverCloseTimer = useRef(0);
+
+				useEffect(() => {
+					const unsubscribe = deps.host.subscribe(() => setHostSnapshot(deps.host.snapshot()));
+					setHostSnapshot(deps.host.snapshot());
+					return () => unsubscribe();
+				}, []);
+
+				useEffect(() => {
+					if (enabled) deps.host.start();
+					else deps.host.stop();
+					return () => deps.host.stop();
+				}, [enabled]);
+
+				const hostState = hostSnapshot.state;
+				const staleTimeoutMs = hostState && hostState.config ? Number(hostState.config.staleTimeoutMs) || 30000 : 30000;
+				const approvalTimeoutMs =
+					hostState && hostState.config && Number(hostState.config.approvalTimeoutMs) > 0
+						? Math.max(5000, Math.min(300000, Number(hostState.config.approvalTimeoutMs)))
+						: 30000;
+				const hostStale = Boolean(hostState && hostSnapshot.receivedAt && Date.now() - hostSnapshot.receivedAt > staleTimeoutMs);
+				const currentSessionId = islandCurrentSessionId(sessionList);
+				const currentSummary = sessionList && currentSessionId ? sessionList.byId[currentSessionId] : null;
+				const activeWorkspacePath = islandWorkspacePath(workspaceList, currentSummary);
+				const statusRows = islandRows({
+					hostState,
+					sessionList,
+					statusMap,
+					now,
+					currentSessionId,
+					activeWorkspacePath
+				});
+				const counts = islandCounts(statusRows);
+				const primary = statusRows[0] || null;
+
+				useEffect(() => {
+					if (!hostState) return;
+					const map = new Map();
+					let hit = null;
+					for (const row of statusRows) {
+						if (!row.completedAt) continue;
+						map.set(row.id, row.completedAt);
+						if (
+							seenCompletions.current &&
+							seenCompletions.current.has(row.id) &&
+							seenCompletions.current.get(row.id) !== row.completedAt &&
+							now - row.completedAt < 3000
+						) {
+							hit = row;
+						}
+					}
+					seenCompletions.current = map;
+					if (hit) setAlert({ id: hit.id, title: hit.title, status: hit.status, at: Date.now() });
+				}, [hostState && hostState.rev]);
+
+				useEffect(() => {
+					if (!alert) return undefined;
+					const timer = setTimeout(() => setAlert(null), 6000);
+					return () => clearTimeout(timer);
+				}, [alert]);
+
+				useEffect(() => {
+					const jump = hostState && hostState.jump;
+					if (!jump || !jump.id || !jump.sessionId || jumpHandled.current === jump.id) return;
+					const workspace = deps.ctx && deps.ctx.get ? deps.ctx.get("uiWorkspace") : null;
+					if (workspace && typeof workspace.openSession === "function") {
+						try {
+							workspace.openSession(jump.sessionId);
+							jumpHandled.current = jump.id;
+							deps.host.ackJump(jump.id);
+							setPinned(true);
+						} catch (error) {
+							// Keep the jump pending; a later state refresh retries.
+						}
+					}
+				}, [hostState && hostState.jump && hostState.jump.id]);
+
+				useEffect(() => {
+					if (focusState.reminding) setPinned(true);
+				}, [focusState.reminding]);
+
+				const pendingRows = statusRows.filter(
+					(row) => row.pending && (row.pending.kind === "approval" || row.pending.kind === "question" || row.pending.kind === "plan-review")
+				);
+				// Host-only approvals have no client PendingApproval object but still
+				// need to surface once; otherwise the island stays collapsed while a
+				// decision is waiting. They are not answerable here, so the panel shows
+				// the host card with an Open session action.
+				const hostPendingRows = statusRows.filter(
+					(row) => !row.pending && row.status === "awaiting_approval" && row.approval
+				);
+				// Auto-open only when a session transitions from no pending decision to
+				// pending. Tracking per-session presence (not every pending id) keeps
+				// the host/live handoff for the same approval from reopening the island
+				// after the user has collapsed it.
+				const autoPendingSessions = Array.from(new Set(pendingRows.concat(hostPendingRows).map((row) => row.id))).sort();
+				const pendingSignal = autoPendingSessions.join("\n");
+				const seenPending = useRef(null);
+				useEffect(() => {
+					const current = new Set(pendingSignal ? pendingSignal.split("\n") : []);
+					const previous = seenPending.current;
+					seenPending.current = current;
+					if (!current.size) return;
+					if (previous) {
+						let fresh = false;
+						for (const id of current) {
+							if (!previous.has(id)) {
+								fresh = true;
+								break;
+							}
+						}
+						if (!fresh) return;
+					}
+					// A new approval/question should surface itself once, but it must
+					// never pin the island open: the compact capsule and +N badge stay
+					// available after the user collapses it.
+					setPinned(true);
+					setDismissed(false);
+					setPanelMounted(true);
+				}, [pendingSignal]);
+				const expanded = Boolean(enabled) && Boolean(pinned || (hover && !dismissed) || focusState.reminding);
+				const lowFx = useIslandLowFx(enabled, expanded);
+				const offline = !hostState && Boolean(hostSnapshot.error);
+				const offlineMode = hostStale || offline;
+				const reconnectHost = () => {
+					deps.host.stop();
+					deps.host.start();
+				};
+				const caption = alert
+					? t("islandCompleted") + " · " + islandShort(alert.title, 24)
+					: primary
+						? islandShort(primary.title, 26) + " · " + islandStatusLabel(t, primary)
+						: t("islandIdle");
+				const badge = counts.awaiting > 1 ? counts.awaiting - 1 : counts.active > 1 ? counts.active - 1 : 0;
+				const compact = Boolean(
+					primary &&
+						(primary.status === "thinking" ||
+							primary.status === "tool_running" ||
+							primary.status === "awaiting_approval" ||
+							primary.status === "awaiting_input")
+				);
+				const form = alert ? "alert" : expanded ? "expanded" : compact ? "compact" : "dormant";
+				// While collapsed over a live decision, the capsule must name the
+				// operation itself. Otherwise the only visible copy is the tool name
+				// and the user has to open the panel to learn what is being asked.
+				const decisionPreview = islandCollapsedDecisionPreview(primary, expanded);
+				const approvalPreview = decisionPreview && decisionPreview.kind === "approval" ? decisionPreview.text : "";
+				const questionPreview = decisionPreview && decisionPreview.kind === "question" ? decisionPreview.text : "";
+
+				const renderTopContent = () => [
+					h(
+						"span",
+						{ className: "lg-island-live", "data-state": offline || hostStale ? "offline" : "on" },
+						h(
+							"span",
+							{ className: "lg-island-signal", "aria-hidden": "true" },
+							h("i"),
+							h("i"),
+							h("i")
+						),
+						offline || hostStale ? h("span", { className: "lg-island-offline-mark", "aria-hidden": "true" }) : null
+					),
+					h(
+						"span",
+						{ className: "lg-island-copy" },
+						h("span", { className: "lg-island-eyebrow" }, alert ? t("islandCompleted") : approvalPreview ? t("islandApprovalTitle") : questionPreview ? t("islandQuestionTitle") : primary ? islandStatusLabel(t, primary) : t("islandIdle")),
+						h("span", { className: "lg-island-title" }, alert ? islandShort(alert.title, 26) : approvalPreview || questionPreview || (primary ? islandShort(primary.title, 30) : t("islandIdleHint")))
+					),
+					badge ? h("span", { className: "lg-island-badge" }, "+" + badge) : null,
+					!expanded && primary && primary.context && primary.context.used
+						? h(
+								"span",
+								{
+									className: "lg-island-token",
+									title: t("islandContext") + " " + islandFormatTokens(primary.context.used) + (primary.context.window ? " / " + islandFormatTokens(primary.context.window) : ""),
+									"aria-label": t("islandContext") + " " + islandFormatTokens(primary.context.used)
+								},
+								islandFormatTokens(primary.context.used)
+							)
+						: null,
+					h("span", { className: "lg-island-chevron", "aria-hidden": "true" }, "⌄")
+				];
+
+				// Mount the drawer one frame before opening it so the 0fr -> 1fr
+				// transition is real on the first hover. On collapse, keep it mounted
+				// until the retract animation finishes, then release its hooks.
+				useEffect(() => {
+					let timer = 0;
+					if (expanded) {
+						setPanelMounted(true);
+						timer = setTimeout(() => setPanelOpen(true), 20);
+					} else {
+						setPanelOpen(false);
+						timer = setTimeout(() => setPanelMounted(false), 440);
+					}
+					return () => clearTimeout(timer);
+				}, [expanded]);
+
+				const clearHoverTimers = () => {
+					if (hoverOpenTimer.current) {
+						clearTimeout(hoverOpenTimer.current);
+						hoverOpenTimer.current = 0;
+					}
+					if (hoverCloseTimer.current) {
+						clearTimeout(hoverCloseTimer.current);
+						hoverCloseTimer.current = 0;
+					}
+				};
+				useEffect(() => () => clearHoverTimers(), []);
+
+				const enterIsland = () => {
+					clearHoverTimers();
+					setDismissed(false);
+					if (expanded || pinned) return;
+					setPanelMounted(true);
+					hoverOpenTimer.current = setTimeout(() => {
+						hoverOpenTimer.current = 0;
+						setHover(true);
+					}, 75);
+				};
+				const leaveIsland = () => {
+					clearHoverTimers();
+					if (!hover && !pinned) return;
+					hoverCloseTimer.current = setTimeout(() => {
+						hoverCloseTimer.current = 0;
+						setHover(false);
+						setPinned(false);
+						setDismissed(false);
+					}, 220);
+				};
+				const collapseIsland = () => {
+					clearHoverTimers();
+					setPinned(false);
+					setHover(false);
+					setDismissed(true);
+				};
+
+				const openSession = (id) => {
+					const workspace = deps.ctx && deps.ctx.get ? deps.ctx.get("uiWorkspace") : null;
+					if (workspace && typeof workspace.openSession === "function") workspace.openSession(id);
+				};
+				const exitStrict = () => {
+					deps.setSettings({ islandFocus: { ...focusState.config, strict: false } });
+				};
+
+				if (focusState.strict) {
+					return h(IslandStrictOverlay, {
+						focus: focusState,
+						rows: statusRows,
+						t,
+						now,
+						actions: focusState.actions,
+						exitStrict,
+						lang,
+						timeoutMs: approvalTimeoutMs
+					});
+				}
+				if (!enabled) return null;
+				if (offlineMode) {
+					// M1: a lost host must not erase the island. Keep a small offline
+					// capsule that says what happened and reconnects on click, instead
+					// of returning null and leaving the user with no explanation.
+					return h(
+						"div",
+						{
+							className: "lg-island-root",
+							"data-form": "dormant",
+							"data-offline": "true",
+							"data-lowfx": lowFx ? "true" : "false",
+							"data-material": material.mode,
+							"data-material-source": material.requestedMode,
+							style: material.vars,
+							"aria-live": "polite"
+						},
+						h(
+							"button",
+							{
+								type: "button",
+								className: "lg-island-pill",
+								"data-form": "dormant",
+								"data-status": "offline",
+								title: t("islandOffline") + " · " + t("islandConnecting"),
+								onClick: reconnectHost
+							},
+							h(
+								"span",
+								{ className: "lg-island-live", "data-state": "offline" },
+								h("span", { className: "lg-island-offline-mark", "aria-hidden": "true" })
+							),
+							h(
+								"span",
+								{ className: "lg-island-copy" },
+								h("span", { className: "lg-island-eyebrow" }, t("islandOffline")),
+								h("span", { className: "lg-island-title" }, t("islandConnecting"))
+							),
+							h("span", { className: "lg-island-chevron", "aria-hidden": "true" }, "↻")
+						)
+					);
+				}
+
+				return h(
+					"div",
+					{
+						className: "lg-island-root",
+						"data-expanded": expanded ? "true" : "false",
+						"data-form": form,
+						"data-lowfx": lowFx ? "true" : "false",
+						"data-material": material.mode,
+						"data-material-source": material.requestedMode,
+						style: material.vars,
+						onMouseEnter: enterIsland,
+						onMouseLeave: leaveIsland,
+						onFocusCapture: () => {
+							setDismissed(false);
+							if (!expanded) {
+								setPanelMounted(true);
+								setHover(true);
+							}
+						},
+						onBlurCapture: (event) => {
+							if (!event.currentTarget.contains(event.relatedTarget)) leaveIsland();
+						}
+					},
+					h(
+						"button",
+						{
+							type: "button",
+							className: "lg-island-pill lg-island-compact",
+							"data-form": form,
+							"data-status": alert ? "completed" : primary ? primary.status : "idle",
+							"aria-expanded": expanded ? "true" : "false",
+							tabIndex: expanded ? -1 : 0,
+							onClick: () => {
+								if (expanded) {
+									collapseIsland();
+								} else {
+									clearHoverTimers();
+									setPinned(true);
+									setDismissed(false);
+									setPanelMounted(true);
+								}
+							},
+							"aria-label": caption
+						},
+						...renderTopContent()
+					),
+					h(
+						"button",
+						{
+							type: "button",
+							className: "lg-island-expanded",
+							"aria-expanded": expanded ? "true" : "false",
+							tabIndex: expanded ? 0 : -1,
+							"aria-label": caption,
+							onClick: () => {
+								collapseIsland();
+							}
+						},
+						h("span", { className: "lg-island-pill lg-island-expanded-skin", "aria-hidden": "true" }),
+						h("span", { className: "lg-island-expanded-content" }, ...renderTopContent())
+					),
+					panelMounted
+						? h(
+								"div",
+								{
+									className: "lg-island-drawer",
+									"data-open": panelOpen ? "true" : "false",
+									"aria-hidden": panelOpen ? "false" : "true",
+									onMouseEnter: clearHoverTimers
+								},
+								h(
+									"div",
+									{ className: "lg-island-drawer-inner" },
+									h(IslandPanel, {
+										t,
+										rows: statusRows,
+										counts,
+										focus: focusState,
+										actions: focusState.actions,
+										hostState,
+										snapshot: hostSnapshot,
+										now,
+										onOpen: openSession,
+										onCollapse: collapseIsland,
+										settings,
+										lang,
+										approvalTimeoutMs
+									})
+								)
+							)
+						: null
+				);
+			};
+		}
+
+		function registerIsland(ctx, deps) {
+			const host = createIslandHostClient();
+			const Overlay = makeIslandOverlay({ ...deps, ctx, host });
+			let disposeEntry = null;
+			try {
+				disposeEntry = ctx.slots.inject("shell.overlay", () =>
+					ctx.slots.register({ name: "shell.overlay", id: "liquid-glass-island", order: 20 }, Overlay)
+				);
+			} catch (error) {
+				host.stop();
+				if (typeof console !== "undefined" && console.warn) console.warn("[liquid-glass] island overlay registration failed", error);
+				return () => {};
+			}
+			let disposeApprovalDetail = null;
+			try {
+				// shell.overlay has no useChat; this session-scoped slot does. A single
+				// slot picks the lowest-priority entry, and the shipped ApprovalCommand
+				// registers at the default rank 0. Registering at the same rank fails,
+				// so the probe registers below it to shadow the shipped root-only
+				// lookup while still returning the same command text.
+				disposeApprovalDetail = ctx.slots.inject("conversation.approval.detail", () =>
+					ctx.slots.register(
+						{ name: "conversation.approval.detail", id: "liquid-glass-island-approval-detail", priority: -10 },
+						IslandApprovalDetailProbe
+					)
+				);
+			} catch (error) {
+				if (typeof console !== "undefined" && console.warn) console.warn("[liquid-glass] island approval detail bridge failed", error);
+			}
+			const dispose = () => {
+				host.stop();
+				try {
+					if (disposeEntry) disposeEntry();
+				} catch (error) {
+					// Slot teardown is best-effort.
+				}
+				try {
+					if (disposeApprovalDetail) disposeApprovalDetail();
+				} catch (error) {
+					// Slot teardown is best-effort.
+				}
+			};
+			if (typeof ctx.effect === "function") {
+				ctx.effect(() => dispose);
+			}
+			return dispose;
+		}
+		// ---------------------------------------------------------------------------
+		// dsh-claude-style adapter
+		//
+		// dsh-claude-style (the Claude Code Desktop skin for the dsh web GUI)
+		// already speaks the wallpaper-plugin protocol: while its stamp is on
+		// <body>, its theme/wallpaper.css and theme/third-party.css read
+		// body[data-we-wallpaper] as "a wallpaper plugin holds a layer behind the
+		// canvas". With the mark set they stand the shell's fills down, paint one
+		// canvas-colour mask over the wallpaper layers (body::after, z-index -1)
+		// and surface their own background-opacity settings row.
+		//
+		// We are not that plugin and we never modify it: this file is the adapter
+		// half. It watches for the skin's stamp, watches our own wallpaper layers
+		// (the shader canvas, the web-mode frame), and keeps the protocol mark in
+		// sync — body[data-we-wallpaper] is present exactly when the skin is
+		// present AND one of our wallpaper layers is live behind the shell. The
+		// skin's mask then takes over body::after, and our sheen stands down under
+		// html[data-lg-claude-style="on"] (07-styles.js) so the mask sits directly
+		// on the wallpaper layers instead of fighting our pseudo-element for it.
+		//
+		// The mark is the skin's contract, so it stays off while the skin is
+		// absent: no reader exists then, and a stray mark would confuse other
+		// wallpaper plugins that read it (the skin documents the mark as belonging
+		// to another plugin, out of the host contract).
+		// ---------------------------------------------------------------------------
+
+		const CLAUDE_SKIN_ATTR = "data-dsh-claude-style";
+		const CLAUDE_MARK_ATTR = "data-we-wallpaper";
+		const CLAUDE_ADAPTER_ATTR = "data-lg-claude-style";
+
+		/**
+		 * The one decision the adapter makes: is the protocol mark owed right now?
+		 * Pure so the test suite can hold it still. The skin must be present (the
+		 * mark is its contract) and one of our wallpaper layers must be live: the
+		 * shader canvas at full opacity, or the web-mode frame. The elysia module
+		 * hides our canvas through CSS (opacity 0), which reads as no layer of
+		 * ours at all, and the web mode parks the canvas the same way while the
+		 * frame is the backdrop.
+		 */
+		function claudeMarkState({ skin, enabled, canvasLive, webLive }) {
+			return Boolean(skin && enabled && (canvasLive || webLive));
+		}
+
+		/**
+		 * Install the adapter once. A no-op outside the web GUI — the factory also
+		 * runs under the client test harness, where there is no document — and a
+		 * no-op where MutationObserver is missing, where the mark simply stays off.
+		 */
+		function installClaudeAdapter() {
+			if (typeof document === "undefined" || !document.body || typeof MutationObserver === "undefined") return undefined;
+			const body = document.body;
+			const root = document.documentElement;
+
+			let markOn = false;
+			let watchedCanvas = null;
+
+			const sync = () => {
+				const skin = body.hasAttribute(CLAUDE_SKIN_ATTR);
+				const enabled = root.dataset.lgEnabled === "on";
+				let canvasLive = false;
+				const canvas = document.querySelector("canvas[data-liquid-glass]");
+				if (canvas && canvas.isConnected) {
+					try {
+						const style = getComputedStyle(canvas);
+						// Only a canvas that actually paints counts: the engine parks it
+						// at opacity 0 until the first frame, and a mode rule can park it
+						// again. In both cases the shell must stay opaque — marking the
+						// protocol there would ask the skin to reveal an empty layer.
+						canvasLive = style.display !== "none" && style.visibility !== "hidden" && style.opacity !== "0";
+					} catch {
+						// A style read that throws means no live layer can be proven.
+					}
+				}
+				const webLive = Boolean(document.querySelector(".lg-web-frame"));
+				const want = claudeMarkState({ skin, enabled, canvasLive, webLive });
+				if (want !== markOn) {
+					markOn = want;
+					if (want) body.setAttribute(CLAUDE_MARK_ATTR, "");
+					else body.removeAttribute(CLAUDE_MARK_ATTR);
+				}
+				if (skin) root.dataset.lgClaudeStyle = "on";
+				else delete root.dataset.lgClaudeStyle;
+			};
+
+			// The skin may load after us (plugin order is not ours to choose) and
+			// may unload while the page lives: watch its stamp where it is written.
+			// Our own layer events arrive as childList changes on <body> (the
+			// shader canvas and the web frame mount and unmount there) and as the
+			// lg-* mode attributes on <html> (web and elysia modes park the canvas
+			// through CSS without touching the element). The canvas itself has to
+			// be watched too: the engine reveals it by writing inline opacity after
+			// the first painted frame, and that attribute change is the moment the
+			// mark becomes owed — there is no later body or html mutation to catch.
+			const attach = () => {
+				observer.disconnect();
+				observer.observe(body, {
+					attributes: true,
+					attributeFilter: [CLAUDE_SKIN_ATTR],
+					childList: true,
+				});
+				observer.observe(root, {
+					attributes: true,
+					attributeFilter: ["data-lg-enabled", "data-lg-module", "data-lg-web", "data-lg-suppressed"],
+				});
+				const canvas = document.querySelector("canvas[data-liquid-glass]");
+				watchedCanvas = canvas && canvas.isConnected ? canvas : null;
+				if (watchedCanvas) observer.observe(watchedCanvas, { attributes: true, attributeFilter: ["style"] });
+			};
+
+			const observer = new MutationObserver(() => {
+				// A replaced canvas is a new target; re-observe before deciding.
+				const canvas = document.querySelector("canvas[data-liquid-glass]");
+				if ((canvas && canvas.isConnected ? canvas : null) !== watchedCanvas) attach();
+				sync();
+			});
+			attach();
+			sync();
+			return sync;
+		}
+
+		installClaudeAdapter();
+
+		if (typeof globalThis !== "undefined") {
+			globalThis.__claudeStyleAdapter = { claudeMarkState };
+		}
 		return { name: "liquid-glass", inject: ["slots", "theme", "locale"], apply };
 	}
 });

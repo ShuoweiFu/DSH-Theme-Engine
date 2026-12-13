@@ -19,7 +19,7 @@
 [![dsh.so risk](https://cdn.dsh.so/badge/dsh-theme-engine.svg)](https://www.dsh.so/artifact/dsh-theme-engine/?ref=badge)
 [![dsh.so install · dsh 0.2.3-alpha.2](https://cdn.dsh.so/badge/install/dsh-theme-engine@0.2.3-alpha.2.svg)](https://www.dsh.so/artifact/dsh-theme-engine/?ref=badge-install)
 
-Version **v.26.12.13.103541** · Apache-2.0 · DSH Desktop on Windows only
+Version **v.26.12.13.195053** · Apache-2.0 · DSH Desktop on Windows only
 
 </div>
 
@@ -120,7 +120,7 @@ The settings page has five tabs. The first three are **mutually exclusive backgr
 | **Liquid glass** | Background module | Built-in desktop capture + liquid-glass shader | Always |
 | **Wallpaper engine** | Background module | Reads the Wallpaper Engine / Steam library, or picks a local file | Always; a reduced shape when WE is missing |
 | **elysia395 compatible** | Background module | Compatibility with [elysia395/dsh-wallpaper-engine](https://github.com/elysia395/dsh-wallpaper-engine) | Only when that plugin is detected |
-| **Dynamic Island** | Overlay | Independent switch; session state, approvals / questions, usage, resources, material and focus timing | Always |
+| **Dynamic Island** | Overlay | Independent switch; session state, approvals / questions, usage, resources, material, layout and focus timing | Always |
 | **Plugin manager** | Tool | Version, updates, diagnostic log, wallpaper status, reset | Always |
 
 Switching between the first three points the background source at that module's engine: wallpaper engine → WE source, liquid glass → real desktop. The Island is an independent projection layered over Harness and Plugin manager is view-only state; neither **rewrites your active background source**.
@@ -494,7 +494,7 @@ When a web wallpaper calls `wallpaperRegisterAudioListener`, the plugin starts a
 | **Liquid glass** | Appearance (sync wallpaper, blur, saturation, tint, frost, dim, flow) + five colour modes + render & status (GPU, smart preset, backend, FPS, dynamic resolution, occlusion compositing, ink) + live facts (mode, FPS, resolution, frames, ms, gap, version) |
 | **Wallpaper engine** | Status line, glass switch, collapsible glass appearance, search / type filters / refresh, WE grid, property sheet, web-wallpaper properties, local file, presets, sound panel |
 | **elysia395 compatible** | Detection result, plugin name, profile path, restart hint; takeover and migration are still in progress |
-| **Dynamic Island** | Independent switch; material (auto / liquid / frost; opacity, blur, saturation, brightness, highlight and grain); focus timing (enable, passive-stay threshold, auto-repeat, strict mode); host connection state and panel entry |
+| **Dynamic Island** | Independent switch; material (auto / liquid / frost; opacity, blur, saturation, brightness, highlight and grain); layout (position center / left / right, size 0.85–1.25, animation full / reduced / off); focus timing (enable, passive-stay threshold, auto-repeat, strict mode); host connection state and panel entry |
 | **Plugin manager** | Version, GitHub / npm links, diagnostic export and copy, three-channel update check, wallpaper status and refresh, reset |
 
 - The sidebar's "Theme Engine" row uses DSH's native `sidebar.panellist` → `main` slot mechanism: clicking it switches the right-hand work area rather than squeezing a form into the sidebar.
@@ -584,6 +584,7 @@ settings
 ├─ audio                  // enabled / list / rate / volume / reactive
 ├─ island                 // Island master switch
 ├─ islandMaterial         // mode(auto|liquid|frost) / opacity / blur / saturation / brightness / highlight / grain
+├─ islandLayout           // position(center|left|right) / size(0.85-1.25) / animation(full|reduced|off)
 └─ islandFocus            // enabled / idleMinutes / autoRepeatMinutes / strict
 ```
 
@@ -604,7 +605,7 @@ settings
 - The Dynamic Island currently ships a **web presentation host**: macOS menu bar, Windows always-on-top panel and mobile clients can reuse the same host state API, but no native command is provided yet.
 - Approval and question decisions are written back through DSH's existing pending objects; the Island does not register a second waterfall, so the main window and the Island always observe the same pending state.
 - The system probe reliably reports CPU, memory, load and process footprint; GPU utilisation and temperature need platform APIs and currently render as unavailable. Cost estimation is off by default and only emits money once `pricing` is configured.
-- The Dynamic Island currently has only a master switch; parameters and animation are still under construction.
+- The island console's peak / off-peak chip follows DeepSeek pricing: **Saturdays and Sundays (Beijing time) are all-day off-peak**; weekdays use the configured `pricing.peakWindows`, defaulting to the official window (00:30–08:30 off-peak, peak otherwise). The weekend rule wins over custom windows.
 - The WebGPU backend does not yet implement `flow = 0` render-on-demand suspension; use WebGL on power-sensitive machines.
 - The composited picture updates only when it changes; a still desktop encodes nothing, while the client still compares the `digest` at a low rate.
 - A hard-coded opaque colour inside a panel can still block the background; DSH has to move that spot onto a theme token.

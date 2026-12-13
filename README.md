@@ -19,7 +19,7 @@
 [![dsh.so risk](https://cdn.dsh.so/badge/dsh-theme-engine.svg)](https://www.dsh.so/artifact/dsh-theme-engine/?ref=badge)
 [![dsh.so install · dsh 0.2.3-alpha.2](https://cdn.dsh.so/badge/install/dsh-theme-engine@0.2.3-alpha.2.svg)](https://www.dsh.so/artifact/dsh-theme-engine/?ref=badge-install)
 
-当前版本 **v.26.12.13.103541** · Apache-2.0 · 只跑在 Windows 上的 DSH 桌面版
+当前版本 **v.26.12.13.195053** · Apache-2.0 · 只跑在 Windows 上的 DSH 桌面版
 
 </div>
 
@@ -120,7 +120,7 @@ plugin_manager install_bundle target="<npm pack 生成的 .tgz>"
 | **液态玻璃背景** | 背景模块 | 内置桌面捕获 + 液态玻璃着色器 | 一直有 |
 | **壁纸引擎** | 背景模块 | 读取 Wallpaper Engine / Steam 库，或选本地文件 | 一直有；没装 WE 时是简化形态 |
 | **elysia395 壁纸引擎兼容** | 背景模块 | 兼容 [elysia395/dsh-wallpaper-engine](https://github.com/elysia395/dsh-wallpaper-engine) | 检测到该插件才出现 |
-| **灵动岛** | 叠加层 | 独立开关；会话状态、审批 / 提问、用量、资源、材质与专注计时 | 一直有 |
+| **灵动岛** | 叠加层 | 独立开关；会话状态、审批 / 提问、用量、资源、材质、布局与专注计时 | 一直有 |
 | **插件管理** | 工具 | 版本、更新、诊断日志、壁纸状态、恢复默认 | 一直有 |
 
 切换前三个标签时，插件会自动把背景来源指向对应模块：壁纸引擎 → Wallpaper Engine 源，液态玻璃 → 真实桌面。灵动岛是叠加在 Harness 之上的独立投影层，插件管理是纯视图状态，两者都**不会改写你当前的背景来源**。
@@ -496,7 +496,7 @@ PowerShell 合成脚本（较慢，但总在）
 | **液态玻璃背景** | 外观组（同步壁纸、模糊、饱和、着色、霜面、压暗、流动）+ 五种颜色模式 + 渲染与状态（显卡、智能预设、后端、帧率、动态分辨率、遮挡合成、文字颜色）+ 实时指标（模式、FPS、分辨率、累计帧、ms、gap、版本） |
 | **壁纸引擎** | 状态行、玻璃开关、玻璃外观折叠区、搜索 / 类型筛选 / 刷新、WE 库网格、属性面板、网页壁纸自有属性、本地文件、预设、声音面板 |
 | **elysia395 兼容** | 检测结果、插件名、profile 路径、重启提示；接管与迁移仍在完善 |
-| **灵动岛** | 独立开关；材质（自动 / 液态 / 磨砂，透明度、模糊、饱和、亮度、高光、颗粒六参数）；专注计时（启用、被动停留阈值、自动再来、严格模式）；宿主连接状态与面板入口 |
+| **灵动岛** | 独立开关；材质（自动 / 液态 / 磨砂，透明度、模糊、饱和、亮度、高光、颗粒六参数）；布局（位置居中 / 左 / 右、尺寸 0.85–1.25、动画完整 / 减弱 / 关闭）；专注计时（启用、被动停留阈值、自动再来、严格模式）；宿主连接状态与面板入口 |
 | **插件管理** | 版本、GitHub / npm 直达、诊断日志导出与复制、三渠道更新检查、壁纸状态与刷新、恢复默认 |
 
 - 左侧边栏的“主题引擎”走 DSH 原生的 `sidebar.panellist` → `main` 槽机制，点它切换右侧主工作区，不向内联侧边栏塞表单。
@@ -586,6 +586,7 @@ settings
 ├─ audio                  // enabled / list / rate / volume / reactive
 ├─ island                 // 灵动岛总开关
 ├─ islandMaterial         // mode(auto|liquid|frost) / opacity / blur / saturation / brightness / highlight / grain
+├─ islandLayout           // position(center|left|right) / size(0.85-1.25) / animation(full|reduced|off)
 └─ islandFocus            // enabled / idleMinutes / autoRepeatMinutes / strict
 ```
 
@@ -606,6 +607,7 @@ settings
 - elysia395 分支目前是占位：检测到就出现，接管与迁移还在做。
 - 灵动岛目前是 **Web 呈现端**：macOS 菜单栏、Windows 置顶浮层与手机端仍可复用同一套宿主状态接口，但尚未提供原生命令。
 - 审批与提问的裁决沿 DSH 主窗口的挂起对象回写，灵动岛不会注册第二个 waterfall；主窗口与灵动岛始终看到同一份待处理状态。
+- 灵动岛控制台的峰 / 谷标记按 DeepSeek 定价判定：北京时间**周六、周日全天谷时**；工作日使用 `pricing.peakWindows` 自定义窗口，未配置时默认官方窗口（00:30–08:30 谷时、其余峰时）。周末规则优先于自定义窗口。
 - 系统探针只稳定提供 CPU、内存、负载与进程占用；GPU 使用率与温度需要平台专用接口，当前显示为不可用。费用估算默认关闭，只有配置了 `pricing` 才输出金额。
 - WebGPU 后端尚未接入 `flow = 0` 的按需挂起；对省电敏感的机器建议使用 WebGL。
 - 合成结果只在画面变化时更新；桌面完全静止时引擎不编码，客户端仍会低频比对 `digest`。

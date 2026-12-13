@@ -85,6 +85,15 @@
 				highlight: 0.5,
 				grain: 0.18
 			},
+			// Island geometry from the concept boards: where the capsule anchors,
+			// how large the whole overlay reads, and how much motion it may use.
+			// `animation: "reduced"` snaps instead of easing; `"off"` removes every
+			// transition. Size is a visual scale, never a reflow.
+			islandLayout: {
+				position: "center",
+				size: 1,
+				animation: "full"
+			},
 			weGlass: true,
 			// Wallpaper property sheet: per-wallpaper playback and framing, the same
 			// knobs Wallpaper Engine exposes in its own properties panel.

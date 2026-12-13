@@ -130,6 +130,11 @@
 			const materialRaw = source.islandMaterial && typeof source.islandMaterial === "object" ? source.islandMaterial : {};
 			const materialDefault = DEFAULT_SETTINGS.islandMaterial;
 			const materialMode = ["auto", "liquid", "frost"].includes(materialRaw.mode) ? materialRaw.mode : "auto";
+				// Island geometry: position/size/animation. Same discipline as the
+				// material — invalid values fall back to the concept defaults, old
+				// profiles get the defaults, and nothing else borrows these keys.
+				const layoutRaw = source.islandLayout && typeof source.islandLayout === "object" ? source.islandLayout : {};
+				const layoutDefault = DEFAULT_SETTINGS.islandLayout;
 			const module = MODULE_IDS.includes(source.module) ? source.module : "glass";
 			const activeModule = moduleValues[module];
 			const activeMode = activeModule.modeValues[activeModule.colorMode];
@@ -203,6 +208,11 @@
 					brightness: num(materialRaw.brightness, materialDefault.brightness, 0.75, 1.5),
 					highlight: num(materialRaw.highlight, materialDefault.highlight, 0, 1),
 					grain: num(materialRaw.grain, materialDefault.grain, 0, 0.6)
+				},
+				islandLayout: {
+					position: ["center", "left", "right"].includes(layoutRaw.position) ? layoutRaw.position : "center",
+					size: Math.round(num(layoutRaw.size, layoutDefault.size, 0.85, 1.25) * 100) / 100,
+					animation: ["full", "reduced", "off"].includes(layoutRaw.animation) ? layoutRaw.animation : "full"
 				},
 				weGlass: source.weGlass !== false
 			};

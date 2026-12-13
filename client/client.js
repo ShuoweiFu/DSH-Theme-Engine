@@ -9,7 +9,7 @@
 		const LEGACY_STORAGE_KEYS = ["dsh-liquid-glass.settings.v2"];
 		const API = "/liquid-glass";
 		/** Bumped whenever the mapping or the settings contract changes; visible via /liquid-glass/state. */
-		const CLIENT_BUILD = "v.26.12.13.103545";
+		const CLIENT_BUILD = "v.26.12.13.190320";
 		const LOAD_TAG = String((globalThis.__lgLoadCount = (globalThis.__lgLoadCount || 0) + 1));
 		/**
 		 * Appearance values are archived per colour mode. These ids and keys are
@@ -87,6 +87,15 @@
 				brightness: 1.02,
 				highlight: 0.5,
 				grain: 0.18
+			},
+			// Island geometry from the concept boards: where the capsule anchors,
+			// how large the whole overlay reads, and how much motion it may use.
+			// `animation: "reduced"` snaps instead of easing; `"off"` removes every
+			// transition. Size is a visual scale, never a reflow.
+			islandLayout: {
+				position: "center",
+				size: 1,
+				animation: "full"
 			},
 			weGlass: true,
 			// Wallpaper property sheet: per-wallpaper playback and framing, the same
@@ -429,6 +438,19 @@
 			islandMaterialBrightness: "Hintergrundhelligkeit",
 			islandMaterialHighlight: "Glanzstärke",
 			islandMaterialGrain: "Frostkörnung",
+			islandLayout: "Position, Größe und Bewegung",
+			islandLayoutHint: "Anker, visuelle Größe und Bewegungsbudget der Kapsel.",
+			islandPosition: "Position",
+			islandPositionHint: "Bildschirmanker für Kapsel und aufgeklapptes Panel.",
+			islandPositionCenter: "Mitte",
+			islandPositionLeft: "Links",
+			islandPositionRight: "Rechts",
+			islandSize: "Größe",
+			islandAnim: "Bewegung",
+			islandAnimHint: "Voll behält alle Animationen; reduziert springt mit kurzen Übergängen; aus entfernt jede Bewegung.",
+			islandAnimFull: "Voll",
+			islandAnimReduced: "Reduziert",
+			islandAnimOff: "Aus",
 			islandHost: "Host",
 			islandConfigNote: "Konfiguration: ~/.dsh/dsh-island-config.json",
 			islandOffline: "Verbindung getrennt",
@@ -968,6 +990,19 @@
 			islandMaterialBrightness: "Brillo del fondo",
 			islandMaterialHighlight: "Intensidad del reflejo",
 			islandMaterialGrain: "Grano de escarcha",
+			islandLayout: "Posición, tamaño y movimiento",
+			islandLayoutHint: "Anclaje de la cápsula, su escala visual general y su presupuesto de movimiento.",
+			islandPosition: "Posición",
+			islandPositionHint: "Anclaje en pantalla de la cápsula y su panel expandido.",
+			islandPositionCenter: "Centro",
+			islandPositionLeft: "Izquierda",
+			islandPositionRight: "Derecha",
+			islandSize: "Tamaño",
+			islandAnim: "Movimiento",
+			islandAnimHint: "Completo conserva todas las animaciones; reducido salta con transiciones cortas; apagado elimina todo el movimiento.",
+			islandAnimFull: "Completo",
+			islandAnimReduced: "Reducido",
+			islandAnimOff: "Apagado",
 			islandHost: "Host",
 			islandConfigNote: "Configuración: ~/.dsh/dsh-island-config.json",
 			islandOffline: "Conexión interrumpida",
@@ -1506,6 +1541,19 @@
 			islandMaterialBrightness: "Luminosité d'arrière-plan",
 			islandMaterialHighlight: "Intensité du reflet",
 			islandMaterialGrain: "Grain de givre",
+			islandLayout: "Position, taille et mouvement",
+			islandLayoutHint: "Ancrage de la capsule, son échelle visuelle globale et son budget de mouvement.",
+			islandPosition: "Position",
+			islandPositionHint: "Ancrage à l'écran de la capsule et de son panneau déplié.",
+			islandPositionCenter: "Centre",
+			islandPositionLeft: "Gauche",
+			islandPositionRight: "Droite",
+			islandSize: "Taille",
+			islandAnim: "Mouvement",
+			islandAnimHint: "Complet garde toutes les animations ; réduit saute avec des transitions courtes ; désactivé supprime tout mouvement.",
+			islandAnimFull: "Complet",
+			islandAnimReduced: "Réduit",
+			islandAnimOff: "Désactivé",
 			islandHost: "Hôte",
 			islandConfigNote: "Config : ~/.dsh/dsh-island-config.json",
 			islandOffline: "Déconnecté",
@@ -2044,6 +2092,19 @@
 			islandMaterialBrightness: "背景の明るさ",
 			islandMaterialHighlight: "ハイライトの強さ",
 			islandMaterialGrain: "フロストの粒子",
+			islandLayout: "位置・サイズ・アニメーション",
+			islandLayoutHint: "カプセルのアンカー位置、全体の視覚スケール、アニメーションの強度。",
+			islandPosition: "位置",
+			islandPositionHint: "カプセルと展開パネルの画面アンカー。",
+			islandPositionCenter: "中央",
+			islandPositionLeft: "左",
+			islandPositionRight: "右",
+			islandSize: "サイズ",
+			islandAnim: "アニメーション",
+			islandAnimHint: "フルはすべての動きを維持、リデュースは短い遷移で直接切り替え、オフはすべてのアニメーションを無効化します。",
+			islandAnimFull: "フル",
+			islandAnimReduced: "リデュース",
+			islandAnimOff: "オフ",
 			islandHost: "ホスト",
 			islandConfigNote: "設定：~/.dsh/dsh-island-config.json",
 			islandOffline: "切断",
@@ -2582,6 +2643,19 @@
 			islandMaterialBrightness: "Brilho do fundo",
 			islandMaterialHighlight: "Intensidade do reflexo",
 			islandMaterialGrain: "Grão de gelo",
+			islandLayout: "Posição, tamanho e movimento",
+			islandLayoutHint: "Ancoragem da cápsula, sua escala visual geral e seu orçamento de movimento.",
+			islandPosition: "Posição",
+			islandPositionHint: "Ancoragem na tela da cápsula e do painel expandido.",
+			islandPositionCenter: "Centro",
+			islandPositionLeft: "Esquerda",
+			islandPositionRight: "Direita",
+			islandSize: "Tamanho",
+			islandAnim: "Movimento",
+			islandAnimHint: "Completo mantém todas as animações; reduzido salta com transições curtas; desligado remove todo movimento.",
+			islandAnimFull: "Completo",
+			islandAnimReduced: "Reduzido",
+			islandAnimOff: "Desligado",
 			islandHost: "Host",
 			islandConfigNote: "Configuração: ~/.dsh/dsh-island-config.json",
 			islandOffline: "Conexão perdida",
@@ -3121,6 +3195,19 @@
 			islandMaterialBrightness: "Яркость фона",
 			islandMaterialHighlight: "Сила блика",
 			islandMaterialGrain: "Зерно мороза",
+			islandLayout: "Позиция, размер и движение",
+			islandLayoutHint: "Привязка капсулы, её общий визуальный масштаб и бюджет движения.",
+			islandPosition: "Позиция",
+			islandPositionHint: "Привязка капсулы и развёрнутой панели к экрану.",
+			islandPositionCenter: "По центру",
+			islandPositionLeft: "Слева",
+			islandPositionRight: "Справа",
+			islandSize: "Размер",
+			islandAnim: "Движение",
+			islandAnimHint: "Полностью сохраняет все анимации; уменьшено — короткие переходы без инерции; выключено — без движения.",
+			islandAnimFull: "Полностью",
+			islandAnimReduced: "Уменьшено",
+			islandAnimOff: "Выключено",
 			islandHost: "Хост",
 			islandConfigNote: "Конфигурация: ~/.dsh/dsh-island-config.json",
 			islandOffline: "Соединение прервано",
@@ -3658,6 +3745,19 @@
 			islandMaterialBrightness: "背景亮度",
 			islandMaterialHighlight: "高光强度",
 			islandMaterialGrain: "磨砂颗粒",
+			islandLayout: "位置、尺寸与动画",
+			islandLayoutHint: "胶囊的屏幕锚点、整体视觉比例与动画档位。",
+			islandPosition: "位置",
+			islandPositionHint: "胶囊与展开面板的屏幕锚点。",
+			islandPositionCenter: "居中",
+			islandPositionLeft: "靠左",
+			islandPositionRight: "靠右",
+			islandSize: "尺寸",
+			islandAnim: "动画",
+			islandAnimHint: "完整保留全部动效；精简为短过渡并直接跳转；关闭移除一切动画。",
+			islandAnimFull: "完整",
+			islandAnimReduced: "精简",
+			islandAnimOff: "关闭",
 			islandHost: "宿主",
 			islandConfigNote: "配置：~/.dsh/dsh-island-config.json",
 			islandOffline: "连接中断",
@@ -4197,6 +4297,19 @@
 			islandMaterialBrightness: "Backdrop brightness",
 			islandMaterialHighlight: "Specular strength",
 			islandMaterialGrain: "Frost grain",
+			islandLayout: "Position, size and motion",
+			islandLayoutHint: "Where the capsule anchors, its overall visual scale and its motion budget.",
+			islandPosition: "Position",
+			islandPositionHint: "Screen anchor for the capsule and its expanded panel.",
+			islandPositionCenter: "Centre",
+			islandPositionLeft: "Left",
+			islandPositionRight: "Right",
+			islandSize: "Size",
+			islandAnim: "Motion",
+			islandAnimHint: "Full keeps every animation; reduced snaps with short transitions; off removes all motion.",
+			islandAnimFull: "Full",
+			islandAnimReduced: "Reduced",
+			islandAnimOff: "Off",
 			islandHost: "Host",
 			islandConfigNote: "Config: ~/.dsh/dsh-island-config.json",
 			islandOffline: "Disconnected",
@@ -4657,6 +4770,11 @@
 			const materialRaw = source.islandMaterial && typeof source.islandMaterial === "object" ? source.islandMaterial : {};
 			const materialDefault = DEFAULT_SETTINGS.islandMaterial;
 			const materialMode = ["auto", "liquid", "frost"].includes(materialRaw.mode) ? materialRaw.mode : "auto";
+				// Island geometry: position/size/animation. Same discipline as the
+				// material — invalid values fall back to the concept defaults, old
+				// profiles get the defaults, and nothing else borrows these keys.
+				const layoutRaw = source.islandLayout && typeof source.islandLayout === "object" ? source.islandLayout : {};
+				const layoutDefault = DEFAULT_SETTINGS.islandLayout;
 			const module = MODULE_IDS.includes(source.module) ? source.module : "glass";
 			const activeModule = moduleValues[module];
 			const activeMode = activeModule.modeValues[activeModule.colorMode];
@@ -4730,6 +4848,11 @@
 					brightness: num(materialRaw.brightness, materialDefault.brightness, 0.75, 1.5),
 					highlight: num(materialRaw.highlight, materialDefault.highlight, 0, 1),
 					grain: num(materialRaw.grain, materialDefault.grain, 0, 0.6)
+				},
+				islandLayout: {
+					position: ["center", "left", "right"].includes(layoutRaw.position) ? layoutRaw.position : "center",
+					size: Math.round(num(layoutRaw.size, layoutDefault.size, 0.85, 1.25) * 100) / 100,
+					animation: ["full", "reduced", "off"].includes(layoutRaw.animation) ? layoutRaw.animation : "full"
 				},
 				weGlass: source.weGlass !== false
 			};
@@ -9784,6 +9907,41 @@ html[data-lg-mode="dark"] .lg-we-app {
 	top: 12px;
 	gap: 9px;
 	color: var(--island-ink, inherit);
+	/* Concept geometry: size scales the whole overlay (pill, panel, deck)
+	   as a visual transform — layout and hit-testing never reflow. */
+	scale: var(--island-scale, 1);
+}
+
+/* Position overrides: left / right drop the centering translate and anchor
+   the capsule (with its expanded panel) to the chosen screen edge instead. */
+.lg-island-root[data-position="left"] {
+	left: 12px;
+	align-items: flex-start;
+	transform: none;
+}
+
+.lg-island-root[data-position="right"] {
+	left: auto;
+	right: 12px;
+	align-items: flex-end;
+	transform: none;
+}
+
+/* Motion budget. "reduced" keeps state changes visible but snaps them short;
+   "off" removes every transition and animation. The deck wheel snaps under
+   both (see IslandV2Deck.kick); prefers-reduced-motion still wins on its own. */
+.lg-island-root[data-anim="reduced"] *,
+.lg-island-root[data-anim="reduced"] *::before,
+.lg-island-root[data-anim="reduced"] *::after {
+	transition-duration: 0.08s !important;
+	animation-duration: 0.08s !important;
+}
+
+.lg-island-root[data-anim="off"] *,
+.lg-island-root[data-anim="off"] *::before,
+.lg-island-root[data-anim="off"] *::after {
+	transition: none !important;
+	animation: none !important;
 }
 
 .lg-island-pill {
@@ -14233,7 +14391,10 @@ html[data-lg-ink="light"] .lg-island-root {
 
 .lg-island-panel-v2 .li2-console-clock {
 	display: flex;
-	align-items: flex-end;
+	flex-direction: column;
+	/* 列内最宽的是日期行;flex-end 会把较窄的时钟右对齐,在左侧留出空玻璃。
+	   时钟与日期行都从左内边距起排。 */
+	align-items: flex-start;
 	gap: 11px;
 	min-width: 0;
 }
@@ -14749,6 +14910,183 @@ html[data-lg-ink="light"] .lg-island-root {
 	html[data-lg-claude-style="on"] body::after {
 		display: none !important;
 	}
+}
+
+/* ---------------------------------------------------------------------------
+   Dynamic Island — Python 版视觉对齐（v.26.12.13）
+   借鉴 E:\DynamicIsland 的 QPainter 配方：扁平深墨玻璃 rgb(25 25 25) +
+   顶部高光渐变 + 1px 白描边(15%) + 鼠标跟随光晕 + 系统蓝呼吸光点。
+   材质系统不砍：玻璃浓度 / 高光 / 颗粒 / 模糊 / 饱和仍由滑杆驱动。
+--------------------------------------------------------------------------- */
+.lg-island-root {
+	--island-glass: rgb(25 25 25 / var(--island-glass-pct, 66%));
+	--island-glass-strong: rgb(25 25 25 / var(--island-glass-strong-pct, 76%));
+	--island-mx: -80px;
+	--island-my: -80px;
+}
+
+/* 胶囊：鼠标光晕 + 顶部高光 + 颗粒 + 深墨底色；外阴影压掉，只留白描边 */
+.lg-island-pill {
+	background:
+		radial-gradient(circle at var(--island-mx) var(--island-my),
+			rgba(255, 255, 255, 0.12),
+			rgba(255, 255, 255, 0.05) 35%,
+			rgba(255, 255, 255, 0.015) 70%,
+			transparent 100%),
+		linear-gradient(180deg,
+			rgba(255, 255, 255, calc(0.05 + var(--island-material-highlight, 0.5) * 0.10)),
+			transparent 55%),
+		var(--island-noise, linear-gradient(transparent, transparent)),
+		var(--island-glass, rgb(25 25 25 / 66%));
+	box-shadow:
+		inset 0 0 0 1px rgba(255, 255, 255, 0.15),
+		inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.lg-island-pill:hover {
+	background:
+		radial-gradient(circle at var(--island-mx) var(--island-my),
+			rgba(255, 255, 255, 0.16),
+			rgba(255, 255, 255, 0.07) 35%,
+			rgba(255, 255, 255, 0.02) 70%,
+			transparent 100%),
+		linear-gradient(180deg,
+			rgba(255, 255, 255, calc(0.07 + var(--island-material-highlight, 0.5) * 0.12)),
+			transparent 55%),
+		var(--island-noise, linear-gradient(transparent, transparent)),
+		var(--island-glass-strong, rgb(25 25 25 / 76%));
+}
+
+/* 展开皮肤与面板：同一块连续玻璃，与胶囊共用白描边 */
+.lg-island-expanded-skin,
+.lg-island-panel {
+	background:
+		linear-gradient(180deg,
+			rgba(255, 255, 255, calc(0.04 + var(--island-material-highlight, 0.5) * 0.06)),
+			transparent 38%),
+		var(--island-noise, linear-gradient(transparent, transparent)),
+		var(--island-glass-strong, rgb(25 25 25 / 76%));
+	box-shadow:
+		inset 0 0 0 1px rgba(255, 255, 255, 0.15),
+		inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* 呼吸光点：Python 版系统蓝 #0A84FF，1.6s 呼吸周期；信号条让位给纯色核心 */
+.lg-island-live {
+	border: 0;
+	background:
+		radial-gradient(circle at 50% 45%,
+			rgba(214, 240, 255, 0.95),
+			rgba(10, 132, 255, 0.85) 55%,
+			rgba(10, 132, 255, 0.32) 100%);
+	animation: py-island-breathe 1.6s ease-in-out infinite;
+}
+
+.lg-island-live .lg-island-signal {
+	display: none;
+}
+
+.lg-island-live[data-state="offline"] {
+	background:
+		radial-gradient(circle at 50% 45%,
+			rgba(255, 236, 214, 0.95),
+			rgba(240, 160, 60, 0.85) 55%,
+			rgba(240, 160, 60, 0.3) 100%);
+	animation: none;
+	box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.25);
+}
+
+@keyframes py-island-breathe {
+	0%, 100% {
+		box-shadow:
+			inset 0 0 0 0.5px rgba(255, 255, 255, 0.25),
+			0 0 0 0 rgba(10, 132, 255, 0);
+	}
+	50% {
+		box-shadow:
+			inset 0 0 0 0.5px rgba(255, 255, 255, 0.25),
+			0 0 0 5px rgba(10, 132, 255, 0.16),
+			0 0 12px 5px rgba(10, 132, 255, 0.28);
+	}
+}
+
+/* 徽标芯片：Python 白系按钮 token（底 10% / 悬停 25% / 描边 12%） */
+.lg-island-panel-v2 .li2-chip,
+.lg-island-chip {
+	background: rgba(255, 255, 255, 0.10);
+	border: 0.5px solid rgba(255, 255, 255, 0.12);
+	box-shadow: none;
+}
+
+.lg-island-panel-v2 .li2-chip:hover {
+	background: rgba(255, 255, 255, 0.25);
+}
+
+/* 控制台时钟：Segoe UI 优先 + 等宽数字（Python 版同款观感） */
+.lg-island-panel-v2 .li2-console-clock b {
+	font-family: "Segoe UI", var(--dsw-font-sans, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif);
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+}
+
+/* 控制台日期条：一行横排（图标 + 日期 + 星期 + 农历），Python 版同款简洁观感 */
+.lg-island-panel-v2 .li2-console-date {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+
+/* Python 版比例：面板收窄，内容自然填满；宿主条删除后关闭按钮挪进右上角 */
+.lg-island-panel-v2 {
+	width: 360px;
+	max-width: calc(100vw - 20px);
+}
+
+.lg-island-panel-v2 .li2-head.li2-console {
+	position: relative;
+	padding-right: 36px;
+}
+
+.lg-island-panel-v2 .li2-close {
+	position: absolute;
+	top: 9px;
+	right: 10px;
+}
+
+/* 底部行只剩专注指示；没内容时整行塌掉 */
+.li2-foot:empty {
+	display: none;
+}
+
+/* 手绘日历图标（圆角框 + 顶部两个装订环） */
+.li2-cal-icon {
+	position: relative;
+	width: 13px;
+	height: 13px;
+	flex: 0 0 auto;
+	border: 1px solid currentColor;
+	border-radius: 3px;
+	opacity: 0.75;
+}
+
+.li2-cal-icon::before,
+.li2-cal-icon::after {
+	content: "";
+	position: absolute;
+	top: -1px;
+	width: 3px;
+	height: 4px;
+	border: 1px solid currentColor;
+	border-bottom: 0;
+	border-radius: 2px 2px 0 0;
+}
+
+.li2-cal-icon::before {
+	left: 2px;
+}
+
+.li2-cal-icon::after {
+	right: 2px;
 }
 
 `;
@@ -23996,6 +24334,8 @@ WWGL.texFormat = TEX_FORMATS;
 				const materialValue = value.islandMaterial ?? DEFAULT_SETTINGS.islandMaterial;
 			const weatherCityValue = value.islandWeatherCity ?? DEFAULT_SETTINGS.islandWeatherCity;
 				const updateMaterial = (patch) => setSettings({ islandMaterial: { ...materialValue, ...patch } });
+				const layoutValue = value.islandLayout ?? DEFAULT_SETTINGS.islandLayout;
+				const updateLayout = (patch) => setSettings({ islandLayout: { ...layoutValue, ...patch } });
 				// `tab` is view-only: island and the plugin manager are not background
 				// modules, so they must not overwrite settings.module.
 				const tabValue = tab ?? moduleValue;
@@ -24471,6 +24811,51 @@ renderAppearance(),
 											display: Math.round(materialValue.grain * 100) + "%",
 											onChange: (next) => updateMaterial({ grain: next })
 										})
+									),
+									h(
+										"section",
+										{ className: "lg-group" },
+										h("h2", { className: "lg-group-title" }, t("islandLayout")),
+										h("p", { className: "lg-group-hint" }, t("islandLayoutHint")),
+										h(
+											Row,
+											{ label: t("islandPosition"), hint: t("islandPositionHint") },
+											h(
+												"select",
+												{
+													className: "lg-select",
+													value: layoutValue.position,
+													onChange: (event) => updateLayout({ position: event.target.value })
+												},
+												h("option", { value: "center" }, t("islandPositionCenter")),
+												h("option", { value: "left" }, t("islandPositionLeft")),
+												h("option", { value: "right" }, t("islandPositionRight"))
+											)
+										),
+										h(Slider, {
+											label: t("islandSize"),
+											value: layoutValue.size,
+											min: 0.85,
+											max: 1.25,
+											step: 0.01,
+											display: Math.round(layoutValue.size * 100) + "%",
+											onChange: (next) => updateLayout({ size: next })
+										}),
+										h(
+											Row,
+											{ label: t("islandAnim"), hint: t("islandAnimHint") },
+											h(
+												"select",
+												{
+													className: "lg-select",
+													value: layoutValue.animation,
+													onChange: (event) => updateLayout({ animation: event.target.value })
+												},
+												h("option", { value: "full" }, t("islandAnimFull")),
+												h("option", { value: "reduced" }, t("islandAnimReduced")),
+												h("option", { value: "off" }, t("islandAnimOff"))
+											)
+										)
 									),
 									h(
 										"section",
@@ -27111,6 +27496,26 @@ if (typeof document !== "undefined" && document.documentElement) {
 			};
 		}
 
+		/**
+		 * Island geometry settings. Position anchors the capsule to a screen
+		 * corner or the centre; size scales the whole overlay (pill, panel and
+		 * deck) as a visual transform, never a reflow; animation "reduced"
+		 * snaps instead of easing and "off" removes every transition. Invalid
+		 * values fall back to the concept-default: centred, 100%, full motion.
+		 */
+		function islandLayoutConfig(settings) {
+			const raw = settings && settings.islandLayout && typeof settings.islandLayout === "object" ? settings.islandLayout : {};
+			const number = (value, fallback, min, max) => {
+				const parsed = typeof value === "number" ? value : Number.parseFloat(value);
+				return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+			};
+			return {
+				position: ["center", "left", "right"].includes(raw.position) ? raw.position : "center",
+				size: Math.round(number(raw.size, 1, 0.85, 1.25) * 100) / 100,
+				animation: ["full", "reduced", "off"].includes(raw.animation) ? raw.animation : "full"
+			};
+		}
+
 		function islandFocusLoad() {
 			// React StrictMode may invoke a state initializer twice. Cache the first
 			// result so the second invocation cannot observe the session marker we
@@ -28455,20 +28860,26 @@ if (typeof document !== "undefined" && document.documentElement) {
 			}
 		}
 
-		/** DeepSeek off-peak is 00:30-08:30 Beijing time; everything else is peak. */
+		/** DeepSeek off-peak: 00:30-08:30 Beijing time on weekdays, plus all day
+		 * Saturday and Sunday; everything else is peak. */
 		function islandPeakNow(date) {
 			try {
 				const parts = new Intl.DateTimeFormat("en-GB", {
 					timeZone: "Asia/Shanghai",
+					weekday: "short",
 					hour: "2-digit",
 					minute: "2-digit",
 					hourCycle: "h23"
 				}).formatToParts(date);
+				const weekday = parts.find((part) => part.type === "weekday")?.value;
+				if (weekday === "Sat" || weekday === "Sun") return false;
 				const hour = Number(parts.find((part) => part.type === "hour")?.value);
 				const minute = Number(parts.find((part) => part.type === "minute")?.value);
 				const total = hour * 60 + minute;
 				return !(total >= 30 && total < 510);
 			} catch (error) {
+				const day = date.getDay();
+				if (day === 0 || day === 6) return false;
 				const total = date.getHours() * 60 + date.getMinutes();
 				return !(total >= 30 && total < 510);
 			}
@@ -29068,7 +29479,8 @@ if (typeof document !== "undefined" && document.documentElement) {
 						h(
 							"button",
 							{ type: "button", className: "li2-console-date", title: t("islandCalendar"), "aria-expanded": calendarOpen ? "true" : "false", onClick: toggleCalendar },
-							h("span", null, date),
+							h("span", { className: "li2-cal-icon", "aria-hidden": "true" }),
+								h("span", null, date),
 							h("span", { className: "li2-console-week" }, weekday),
 							lunar ? h("em", null, "农历 " + lunar) : null
 						)
@@ -29099,14 +29511,9 @@ if (typeof document !== "undefined" && document.documentElement) {
 					)
 				),
 				h(
-					"div",
-					{ className: "li2-console-sub" },
-					h("span", { className: "li2-live", "data-live": hostState ? "true" : "false" }, h("i", { "aria-hidden": "true" }), hostSub),
-					h(
-						"button",
-						{ type: "button", className: "li2-close", title: t("islandCollapse"), "aria-label": t("islandCollapse"), onClick: onCollapse },
-						h("span", { "aria-hidden": "true" }, "×")
-					)
+					"button",
+					{ type: "button", className: "li2-close", title: t("islandCollapse"), "aria-label": t("islandCollapse"), onClick: onCollapse },
+					h("span", { "aria-hidden": "true" }, "×")
 				),
 				calendarPop,
 				forecastPop
@@ -29340,7 +29747,8 @@ if (typeof document !== "undefined" && document.documentElement) {
 		 * a magnetic spring settles on the nearest face. The faces are a cycle, so
 		 * the last one rotates into the first without a seam. */
 		function IslandV2Deck(props) {
-			const { rows, t, onOpen, lang, tall } = props;
+			const { rows, t, onOpen, lang, tall, motion } = props;
+			const motionLevel = typeof motion === "string" ? motion : "full";
 			const total = rows.length;
 			const initialId = (rows.find((row) => row.isCurrent) || rows[0] || {}).id || "";
 			const initialIndex = Math.max(0, rows.findIndex((row) => row.id === initialId));
@@ -29430,7 +29838,8 @@ if (typeof document !== "undefined" && document.documentElement) {
 				const reduced =
 					typeof window !== "undefined" &&
 					typeof window.matchMedia === "function" &&
-					window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+					window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+					motionLevel !== "full";
 				if (reduced) {
 					jumpTo(Math.round(positionRef.current) + Math.sign(amount));
 					return;
@@ -29727,7 +30136,7 @@ if (typeof document !== "undefined" && document.documentElement) {
 								{ className: "li2-section li2-deck-section" },
 								sessionHead(t("islandSessions"), counts.total),
 								deckRows.length
-									? h(IslandV2Deck, { rows: deckRows, t, onOpen, lang, tall: deckNeedsRoom })
+									? h(IslandV2Deck, { rows: deckRows, t, onOpen, lang, tall: deckNeedsRoom, motion: islandLayoutConfig(settings).animation })
 									: h("p", { className: "li2-empty" }, t("islandNoSessions"))
 							)
 						: null,
@@ -29791,8 +30200,6 @@ if (typeof document !== "undefined" && document.documentElement) {
 				h(
 					"div",
 					{ className: "li2-foot" },
-					h("span", { className: "li2-foot-host" }, hostSub),
-					h("span", { className: "li2-foot-note" }, hostState ? t("islandConfigNote") : t("islandConnecting")),
 					focusOn ? h("span", { className: "li2-foot-focus" }, t("islandFocus") + " " + (focus.active ? "●" : "○")) : null
 				)
 			);
@@ -29891,6 +30298,7 @@ if (typeof document !== "undefined" && document.documentElement) {
 				const { useSessions, useSessionStatus, useWorkspaces } = props;
 				const settings = deps.useSettings();
 				const material = islandMaterialConfig(settings);
+				const layout = islandLayoutConfig(settings);
 				const lang = deps.useLang();
 				const t = deps.makeTranslate(lang);
 				const enabled = settings.island === true;
@@ -30146,6 +30554,20 @@ if (typeof document !== "undefined" && document.documentElement) {
 						setDismissed(false);
 					}, 220);
 				};
+				// Python-style follow-light: the pill and panel glass read these
+				// two custom properties for their mouse radial (see 07-styles.js).
+				// Values are root-relative; the pill sits at the root's top edge,
+				// so its local frame matches closely enough for a soft glow.
+				const islandGlowMove = (event) => {
+					const node = event.currentTarget;
+					const rect = node.getBoundingClientRect();
+					node.style.setProperty("--island-mx", (event.clientX - rect.left).toFixed(1) + "px");
+					node.style.setProperty("--island-my", (event.clientY - rect.top).toFixed(1) + "px");
+				};
+				const islandGlowReset = (event) => {
+					event.currentTarget.style.setProperty("--island-mx", "-80px");
+					event.currentTarget.style.setProperty("--island-my", "-80px");
+				};
 				const collapseIsland = () => {
 					clearHoverTimers();
 					setPinned(false);
@@ -30184,10 +30606,12 @@ if (typeof document !== "undefined" && document.documentElement) {
 							className: "lg-island-root",
 							"data-form": "dormant",
 							"data-offline": "true",
+							"data-position": layout.position,
+							"data-anim": layout.animation,
 							"data-lowfx": lowFx ? "true" : "false",
 							"data-material": material.mode,
 							"data-material-source": material.requestedMode,
-							style: material.vars,
+							style: { ...material.vars, "--island-scale": String(layout.size) },
 							"aria-live": "polite"
 						},
 						h(
@@ -30222,10 +30646,14 @@ if (typeof document !== "undefined" && document.documentElement) {
 						className: "lg-island-root",
 						"data-expanded": expanded ? "true" : "false",
 						"data-form": form,
+						"data-position": layout.position,
+						"data-anim": layout.animation,
 						"data-lowfx": lowFx ? "true" : "false",
 						"data-material": material.mode,
 						"data-material-source": material.requestedMode,
-						style: material.vars,
+						style: { ...material.vars, "--island-scale": String(layout.size) },
+						onPointerMove: islandGlowMove,
+						onPointerLeave: islandGlowReset,
 						onMouseEnter: enterIsland,
 						onMouseLeave: leaveIsland,
 						onFocusCapture: () => {

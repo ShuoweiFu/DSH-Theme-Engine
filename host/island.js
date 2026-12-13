@@ -83,10 +83,45 @@ function dayKey(epochMs) {
   return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate());
 }
 
-function isPeakNow(pricing, date = new Date()) {
-  if (!pricing || !Array.isArray(pricing.peakWindows) || pricing.peakWindows.length === 0) return false;
-  const hour = date.getHours() + date.getMinutes() / 60;
-  return pricing.peakWindows.some((window) => (
+/** DeepSeek's standard pricing day: off-peak 00:30-08:30 Beijing time on
+ * weekdays, plus all day Saturday and Sunday; everything else is peak. Used
+ * whenever no custom pricing table is configured, so the 峰/谷 split works
+ * out of the box instead of dumping every token into one bucket. */
+const DEEPSEEK_DEFAULT_PEAK_WINDOWS = Object.freeze([
+  { startHour: 8.5, endHour: 24 },
+  { startHour: 0, endHour: 0.5 },
+]);
+
+/** True when the given instant falls inside a peak window. Beijing weekends
+ * are off-peak all day (DeepSeek pricing), overriding any window; custom
+ * windows from the pricing table win on weekdays, otherwise the standard
+ * DeepSeek window applies. Everything is evaluated in Asia/Shanghai
+ * regardless of the machine clock's own timezone. */
+export function isPeakNow(pricing, date = new Date()) {
+  // DeepSeek's pricing day is Beijing time; the machine clock may be anywhere.
+  let hour;
+  let beijingWeekday = '';
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Shanghai',
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(date);
+    hour = Number(parts.find((part) => part.type === 'hour')?.value ?? 0)
+      + Number(parts.find((part) => part.type === 'minute')?.value ?? 0) / 60;
+    beijingWeekday = parts.find((part) => part.type === 'weekday')?.value ?? '';
+  } catch {
+    hour = date.getHours() + date.getMinutes() / 60;
+    beijingWeekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][date.getDay()];
+  }
+  if (beijingWeekday === 'Sat' || beijingWeekday === 'Sun') return false;
+  const windows =
+    pricing && Array.isArray(pricing.peakWindows) && pricing.peakWindows.length > 0
+      ? pricing.peakWindows
+      : DEEPSEEK_DEFAULT_PEAK_WINDOWS;
+  return windows.some((window) => (
     window.startHour <= window.endHour
       ? hour >= window.startHour && hour < window.endHour
       : hour >= window.startHour || hour < window.endHour

@@ -401,3 +401,33 @@ priority = w_approval × [awaiting_approval | awaiting_input]
 写接口（`/island/config` 的 POST/DELETE、`/island/jump`、`/island/jump/ack`）要求 `x-island-token` 或 Bearer，精确比较使用 `timingSafeEqual`；同时校验 `Origin` 的 host/port 与 `sec-fetch-site`。token 只在状态快照里下发给同源页面，呈现层永远不持有 API Key。
 
 宿主路由注册失败、事件归约抛错、插件管理器缺失都只写入 `degradedReasons` / `lastReducerError` 并继续提供已有状态；`/island/health` 把这些原因、心跳延迟、待审批 / 提问数一起暴露。`?trace=1` 追加最近 50 条 `{sessionId, eventType, beforeStatus, afterStatus, durationUs}` 归约轨迹。
+
+## 灵动岛：位置、尺寸与动画参数（v.26.12.13）
+
+v.26.11.21 里「位置、尺寸与动画留待后续版本」的三项补齐，对应概念图的形态变化：
+
+- 设置页新增 `settings.islandLayout { position, size, animation }`，与材质（`islandMaterial`）同纪律：`03-settings.js` 归一化，非法值回退默认，老配置静默得到默认值，不参与背景模块互斥，也不进模块桶。
+- **位置**：`center / left / right`。左右两侧去掉居中 `translateX(-50%)`，展开面板与胶囊同锚点对齐到对应屏幕边（`data-position` 驱动 `07-styles.js` 三条规则）。
+- **尺寸**：85%–125% 视觉缩放。根节点写 `--island-scale`，CSS `scale` 属性消费——纯视觉变换，不回流、不改命中区域；离线胶囊与主胶囊共用同一份值。
+- **动画**：`full / reduced / off`。`reduced` 把 CSS 过渡压到 80 ms，卡组转轮（`IslandV2Deck`）直接跳转目标面不再做惯性物理；`off` 移除一切 transition/animation。系统 `prefers-reduced-motion` 独立生效，两者取更严格的一方。
+- 客户端归一化函数 `islandLayoutConfig(settings)` 在 `16-island.js` 导出；`tests/island-client.test.mjs` 覆盖锚点、缩放钳制与动画档位回退；八语字典同步 +13 键（locale 测试 533 → 546）。
+- 构建修复：`scripts/build-client.mjs` 的 CSS 闭合检查原假设 LF 行尾，`core.autocrlf` 的 Windows 工作树会被误判「CSS template is not closed」；正则现在容忍 `\r`。
+
+## 灵动岛：峰谷时归因修复（v.26.12.13）
+
+此前峰/谷分桶有两个错：宿主 `isPeakNow` 在 `pricing` 为空（默认态，本机即如此）时恒为 `false`，所有用量永远落进谷时桶；且用机器本地时区判定，与 DeepSeek 按北京时间定义的峰谷窗口不一致（客户端胶囊一直硬编码 Asia/Shanghai）。
+
+- 宿主新增 `DEEPSEEK_DEFAULT_PEAK_WINDOWS`：峰 = 00:00–00:30 ∪ 08:30–24:00（北京时间），即 DeepSeek 标准「谷时 00:30–08:30」。无自定义 `pricing` 或 `peakWindows` 为空时走默认窗口，用量开箱即正确分流。
+- **周末全天谷时**：DeepSeek 定价里周六、周日全天按谷时计。宿主 `isPeakNow` 与客户端 `islandPeakNow` 都按 `Asia/Shanghai` 取星期，周六 / 周日直接判谷时（覆盖自定义窗口）；此前两端都漏了这条，周末白天胶囊仍显示「峰时」。
+- `isPeakNow` 导出并按 `Asia/Shanghai` 求当前时刻（`Intl.DateTimeFormat`），机器时区任意都一致；自定义窗口仍以北京时间为基准。
+- 与客户端胶囊的 `islandPeakNow` 同一窗口、同一时区、同一周末规则，两条路径不再打架。`tests/island.test.mjs` 覆盖周六 / 周日全天谷时与工作日窗口边界（00:10 峰 / 00:30 谷 / 08:29 谷 / 08:30 峰）。
+
+## 灵动岛：Python 版视觉对齐（v.26.12.13）
+
+借鉴 `E:\DynamicIsland` 的 QPainter 液态玻璃配方重绘岛面，材质系统不砍：
+
+- **玻璃**：扁平深墨 `rgb(25 25 25)` 底色 + 顶部高光渐变 + `1px rgba(255,255,255,.15)` 白描边；外阴影全部压掉。底色仍吃 `--island-glass-pct`（浓度滑杆）、高光吃 `--island-material-highlight`、颗粒层 `--island-noise` 保留，模糊 / 饱和仍走 backdrop-filter。
+- **鼠标跟随光晕**：根节点 `pointermove` 写 `--island-mx/--island-my`，胶囊背景里的径向光跟随光标（离开即复位）；hover 时亮度上抬。纯 CSS 变量实现，不额外建层。
+- **呼吸光点**：系统蓝 `#0A84FF` 核心 + 1.6 s 呼吸光环（`py-island-breathe`），信号条让位给纯色核心；离线态保留琥珀色静态点。`data-anim="off"` 时动画随运动预算关闭。
+- **芯片与时钟**：白系按钮 token（底 10% / 悬停 25% / 描边 12%）；控制台时钟 Segoe UI + 等宽数字，与 Python 版同款观感。
+- 后续待办：移植 Python 版的自定义背景图逻辑（填充裁切 / 完整适应、缩放、压暗、裁切锚点选择）。

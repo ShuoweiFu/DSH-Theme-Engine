@@ -494,6 +494,26 @@
 			};
 		}
 
+		/**
+		 * Island geometry settings. Position anchors the capsule to a screen
+		 * corner or the centre; size scales the whole overlay (pill, panel and
+		 * deck) as a visual transform, never a reflow; animation "reduced"
+		 * snaps instead of easing and "off" removes every transition. Invalid
+		 * values fall back to the concept-default: centred, 100%, full motion.
+		 */
+		function islandLayoutConfig(settings) {
+			const raw = settings && settings.islandLayout && typeof settings.islandLayout === "object" ? settings.islandLayout : {};
+			const number = (value, fallback, min, max) => {
+				const parsed = typeof value === "number" ? value : Number.parseFloat(value);
+				return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+			};
+			return {
+				position: ["center", "left", "right"].includes(raw.position) ? raw.position : "center",
+				size: Math.round(number(raw.size, 1, 0.85, 1.25) * 100) / 100,
+				animation: ["full", "reduced", "off"].includes(raw.animation) ? raw.animation : "full"
+			};
+		}
+
 		function islandFocusLoad() {
 			// React StrictMode may invoke a state initializer twice. Cache the first
 			// result so the second invocation cannot observe the session marker we
@@ -1838,20 +1858,26 @@
 			}
 		}
 
-		/** DeepSeek off-peak is 00:30-08:30 Beijing time; everything else is peak. */
+		/** DeepSeek off-peak: 00:30-08:30 Beijing time on weekdays, plus all day
+		 * Saturday and Sunday; everything else is peak. */
 		function islandPeakNow(date) {
 			try {
 				const parts = new Intl.DateTimeFormat("en-GB", {
 					timeZone: "Asia/Shanghai",
+					weekday: "short",
 					hour: "2-digit",
 					minute: "2-digit",
 					hourCycle: "h23"
 				}).formatToParts(date);
+				const weekday = parts.find((part) => part.type === "weekday")?.value;
+				if (weekday === "Sat" || weekday === "Sun") return false;
 				const hour = Number(parts.find((part) => part.type === "hour")?.value);
 				const minute = Number(parts.find((part) => part.type === "minute")?.value);
 				const total = hour * 60 + minute;
 				return !(total >= 30 && total < 510);
 			} catch (error) {
+				const day = date.getDay();
+				if (day === 0 || day === 6) return false;
 				const total = date.getHours() * 60 + date.getMinutes();
 				return !(total >= 30 && total < 510);
 			}
@@ -2451,7 +2477,8 @@
 						h(
 							"button",
 							{ type: "button", className: "li2-console-date", title: t("islandCalendar"), "aria-expanded": calendarOpen ? "true" : "false", onClick: toggleCalendar },
-							h("span", null, date),
+							h("span", { className: "li2-cal-icon", "aria-hidden": "true" }),
+								h("span", null, date),
 							h("span", { className: "li2-console-week" }, weekday),
 							lunar ? h("em", null, "农历 " + lunar) : null
 						)
@@ -2482,14 +2509,9 @@
 					)
 				),
 				h(
-					"div",
-					{ className: "li2-console-sub" },
-					h("span", { className: "li2-live", "data-live": hostState ? "true" : "false" }, h("i", { "aria-hidden": "true" }), hostSub),
-					h(
-						"button",
-						{ type: "button", className: "li2-close", title: t("islandCollapse"), "aria-label": t("islandCollapse"), onClick: onCollapse },
-						h("span", { "aria-hidden": "true" }, "×")
-					)
+					"button",
+					{ type: "button", className: "li2-close", title: t("islandCollapse"), "aria-label": t("islandCollapse"), onClick: onCollapse },
+					h("span", { "aria-hidden": "true" }, "×")
 				),
 				calendarPop,
 				forecastPop
@@ -2723,7 +2745,8 @@
 		 * a magnetic spring settles on the nearest face. The faces are a cycle, so
 		 * the last one rotates into the first without a seam. */
 		function IslandV2Deck(props) {
-			const { rows, t, onOpen, lang, tall } = props;
+			const { rows, t, onOpen, lang, tall, motion } = props;
+			const motionLevel = typeof motion === "string" ? motion : "full";
 			const total = rows.length;
 			const initialId = (rows.find((row) => row.isCurrent) || rows[0] || {}).id || "";
 			const initialIndex = Math.max(0, rows.findIndex((row) => row.id === initialId));
@@ -2813,7 +2836,8 @@
 				const reduced =
 					typeof window !== "undefined" &&
 					typeof window.matchMedia === "function" &&
-					window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+					window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+					motionLevel !== "full";
 				if (reduced) {
 					jumpTo(Math.round(positionRef.current) + Math.sign(amount));
 					return;
@@ -3110,7 +3134,7 @@
 								{ className: "li2-section li2-deck-section" },
 								sessionHead(t("islandSessions"), counts.total),
 								deckRows.length
-									? h(IslandV2Deck, { rows: deckRows, t, onOpen, lang, tall: deckNeedsRoom })
+									? h(IslandV2Deck, { rows: deckRows, t, onOpen, lang, tall: deckNeedsRoom, motion: islandLayoutConfig(settings).animation })
 									: h("p", { className: "li2-empty" }, t("islandNoSessions"))
 							)
 						: null,
@@ -3174,8 +3198,6 @@
 				h(
 					"div",
 					{ className: "li2-foot" },
-					h("span", { className: "li2-foot-host" }, hostSub),
-					h("span", { className: "li2-foot-note" }, hostState ? t("islandConfigNote") : t("islandConnecting")),
 					focusOn ? h("span", { className: "li2-foot-focus" }, t("islandFocus") + " " + (focus.active ? "●" : "○")) : null
 				)
 			);
@@ -3274,6 +3296,7 @@
 				const { useSessions, useSessionStatus, useWorkspaces } = props;
 				const settings = deps.useSettings();
 				const material = islandMaterialConfig(settings);
+				const layout = islandLayoutConfig(settings);
 				const lang = deps.useLang();
 				const t = deps.makeTranslate(lang);
 				const enabled = settings.island === true;
@@ -3529,6 +3552,20 @@
 						setDismissed(false);
 					}, 220);
 				};
+				// Python-style follow-light: the pill and panel glass read these
+				// two custom properties for their mouse radial (see 07-styles.js).
+				// Values are root-relative; the pill sits at the root's top edge,
+				// so its local frame matches closely enough for a soft glow.
+				const islandGlowMove = (event) => {
+					const node = event.currentTarget;
+					const rect = node.getBoundingClientRect();
+					node.style.setProperty("--island-mx", (event.clientX - rect.left).toFixed(1) + "px");
+					node.style.setProperty("--island-my", (event.clientY - rect.top).toFixed(1) + "px");
+				};
+				const islandGlowReset = (event) => {
+					event.currentTarget.style.setProperty("--island-mx", "-80px");
+					event.currentTarget.style.setProperty("--island-my", "-80px");
+				};
 				const collapseIsland = () => {
 					clearHoverTimers();
 					setPinned(false);
@@ -3567,10 +3604,12 @@
 							className: "lg-island-root",
 							"data-form": "dormant",
 							"data-offline": "true",
+							"data-position": layout.position,
+							"data-anim": layout.animation,
 							"data-lowfx": lowFx ? "true" : "false",
 							"data-material": material.mode,
 							"data-material-source": material.requestedMode,
-							style: material.vars,
+							style: { ...material.vars, "--island-scale": String(layout.size) },
 							"aria-live": "polite"
 						},
 						h(
@@ -3605,10 +3644,14 @@
 						className: "lg-island-root",
 						"data-expanded": expanded ? "true" : "false",
 						"data-form": form,
+						"data-position": layout.position,
+						"data-anim": layout.animation,
 						"data-lowfx": lowFx ? "true" : "false",
 						"data-material": material.mode,
 						"data-material-source": material.requestedMode,
-						style: material.vars,
+						style: { ...material.vars, "--island-scale": String(layout.size) },
+						onPointerMove: islandGlowMove,
+						onPointerLeave: islandGlowReset,
 						onMouseEnter: enterIsland,
 						onMouseLeave: leaveIsland,
 						onFocusCapture: () => {

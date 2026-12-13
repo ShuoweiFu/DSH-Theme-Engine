@@ -2698,6 +2698,8 @@
 				const materialValue = value.islandMaterial ?? DEFAULT_SETTINGS.islandMaterial;
 			const weatherCityValue = value.islandWeatherCity ?? DEFAULT_SETTINGS.islandWeatherCity;
 				const updateMaterial = (patch) => setSettings({ islandMaterial: { ...materialValue, ...patch } });
+				const layoutValue = value.islandLayout ?? DEFAULT_SETTINGS.islandLayout;
+				const updateLayout = (patch) => setSettings({ islandLayout: { ...layoutValue, ...patch } });
 				// `tab` is view-only: island and the plugin manager are not background
 				// modules, so they must not overwrite settings.module.
 				const tabValue = tab ?? moduleValue;
@@ -3173,6 +3175,51 @@ renderAppearance(),
 											display: Math.round(materialValue.grain * 100) + "%",
 											onChange: (next) => updateMaterial({ grain: next })
 										})
+									),
+									h(
+										"section",
+										{ className: "lg-group" },
+										h("h2", { className: "lg-group-title" }, t("islandLayout")),
+										h("p", { className: "lg-group-hint" }, t("islandLayoutHint")),
+										h(
+											Row,
+											{ label: t("islandPosition"), hint: t("islandPositionHint") },
+											h(
+												"select",
+												{
+													className: "lg-select",
+													value: layoutValue.position,
+													onChange: (event) => updateLayout({ position: event.target.value })
+												},
+												h("option", { value: "center" }, t("islandPositionCenter")),
+												h("option", { value: "left" }, t("islandPositionLeft")),
+												h("option", { value: "right" }, t("islandPositionRight"))
+											)
+										),
+										h(Slider, {
+											label: t("islandSize"),
+											value: layoutValue.size,
+											min: 0.85,
+											max: 1.25,
+											step: 0.01,
+											display: Math.round(layoutValue.size * 100) + "%",
+											onChange: (next) => updateLayout({ size: next })
+										}),
+										h(
+											Row,
+											{ label: t("islandAnim"), hint: t("islandAnimHint") },
+											h(
+												"select",
+												{
+													className: "lg-select",
+													value: layoutValue.animation,
+													onChange: (event) => updateLayout({ animation: event.target.value })
+												},
+												h("option", { value: "full" }, t("islandAnimFull")),
+												h("option", { value: "reduced" }, t("islandAnimReduced")),
+												h("option", { value: "off" }, t("islandAnimOff"))
+											)
+										)
 									),
 									h(
 										"section",

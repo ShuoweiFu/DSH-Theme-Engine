@@ -28,7 +28,9 @@ function assertBalancedCss(name, source) {
   const at = source.indexOf(marker);
   if (at < 0) return;
   const cssStart = at + marker.length;
-  const close = /\n[ \t]*\x60;[ \t]*(?:\n|$)/.exec(source.slice(cssStart));
+  // The working tree may be CRLF (core.autocrlf on Windows); accept \r before
+  // both line ends, otherwise a checkout that git converted can never build.
+  const close = /\r?\n[ \t]*\x60;[ \t]*(?:\r?\n|$)/.exec(source.slice(cssStart));
   if (!close) {
     console.error("\nCSS template is not closed in " + name);
     process.exit(1);

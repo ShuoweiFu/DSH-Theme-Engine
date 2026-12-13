@@ -28,7 +28,7 @@ const codes = ["zh", "en", "de", "es", "fr", "ja", "pt", "ru"];
 
 test("all eight dictionaries share one key set and order", () => {
   const base = Object.keys(dictionaries.zh);
-  assert.equal(base.length, 533);
+  assert.equal(base.length, 546);
   for (const code of codes) {
     const keys = Object.keys(dictionaries[code]);
     assert.equal(keys.length, base.length, code + " key count");

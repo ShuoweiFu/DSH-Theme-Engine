@@ -11,6 +11,7 @@ import {
   createSessionRecord,
   createUsageStore,
   islandPriority,
+  isPeakNow,
   mountIsland,
   normalizeIslandConfig,
   normalizePricing,
@@ -217,6 +218,33 @@ test('pricing is disabled unless every rate is present', () => {
     peakMultiplier: 1,
     peakWindows: [],
   });
+});
+
+test('peak windows default to DeepSeek Beijing time without a pricing table', () => {
+  // Beijing wall times as UTC instants (Asia/Shanghai = UTC+8).
+  // 2026-12-12 Sat / 2026-12-13 Sun / 2026-12-14 Mon (Beijing).
+  const at = (day, hour, minute) => new Date(Date.UTC(2026, 11, day, hour - 8, minute));
+  // Weekends are off-peak all day, whatever the hour or the configured windows.
+  assert.equal(isPeakNow(null, at(12, 12, 0)), false); // Saturday noon → off-peak
+  assert.equal(isPeakNow(null, at(13, 3, 0)), false); // Sunday small hours → off-peak
+  assert.equal(isPeakNow(null, at(13, 23, 0)), false); // Sunday late night → off-peak
+  // Monday follows the 00:30-08:30 off-peak window.
+  assert.equal(isPeakNow(null, at(14, 0, 10)), true); // 00:10 → peak (off-peak starts at 00:30)
+  assert.equal(isPeakNow(null, at(14, 0, 30)), false); // 00:30 → off-peak starts
+  assert.equal(isPeakNow(null, at(14, 8, 29)), false); // 08:29 → still off-peak
+  assert.equal(isPeakNow(null, at(14, 8, 30)), true); // boundary → peak
+  assert.equal(isPeakNow(null, at(14, 12, 0)), true); // noon → peak
+  assert.equal(isPeakNow(null, at(14, 23, 59)), true); // late night → peak
+  const pricing = normalizePricing({
+    cacheHitPerMillion: 1,
+    cacheMissPerMillion: 2,
+    outputPerMillion: 3,
+    peakWindows: [{ startHour: 9, endHour: 17 }],
+  });
+  assert.equal(isPeakNow(pricing, at(14, 12, 0)), true); // custom window honoured on weekdays
+  assert.equal(isPeakNow(pricing, at(14, 8, 0)), false);
+  assert.equal(isPeakNow(pricing, at(13, 12, 0)), false); // weekend overrides custom windows
+  assert.equal(isPeakNow(normalizePricing({ cacheHitPerMillion: 1, cacheMissPerMillion: 2, outputPerMillion: 3 }), at(14, 12, 0)), true); // empty windows fall back to the default
 });
 
 test('usage store persists daily buckets and computes cost only with pricing', async (t) => {

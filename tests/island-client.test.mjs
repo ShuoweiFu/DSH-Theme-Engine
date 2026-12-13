@@ -9,7 +9,7 @@ const source = readFileSync(SOURCE_PATH, 'utf8');
 const context = vm.createContext({ console });
 vm.runInContext(
   source +
-    '\n;globalThis.__island = { islandRows, islandPriorityOf, islandCollapseRank, islandCounts, islandFocusConfig, islandMaterialConfig, islandShort, islandFormatTokens, islandApprovalDetailFromArguments, islandApprovalDetailFromChatCall, islandApprovalCommandFromChatCall, islandFindChatToolCall, islandFindChatToolCallInSnapshot, islandApprovalDetailKind, islandApprovalDetailStore, islandCollapsedDecisionPreview, islandToolInnerKind, islandStepDiff, islandDiffLines, islandDecodeLiteral }; ',
+    '\n;globalThis.__island = { islandRows, islandPriorityOf, islandCollapseRank, islandCounts, islandFocusConfig, islandMaterialConfig, islandLayoutConfig, islandPeakNow, islandShort, islandFormatTokens, islandApprovalDetailFromArguments, islandApprovalDetailFromChatCall, islandApprovalCommandFromChatCall, islandFindChatToolCall, islandFindChatToolCallInSnapshot, islandApprovalDetailKind, islandApprovalDetailStore, islandCollapsedDecisionPreview, islandToolInnerKind, islandStepDiff, islandDiffLines, islandDecodeLiteral }; ',
   context,
   { filename: SOURCE_PATH }
 );
@@ -126,6 +126,34 @@ test('client focus config clamps preferences and formats values', () => {
   );
   assert.equal(island.islandFormatTokens(1500), '1.5k');
   assert.equal(island.islandShort('abcdefgh', 5), 'abcd…');
+});
+
+test('client island peak follows DeepSeek Beijing windows with weekend off-peak', () => {
+  const at = (day, hour, minute) => new Date(Date.UTC(2026, 11, day, hour - 8, minute));
+  assert.equal(island.islandPeakNow(at(12, 12, 0)), false); // Saturday → off-peak all day
+  assert.equal(island.islandPeakNow(at(13, 15, 30)), false); // Sunday → off-peak all day
+  assert.equal(island.islandPeakNow(at(14, 12, 0)), true); // Monday noon → peak
+  assert.equal(island.islandPeakNow(at(14, 3, 0)), false); // Monday 03:00 → window off-peak
+  assert.equal(island.islandPeakNow(at(14, 8, 29)), false);
+  assert.equal(island.islandPeakNow(at(14, 8, 30)), true);
+});
+
+test('client island layout anchors, scales and clamps motion per concept', () => {
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(island.islandLayoutConfig({}))),
+    { position: 'center', size: 1, animation: 'full' }
+  );
+  assert.equal(island.islandLayoutConfig({ islandLayout: { position: 'left' } }).position, 'left');
+  assert.equal(island.islandLayoutConfig({ islandLayout: { position: 'right' } }).position, 'right');
+  assert.equal(island.islandLayoutConfig({ islandLayout: { position: 'top' } }).position, 'center');
+  assert.equal(island.islandLayoutConfig({ islandLayout: { size: 0.5 } }).size, 0.85);
+  assert.equal(island.islandLayoutConfig({ islandLayout: { size: 2 } }).size, 1.25);
+  assert.equal(island.islandLayoutConfig({ islandLayout: { size: 'banana' } }).size, 1);
+  assert.equal(island.islandLayoutConfig({ islandLayout: { animation: 'reduced' } }).animation, 'reduced');
+  assert.equal(island.islandLayoutConfig({ islandLayout: { animation: 'off' } }).animation, 'off');
+  assert.equal(island.islandLayoutConfig({ islandLayout: { animation: 'warp' } }).animation, 'full');
+  assert.equal(island.islandLayoutConfig({ islandLayout: null }).position, 'center');
+  assert.equal(island.islandLayoutConfig(null).animation, 'full');
 });
 
 test('client island material follows the theme mode with independent clamped knobs', () => {

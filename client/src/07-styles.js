@@ -4122,6 +4122,41 @@ html[data-lg-mode="dark"] .lg-we-app {
 	top: 12px;
 	gap: 9px;
 	color: var(--island-ink, inherit);
+	/* Concept geometry: size scales the whole overlay (pill, panel, deck)
+	   as a visual transform — layout and hit-testing never reflow. */
+	scale: var(--island-scale, 1);
+}
+
+/* Position overrides: left / right drop the centering translate and anchor
+   the capsule (with its expanded panel) to the chosen screen edge instead. */
+.lg-island-root[data-position="left"] {
+	left: 12px;
+	align-items: flex-start;
+	transform: none;
+}
+
+.lg-island-root[data-position="right"] {
+	left: auto;
+	right: 12px;
+	align-items: flex-end;
+	transform: none;
+}
+
+/* Motion budget. "reduced" keeps state changes visible but snaps them short;
+   "off" removes every transition and animation. The deck wheel snaps under
+   both (see IslandV2Deck.kick); prefers-reduced-motion still wins on its own. */
+.lg-island-root[data-anim="reduced"] *,
+.lg-island-root[data-anim="reduced"] *::before,
+.lg-island-root[data-anim="reduced"] *::after {
+	transition-duration: 0.08s !important;
+	animation-duration: 0.08s !important;
+}
+
+.lg-island-root[data-anim="off"] *,
+.lg-island-root[data-anim="off"] *::before,
+.lg-island-root[data-anim="off"] *::after {
+	transition: none !important;
+	animation: none !important;
 }
 
 .lg-island-pill {
@@ -8571,7 +8606,10 @@ html[data-lg-ink="light"] .lg-island-root {
 
 .lg-island-panel-v2 .li2-console-clock {
 	display: flex;
-	align-items: flex-end;
+	flex-direction: column;
+	/* 列内最宽的是日期行;flex-end 会把较窄的时钟右对齐,在左侧留出空玻璃。
+	   时钟与日期行都从左内边距起排。 */
+	align-items: flex-start;
 	gap: 11px;
 	min-width: 0;
 }
@@ -9087,6 +9125,183 @@ html[data-lg-ink="light"] .lg-island-root {
 	html[data-lg-claude-style="on"] body::after {
 		display: none !important;
 	}
+}
+
+/* ---------------------------------------------------------------------------
+   Dynamic Island — Python 版视觉对齐（v.26.12.13）
+   借鉴 E:\DynamicIsland 的 QPainter 配方：扁平深墨玻璃 rgb(25 25 25) +
+   顶部高光渐变 + 1px 白描边(15%) + 鼠标跟随光晕 + 系统蓝呼吸光点。
+   材质系统不砍：玻璃浓度 / 高光 / 颗粒 / 模糊 / 饱和仍由滑杆驱动。
+--------------------------------------------------------------------------- */
+.lg-island-root {
+	--island-glass: rgb(25 25 25 / var(--island-glass-pct, 66%));
+	--island-glass-strong: rgb(25 25 25 / var(--island-glass-strong-pct, 76%));
+	--island-mx: -80px;
+	--island-my: -80px;
+}
+
+/* 胶囊：鼠标光晕 + 顶部高光 + 颗粒 + 深墨底色；外阴影压掉，只留白描边 */
+.lg-island-pill {
+	background:
+		radial-gradient(circle at var(--island-mx) var(--island-my),
+			rgba(255, 255, 255, 0.12),
+			rgba(255, 255, 255, 0.05) 35%,
+			rgba(255, 255, 255, 0.015) 70%,
+			transparent 100%),
+		linear-gradient(180deg,
+			rgba(255, 255, 255, calc(0.05 + var(--island-material-highlight, 0.5) * 0.10)),
+			transparent 55%),
+		var(--island-noise, linear-gradient(transparent, transparent)),
+		var(--island-glass, rgb(25 25 25 / 66%));
+	box-shadow:
+		inset 0 0 0 1px rgba(255, 255, 255, 0.15),
+		inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.lg-island-pill:hover {
+	background:
+		radial-gradient(circle at var(--island-mx) var(--island-my),
+			rgba(255, 255, 255, 0.16),
+			rgba(255, 255, 255, 0.07) 35%,
+			rgba(255, 255, 255, 0.02) 70%,
+			transparent 100%),
+		linear-gradient(180deg,
+			rgba(255, 255, 255, calc(0.07 + var(--island-material-highlight, 0.5) * 0.12)),
+			transparent 55%),
+		var(--island-noise, linear-gradient(transparent, transparent)),
+		var(--island-glass-strong, rgb(25 25 25 / 76%));
+}
+
+/* 展开皮肤与面板：同一块连续玻璃，与胶囊共用白描边 */
+.lg-island-expanded-skin,
+.lg-island-panel {
+	background:
+		linear-gradient(180deg,
+			rgba(255, 255, 255, calc(0.04 + var(--island-material-highlight, 0.5) * 0.06)),
+			transparent 38%),
+		var(--island-noise, linear-gradient(transparent, transparent)),
+		var(--island-glass-strong, rgb(25 25 25 / 76%));
+	box-shadow:
+		inset 0 0 0 1px rgba(255, 255, 255, 0.15),
+		inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* 呼吸光点：Python 版系统蓝 #0A84FF，1.6s 呼吸周期；信号条让位给纯色核心 */
+.lg-island-live {
+	border: 0;
+	background:
+		radial-gradient(circle at 50% 45%,
+			rgba(214, 240, 255, 0.95),
+			rgba(10, 132, 255, 0.85) 55%,
+			rgba(10, 132, 255, 0.32) 100%);
+	animation: py-island-breathe 1.6s ease-in-out infinite;
+}
+
+.lg-island-live .lg-island-signal {
+	display: none;
+}
+
+.lg-island-live[data-state="offline"] {
+	background:
+		radial-gradient(circle at 50% 45%,
+			rgba(255, 236, 214, 0.95),
+			rgba(240, 160, 60, 0.85) 55%,
+			rgba(240, 160, 60, 0.3) 100%);
+	animation: none;
+	box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.25);
+}
+
+@keyframes py-island-breathe {
+	0%, 100% {
+		box-shadow:
+			inset 0 0 0 0.5px rgba(255, 255, 255, 0.25),
+			0 0 0 0 rgba(10, 132, 255, 0);
+	}
+	50% {
+		box-shadow:
+			inset 0 0 0 0.5px rgba(255, 255, 255, 0.25),
+			0 0 0 5px rgba(10, 132, 255, 0.16),
+			0 0 12px 5px rgba(10, 132, 255, 0.28);
+	}
+}
+
+/* 徽标芯片：Python 白系按钮 token（底 10% / 悬停 25% / 描边 12%） */
+.lg-island-panel-v2 .li2-chip,
+.lg-island-chip {
+	background: rgba(255, 255, 255, 0.10);
+	border: 0.5px solid rgba(255, 255, 255, 0.12);
+	box-shadow: none;
+}
+
+.lg-island-panel-v2 .li2-chip:hover {
+	background: rgba(255, 255, 255, 0.25);
+}
+
+/* 控制台时钟：Segoe UI 优先 + 等宽数字（Python 版同款观感） */
+.lg-island-panel-v2 .li2-console-clock b {
+	font-family: "Segoe UI", var(--dsw-font-sans, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif);
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+}
+
+/* 控制台日期条：一行横排（图标 + 日期 + 星期 + 农历），Python 版同款简洁观感 */
+.lg-island-panel-v2 .li2-console-date {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+
+/* Python 版比例：面板收窄，内容自然填满；宿主条删除后关闭按钮挪进右上角 */
+.lg-island-panel-v2 {
+	width: 360px;
+	max-width: calc(100vw - 20px);
+}
+
+.lg-island-panel-v2 .li2-head.li2-console {
+	position: relative;
+	padding-right: 36px;
+}
+
+.lg-island-panel-v2 .li2-close {
+	position: absolute;
+	top: 9px;
+	right: 10px;
+}
+
+/* 底部行只剩专注指示；没内容时整行塌掉 */
+.li2-foot:empty {
+	display: none;
+}
+
+/* 手绘日历图标（圆角框 + 顶部两个装订环） */
+.li2-cal-icon {
+	position: relative;
+	width: 13px;
+	height: 13px;
+	flex: 0 0 auto;
+	border: 1px solid currentColor;
+	border-radius: 3px;
+	opacity: 0.75;
+}
+
+.li2-cal-icon::before,
+.li2-cal-icon::after {
+	content: "";
+	position: absolute;
+	top: -1px;
+	width: 3px;
+	height: 4px;
+	border: 1px solid currentColor;
+	border-bottom: 0;
+	border-radius: 2px 2px 0 0;
+}
+
+.li2-cal-icon::before {
+	left: 2px;
+}
+
+.li2-cal-icon::after {
+	right: 2px;
 }
 
 `;
